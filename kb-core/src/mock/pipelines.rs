@@ -1,7 +1,7 @@
 //! Mocks of the pipeline traits, built on the component traits.
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use futures::{StreamExt, future, stream};
 use tokio_util::sync::CancellationToken;
 
-use super::files::MockFiles;
+use super::files::{EntryKind, MockFiles};
 use super::queue::{Ticket, TurnQueue};
 use super::{check_request, or_cancel};
 use crate::document::key_within;
@@ -24,13 +24,19 @@ use crate::{
 
 /// [`Ingestor`] over a [`MockFiles`] file system, processing files one after the other.
 ///
-/// Follows the synchronisation rules of the trait. Simplifications: files are never
-/// read (the [`Parser`] decides, the hash comes from [`MockFiles`]), runs that overlap
-/// (a watcher and a command, for example) run one after another as a whole instead of
-/// sharing one queue of files, and `watch` synchronises once and then only waits for
-/// the cancel. A run waiting for its turn ends at once when it is cancelled. New document ids are `doc-<file stem>` (with a number appended if taken)
-/// so that the fixture files keep the ids from `documents.json`; this scheme is for the
-/// mock only.
+/// Follows the synchronisation rules of the trait, including the rules for skipped
+/// entries, for junctions (decided in rounds) and symbolic links, and for files only
+/// available online in a full run. It lists folders in depth, in the order of their
+/// names (by path key), and decides on the junctions of a round once every target of
+/// the round before is listed. Simplifications: files are never read (the [`Parser`]
+/// decides, the hash comes from [`MockFiles`]), runs that overlap (a watcher and a
+/// command, for example) run one after another as a whole instead of sharing one queue
+/// of files, and `watch` synchronises once and then watches nothing (so it maps back no
+/// report from a junction target either) until the cancel. A run waiting for its turn
+/// ends at once when it is cancelled. New document ids are `doc-<file stem>` (with a
+/// number appended if taken) so that the fixture files keep the ids from
+/// `documents.json`; this scheme is for the mock only and always finds a free id, so a
+/// new file that cannot get an id (see the trait) does not occur.
 pub struct MockIngestor {
     parser: Arc<dyn Parser>,
     chunker: Arc<dyn Chunker>,
@@ -118,9 +124,10 @@ impl MockIngestor {
         let indexed = existing
             .as_ref()
             .filter(|r| matches!(r.status, DocumentStatus::Indexed { .. }));
-        // Shortcut: same size and modification time as at indexing, no hashing.
+        // Shortcut: same size and modification time as at indexing, no hashing. A full
+        // run takes it only for a file only available online (ADR 0174, 0191).
         if let Some(record) = indexed
-            && mode != SyncMode::Full
+            && (mode != SyncMode::Full || self.files.online_only(path))
             && record.size_bytes == Some(size)
             && record.modified_at == Some(modified)
         {
@@ -267,7 +274,14 @@ impl MockIngestor {
             if !seen.insert(path_key(&folder)?) {
                 continue;
             }
-            scope(if !self.files.readable(&folder) {
+            // A link or junction to nothing is a missing folder, not an unreadable one.
+            scope(if self.files.dangling(&folder) {
+                ScopeEvent::FolderUnavailable {
+                    message: format!("folder does not exist: {}", folder.display()),
+                    kind: ErrorKind::NotFound,
+                    folder,
+                }
+            } else if !self.files.readable(&folder) {
                 ScopeEvent::FolderUnavailable {
                     message: format!("cannot read folder {}", folder.display()),
                     kind: ErrorKind::Io,
@@ -319,6 +333,267 @@ impl MockIngestor {
     }
 }
 
+/// What a run saw at a path below a watched folder, by the path through junctions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seen {
+    /// A directory that was listed.
+    Listed,
+    /// A directory that could not be read, or a followed junction whose target is
+    /// missing or cannot be read: the documents below it stay.
+    Unreadable,
+    /// A skipped entry or an excluded path: nothing below it is read.
+    Skipped,
+    /// A file that is not skipped.
+    File,
+}
+
+/// A junction found while listing, before the decision of its round.
+struct FoundJunction {
+    /// Path through the junction.
+    path: PathBuf,
+    key: String,
+    /// Path key of the resolved folder that holds the junction.
+    holder: String,
+    /// Resolved target, `None` if it is missing.
+    target: Option<PathBuf>,
+}
+
+/// The listing of one run: the files to process and what was seen on the way (rules for
+/// skipped entries and junctions at [`Ingestor`]).
+struct Survey<'a> {
+    files: &'a MockFiles,
+    settings: &'a crate::Settings,
+    /// Path keys of the watched folders as configured.
+    watched: BTreeSet<String>,
+    /// Path keys of the resolved watched folders.
+    watched_resolved: Vec<String>,
+    /// Path keys of the resolved exclusions.
+    excluded_resolved: Vec<String>,
+    /// Path keys of the targets of followed junctions.
+    targets: Vec<String>,
+    /// Path keys of the resolved folders entered through a followed junction.
+    entered: BTreeSet<String>,
+    /// What was seen, by path key of the path through junctions.
+    seen: BTreeMap<String, Seen>,
+    /// Files to process: supported, in scope and not skipped, each once.
+    present: Vec<PathBuf>,
+}
+
+impl<'a> Survey<'a> {
+    /// Lists every watched folder, then decides on junctions round by round.
+    fn run(files: &'a MockFiles, settings: &'a crate::Settings) -> Result<Self> {
+        let resolved_keys = |paths: &[PathBuf]| -> Vec<String> {
+            paths
+                .iter()
+                .filter_map(|p| path_key(&files.resolve(p).unwrap_or_else(|| p.clone())).ok())
+                .collect()
+        };
+        let mut survey = Self {
+            files,
+            settings,
+            watched: settings
+                .watched_folders
+                .iter()
+                .filter_map(|f| path_key(f).ok())
+                .collect(),
+            watched_resolved: resolved_keys(&settings.watched_folders),
+            excluded_resolved: resolved_keys(&settings.excluded),
+            targets: Vec::new(),
+            entered: BTreeSet::new(),
+            seen: BTreeMap::new(),
+            present: Vec::new(),
+        };
+        let mut folders: Vec<(String, PathBuf)> = Vec::new();
+        for folder in &settings.watched_folders {
+            if let Ok(folder) = canonical_path(folder) {
+                folders.push((path_key(&folder)?, folder));
+            }
+        }
+        folders.sort();
+        folders.dedup_by(|a, b| a.0 == b.0);
+
+        // Round 0: the watched folders themselves, without passing a junction.
+        let mut found = Vec::new();
+        for (key, folder) in &folders {
+            if !files.readable(folder) || folder.to_str().is_none() {
+                // Unreadable, or nothing below it is read (name not valid Unicode).
+                survey.seen.insert(key.clone(), Seen::Unreadable);
+                continue;
+            }
+            if !files.is_dir(folder) {
+                continue;
+            }
+            let Some(physical) = files.resolve(folder) else {
+                continue;
+            };
+            survey.walk(folder, &physical, false, &mut found)?;
+        }
+        // Round n + 1: the junctions found below a target entered in round n.
+        while !found.is_empty() {
+            let round = std::mem::take(&mut found);
+            survey.decide(round, &mut found)?;
+        }
+        Ok(survey)
+    }
+
+    /// `true` if, below a followed target, the entry at the resolved `path` is not
+    /// entered: it is or lies in a watched folder or an exclusion, or it is a target
+    /// entered before.
+    fn covered(&self, path: &Path) -> Result<bool> {
+        let key = path_key(path)?;
+        Ok(self.watched_resolved.iter().any(|w| key_within(&key, w))
+            || self.excluded_resolved.iter().any(|e| key_within(&key, e))
+            || self.targets.contains(&key))
+    }
+
+    /// Lists the directory `logical` (at the resolved path `physical`) in depth, by name.
+    fn walk(
+        &mut self,
+        logical: &Path,
+        physical: &Path,
+        below_target: bool,
+        found: &mut Vec<FoundJunction>,
+    ) -> Result<()> {
+        let key = path_key(logical)?;
+        if self.seen.contains_key(&key) {
+            return Ok(());
+        }
+        if !self.files.readable(physical) {
+            self.seen.insert(key, Seen::Unreadable);
+            return Ok(());
+        }
+        let physical_key = path_key(physical)?;
+        self.seen.insert(key.clone(), Seen::Listed);
+        if below_target {
+            self.entered.insert(physical_key.clone());
+        }
+        let direct = key == physical_key;
+        for entry in self.files.entries(physical) {
+            let child = if direct {
+                entry.path.clone()
+            } else {
+                logical.join(&entry.name)
+            };
+            let child_key = path_key(&child)?;
+            if self.watched.contains(&child_key) {
+                // A watched folder is read as such, never as an entry below another.
+                continue;
+            }
+            let name = entry.name.to_str();
+            let skipped = !self.settings.in_scope(&child)
+                || name.is_none()
+                || entry.hidden
+                || entry.system
+                || entry.kind == EntryKind::Symlink
+                || (entry.kind == EntryKind::File && name.is_some_and(|n| n.starts_with("~$")))
+                || (below_target
+                    && entry.kind != EntryKind::Junction
+                    && self.covered(&entry.path)?);
+            if skipped {
+                self.seen.insert(child_key, Seen::Skipped);
+                continue;
+            }
+            match entry.kind {
+                EntryKind::File => {
+                    self.seen.insert(child_key, Seen::File);
+                    if DocumentFormat::from_path(&child).is_some() {
+                        self.present.push(child);
+                    }
+                }
+                EntryKind::Dir => self.walk(&child, &entry.path, below_target, found)?,
+                EntryKind::Junction => found.push(FoundJunction {
+                    target: self.files.junction_target(&entry.path),
+                    path: child,
+                    key: child_key,
+                    holder: physical_key.clone(),
+                }),
+                EntryKind::Symlink => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Decides on the junctions of one round and lists the targets it follows; the
+    /// junctions found there go to `found`, for the next round.
+    fn decide(&mut self, round: Vec<FoundJunction>, found: &mut Vec<FoundJunction>) -> Result<()> {
+        let mut remaining: Vec<(String, PathBuf, FoundJunction)> = Vec::new();
+        for junction in round {
+            let Some(target) = junction.target.clone() else {
+                // Missing target: followed, a directory that could not be read.
+                self.seen.insert(junction.key, Seen::Unreadable);
+                continue;
+            };
+            let t = path_key(&target)?;
+            let skip = self.watched_resolved.iter().any(|w| key_within(&t, w))
+                || self.excluded_resolved.iter().any(|e| key_within(&t, e))
+                || key_within(&junction.holder, &t)
+                || self.entered.contains(&t)
+                || MockFiles::is_volume_root(&target);
+            if skip {
+                self.seen.insert(junction.key, Seen::Skipped);
+            } else {
+                remaining.push((t, target, junction));
+            }
+        }
+        // Of junctions with the same target, the smallest path key is followed.
+        remaining.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.key.cmp(&b.2.key)));
+        let mut winners: Vec<(String, PathBuf, FoundJunction)> = Vec::new();
+        for candidate in remaining {
+            if winners.last().is_some_and(|w| w.0 == candidate.0) {
+                self.seen.insert(candidate.2.key, Seen::Skipped);
+            } else {
+                winners.push(candidate);
+            }
+        }
+        // Outer targets first: a target in a folder entered through another junction of
+        // the round is not followed.
+        winners.sort_by_cached_key(|w| (Path::new(&w.0).components().count(), w.0.clone()));
+        for (t, target, junction) in winners {
+            if self.entered.contains(&t) {
+                self.seen.insert(junction.key, Seen::Skipped);
+                continue;
+            }
+            self.targets.push(t);
+            self.walk(&junction.path, &target, true, found)?;
+        }
+        Ok(())
+    }
+
+    /// `true` if the document at `path` is gone (step 3): a watched folder holding it
+    /// was listed, and on the way down a skipped entry or the absence of the next part
+    /// was seen, with no directory on the way that could not be read.
+    fn gone(&self, path: &Path) -> Result<bool> {
+        let path = canonical_path(path)?;
+        let key = path_key(&path)?;
+        let components: Vec<Component<'_>> = path.components().collect();
+        for root in &self.watched {
+            if !(key_within(&key, root) && key != *root)
+                || self.seen.get(root) != Some(&Seen::Listed)
+            {
+                continue;
+            }
+            let depth = Path::new(root).components().count();
+            // A path that is a listed directory now is no file: gone as well.
+            let mut gone = true;
+            for end in depth + 1..=components.len() {
+                let prefix: PathBuf = components[..end].iter().collect();
+                match self.seen.get(&path_key(&prefix)?) {
+                    Some(Seen::Listed) => {}
+                    Some(Seen::Unreadable) => {
+                        gone = false;
+                        break;
+                    }
+                    None | Some(Seen::Skipped | Seen::File) => break,
+                }
+            }
+            if gone {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
 #[async_trait]
 impl Ingestor for MockIngestor {
     async fn sync(
@@ -333,26 +608,13 @@ impl Ingestor for MockIngestor {
         }
         let _turn = or_cancel(&cancel, async { Ok(self.runs.lock().await) }).await?;
         let settings = self.check_scope(&scope).await?;
-        let folder_keys: Vec<String> = settings
-            .watched_folders
-            .iter()
-            .filter_map(|f| path_key(f).ok())
-            .collect();
-
-        // Supported files in scope, each once.
-        let mut present: Vec<PathBuf> = Vec::new();
+        // Supported files in scope that are not skipped, each once.
+        let survey = Survey::run(&self.files, &settings)?;
+        let mut present = Vec::with_capacity(survey.present.len());
         let mut keys = BTreeSet::new();
-        for folder in &settings.watched_folders {
-            if !self.files.readable(folder) || !self.files.is_dir(folder) {
-                continue;
-            }
-            for file in self.files.files_below(folder) {
-                if DocumentFormat::from_path(&file).is_some()
-                    && settings.in_scope(&file)
-                    && keys.insert(path_key(&file)?)
-                {
-                    present.push(file);
-                }
+        for file in &survey.present {
+            if keys.insert(path_key(file)?) {
+                present.push(file.clone());
             }
         }
         present.sort_by_cached_key(|p| path_key(p).unwrap_or_default());
@@ -373,8 +635,7 @@ impl Ingestor for MockIngestor {
         let mut removals = Vec::new();
         for record in self.store.documents().await? {
             let gone = !settings.in_scope(&record.path)
-                || (self.absence_established(&folder_keys, &record.path)
-                    && !keys.contains(&path_key(&record.path)?));
+                || (!keys.contains(&path_key(&record.path)?) && survey.gone(&record.path)?);
             if gone {
                 removals.push(record);
             }

@@ -138,6 +138,11 @@ impl Settings {
     /// `true` if `path` lies strictly below a watched folder and is not excluded. A
     /// watched folder itself is never in scope, so a file registered as a folder keeps
     /// no document in the library.
+    ///
+    /// Purely lexical, like [`path_key`]: no junction or link is resolved and no
+    /// attribute is read, so a file behind a junction is in scope with its path through
+    /// the junction. Which entries below a watched folder a synchronisation reads at all
+    /// is decided at [`Ingestor`](crate::Ingestor) (skipped entries).
     pub fn in_scope(&self, path: &Path) -> bool {
         let Ok(key) = path_key(path) else {
             return false;
