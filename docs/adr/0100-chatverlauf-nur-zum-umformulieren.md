@@ -1,7 +1,7 @@
 # 0100: Der Chatverlauf dient nur dem Umformulieren
 
 - **Datum:** 2026-11-16
-- **Status:** angenommen, ergänzt [0054](0054-phasen-der-antwort-reihenfolge-und-suche.md) und [0082](0082-acht-quellen-im-prompt.md); beantwortet die offene Frage aus [0081](0081-prompt-obergrenze-4000-token.md)
+- **Status:** angenommen, ergänzt [0054](0054-phasen-der-antwort-reihenfolge-und-suche.md) und [0082](0082-acht-quellen-im-prompt.md); beantwortet die offene Frage aus [0081](0081-prompt-obergrenze-4000-token.md); ergänzt durch [0199](0199-lange-frage-nicht-umformulieren.md) und [0203](0203-nur-umformulierte-frage-im-prompt.md)
 
 ## Kontext
 

@@ -1,7 +1,7 @@
 # 0038: Dokumentansicht als Ausschnitt mit Lageplan
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0217](0217-pdfjs-innerhalb-der-heutigen-csp.md), [0222](0222-veraltete-quelle-jetzt-an-dieser-stelle.md), [0224](0224-pruefgrundlage-echte-dateien-mit-parser-ausgabe.md) und [0225](0225-schmales-fenster-alles-in-der-belegspalte.md)
 
 ## Kontext
 

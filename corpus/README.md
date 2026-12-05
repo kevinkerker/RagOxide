@@ -174,7 +174,7 @@ Werte für `checks`: `scan`, `table`, `multi_column`, `office`, `umlauts` (die f
 
 ## Fragenkatalog
 
-50 Fragen mit erwarteter Fundstelle, 26 auf Deutsch und 24 auf Englisch, an denen die Messung prüft, ob die Suche die richtige Stelle unter den ersten zehn Treffern findet und ob die Zitate die Aussagen belegen ([ADR 0005](../docs/adr/0005-fragenkatalog-agent-entwirft-mensch-nimmt-ab.md), Zielwerte in [ADR 0007](../docs/adr/0007-zielwerte-tor-3.md)). Sechs Fragen beantwortet der Korpus nicht; dort ist „keine Antwort“ das richtige Ergebnis. Der DOCX mit Änderungsverfolgung (Nr. 9E) hat denselben Text wie Nr. 8 und trägt keine Fragen.
+50 Fragen mit erwarteter Fundstelle, 26 auf Deutsch und 24 auf Englisch, an denen die Messung prüft, ob die Suche die richtige Stelle unter den ersten zehn Treffern findet und ob die Zitate auf einer Belegstelle liegen ([ADR 0005](../docs/adr/0005-fragenkatalog-agent-entwirft-mensch-nimmt-ab.md), Zielwerte in [ADR 0007](../docs/adr/0007-zielwerte-tor-3.md), Zitate nach [ADR 0237](../docs/adr/0237-zielwert-zitate-auf-belegstelle.md)). Sechs Fragen beantwortet der Korpus nicht; dort ist „keine Antwort“ das richtige Ergebnis. Der DOCX mit Änderungsverfolgung (Nr. 9E) hat denselben Text wie Nr. 8 und trägt keine Fragen.
 
 | Datei | Inhalt |
 | --- | --- |

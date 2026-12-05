@@ -13,7 +13,7 @@ Mindestanforderungen aus der Planung:
 - Chat-Oberfläche
 - Hybride Suche (Vektor und Volltext) mit Reranking
 - Quellen- und Zitatangabe je Aussage
-- Ein Installer, keine Zusatzinstallation, läuft ohne Internet
+- Ein Installer, keine Zusatzinstallation, läuft ohne Internet (der Installer braucht Admin-Rechte und bringt die Visual-C++-Laufzeit selbst mit, ADR 0252)
 
 Annahmen, die ich getroffen habe und die ihr bestätigen solltet:
 
@@ -99,12 +99,12 @@ Alle 15 Pakete können direkt nach Tor 1 gleichzeitig starten. Jedes Paket gehö
 | G | Speicher | `kb-store` | `Store` über SQLite: Dokumente, Aufträge, Chats, Einstellungen, Migrationen | Migration von leer und von Vorversion läuft durch |
 | H | Einlesen | `kb-ingest` | Auftragswarteschlange, Ordnerüberwachung, Hash-Vergleich, Fortschritt, Abbruch, Fehler je Datei | Geänderte Datei wird neu indexiert, unveränderte übersprungen, defekte Datei stoppt nichts |
 | I | RAG und Zitate | `kb-rag` | Frage umformulieren, suchen, reranken, Prompt mit nummerierten Quellen und Obergrenze von etwa 8.000 Token, Zitatprüfung | Jede Zitatnummer verweist auf einen gelieferten Chunk, ohne Treffer keine erfundene Antwort |
-| J | MCP-Server | `kb-mcp` | Tools `search`, `ask`, `get_document`, `list_documents` über stdio und HTTP | Tools laufen mit dem MCP Inspector und in einem MCP-Client |
+| J | MCP-Server | `kb-mcp` | Tools `search`, `ask`, `get_document`, `list_documents` über stdio (Programm `ragoxide-mcp`, Named Pipe zur App); HTTP entfällt (ADR 0206) | Tools laufen mit dem Client von `rmcp`; MCP Inspector und echter MCP-Client erst in Phase 2 (ADR 0213) |
 | K | Chat-Oberfläche | `ui/chat` | Streaming-Chat, Zitatmarken, Quellenliste, Chatverlauf | Bedienbar gegen das Mock-Backend, Komponententests grün |
 | L | Bibliothek und Einrichtung | `ui/library`, `ui/settings` | Dateien und Ordner hinzufügen, Fortschritt, Fehlerliste, Ersteinrichtung mit Modell-Download | Ersteinrichtung in höchstens drei Schritten |
 | M | Dokumentansicht | `ui/viewer` | PDF-Anzeige mit pdf.js, Sprung zur Seite, Markierung der zitierten Stelle | Markierung liegt auf den Testdokumenten über dem richtigen Text |
 | N | CLI und Messung | `kb-cli`, `kb-eval` | Befehle `ingest`, `search`, `ask`; Messung von Trefferquote und Zitatgenauigkeit | Messlauf erzeugt einen Bericht aus dem Fragenkatalog |
-| O | Paketierung | `app/`, CI | Installer für Windows und macOS, Signatur, `llama-server` und ONNX Runtime eingebunden, Auto-Update | Installer läuft auf sauberem Rechner ohne Admin-Rechte |
+| O | Paketierung | `app/`, CI | Installer für Windows (macOS in Phase 3, ADR 0056), `llama-server` und ONNX Runtime eingebunden, Verdrahtung in zwei Stufen (ADR 0238); Signatur nur vorbereitet (ADR 0241), kein Auto-Update in Phase 1 (ADR 0242) | Installer läuft auf sauberem Rechner mit Admin-Rechten und ohne Internet (ADR 0252) |
 
 **Tor 2:** Jedes Paket besteht `cargo test`, `clippy` ohne Warnungen und seine Abnahme aus der Tabelle.
 
@@ -122,15 +122,15 @@ Vorgeschlagene Zielwerte für Tor 3, von euch zu bestätigen:
 | Messgröße | Zielwert |
 | --- | --- |
 | Richtige Fundstelle unter den ersten 10 Treffern | mindestens 90 % der Katalogfragen |
-| Zitate, die die Aussage tatsächlich belegen | mindestens 95 % |
+| Zitate auf einer Belegstelle nach der Regel von `kb-eval` (ADR 0237, statt „Zitate, die die Aussage tatsächlich belegen“) | mindestens 95 % |
 | Zeit bis zum ersten Wort der Antwort | höchstens 3 Sekunden |
 | Suche einschließlich Reranking | höchstens 1 Sekunde |
-| Arbeitsspeicher im Leerlauf, ohne geladenes Antwortmodell | höchstens 500 MB |
-| Größe des Installers ohne Modelle | höchstens 150 MB |
+| Arbeitsspeicher im Leerlauf, ohne geladenes Antwortmodell (verglichen nach dem Entladen von Embedder und Reranker, ADR 0245) | höchstens 500 MB |
+| Größe des Installers ohne Modelle und ohne die WebView2-Laufzeit (ADR 0253) | höchstens 150 MB |
 
 Phase 3 liefert aus:
 
-- Signierte Installer für Windows und macOS mit Auto-Update
+- Signierte Installer für Windows und macOS (Zertifikat vor dem Pilot, ADR 0241); ein Auto-Update braucht ein eigenes ADR zu ADR 0015 (ADR 0242)
 - Ersteinrichtung, die Modelle passend zur Hardware lädt, plus Offline-Paket für Kunden ohne Internet
 - Kurzes Handbuch und Anleitung für die MCP-Anbindung
 - Pilotbetrieb bei einem Kunden mit dessen eigenen Dokumenten
@@ -141,7 +141,7 @@ Parallele Agenten scheitern selten am Code und meist an Konflikten zwischen ihre
 
 - **Ein Agent, ein Verzeichnis, ein Branch.** Jeder Agent arbeitet in einem eigenen Git-Worktree und ändert nur sein Verzeichnis aus der Pakettabelle.
 - **`kb-core` ist gesperrt.** Braucht ein Agent eine Änderung am Vertrag, schreibt er einen Änderungsantrag in seinen Bericht und arbeitet nicht eigenmächtig daran. Ein Mensch entscheidet und verteilt die Änderung an alle.
-- **Nur gegen Mocks testen.** Kein Paket bindet in Phase 1 ein anderes Fach-Crate ein.
+- **Nur gegen Mocks testen.** Kein Paket bindet in Phase 1 ein anderes Fach-Crate ein. Ausnahmen: I testet zusätzlich mit echten Modellen über `kb-models` und `kb-llm` als Entwicklungsabhängigkeiten und startet erst nach C und F (ADR 0202); für O gilt die Regel nicht (ADR 0238); J testet nur gegen Mocks mit dem Client von `rmcp`, Inspector und echter Client folgen in Phase 2 (ADR 0213).
 - **Neue Abhängigkeiten begründen.** Jedes neue Crate steht mit Zweck und Lizenz im Bericht. Die Lizenzprüfung in der CI muss grün bleiben.
 - **Modelle fest verankern.** Modellname, Version und Prüfsumme stehen in einer gemeinsamen Datei, nicht im Code der Pakete.
 - **Bericht am Ende.** Was gebaut wurde, was die Tests zeigen, was offen ist, was nicht geprüft werden konnte.

@@ -1,7 +1,7 @@
 # 0003: Modelle bei der Ersteinrichtung laden, dazu ein Offline-Paket
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; die Folge zum Ziel von 150 MB für den Installer ist teilweise ersetzt durch [0253](0253-installergroesse-ohne-webview2-laufzeit.md); ergänzt durch [0244](0244-skript-baut-offline-paket-als-ordner.md)
 
 ## Kontext
 

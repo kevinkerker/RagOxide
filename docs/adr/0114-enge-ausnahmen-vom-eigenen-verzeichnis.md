@@ -1,7 +1,7 @@
 # 0114: Enge Ausnahmen von „ein Agent, ein Verzeichnis“
 
 - **Datum:** 2026-11-17
-- **Status:** angenommen, ergänzt [0008](0008-phase-1-in-drei-wellen.md) und die Regel „Ein Agent, ein Verzeichnis, ein Branch“ des Projektplans
+- **Status:** angenommen, ergänzt [0008](0008-phase-1-in-drei-wellen.md) und die Regel „Ein Agent, ein Verzeichnis, ein Branch“ des Projektplans; ergänzt durch [0202](0202-echte-modelle-als-entwicklungsabhaengigkeit-in-paket-i.md), [0218](0218-plugin-fuer-ersatzdecoder-in-vite-config.md), [0223](0223-keine-ausnahme-fuer-gemeinsame-tests-in-paket-m.md) und [0250](0250-zwei-ausnahmen-in-ui-fuer-paket-o.md)
 
 ## Kontext
 

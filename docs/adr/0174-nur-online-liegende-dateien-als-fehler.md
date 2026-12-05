@@ -1,7 +1,7 @@
 # 0174: Dateien, deren Inhalt nur online liegt, werden nicht gelesen und als Fehler geführt
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Inhaber, 2026-11-23)
+- **Status:** angenommen (Inhaber, 2026-11-23); ergänzt durch [0191](0191-nur-online-in-full-nur-bei-gleicher-groesse-und-zeit.md)
 
 ## Kontext
 

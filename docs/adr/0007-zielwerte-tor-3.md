@@ -1,7 +1,7 @@
 # 0007: Zielwerte für Tor 3
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen; die Folge „Die Tempomessung auf dem Referenz-Laptop ist Voraussetzung für Tor 1“ ist ersetzt durch [0017](0017-tempomessung-gedrosselt-dann-referenzgeraet.md), ergänzt durch [0057](0057-zielzeiten-quellen-und-erstes-wort.md)
+- **Status:** angenommen; die Folge „Die Tempomessung auf dem Referenz-Laptop ist Voraussetzung für Tor 1“ ist ersetzt durch [0017](0017-tempomessung-gedrosselt-dann-referenzgeraet.md), ergänzt durch [0057](0057-zielzeiten-quellen-und-erstes-wort.md); die Zeile „Zitate, die die Aussage tatsächlich belegen“ ist teilweise ersetzt durch [0237](0237-zielwert-zitate-auf-belegstelle.md), die Zeile „Größe des Installers ohne Modelle“ durch [0253](0253-installergroesse-ohne-webview2-laufzeit.md); die Zeile zu den Treffern ist ergänzt durch [0235](0235-erste-zehn-treffer-nach-dem-reranking.md), die Zeile zum Leerlauf durch [0245](0245-embedder-und-reranker-nach-fuenf-minuten-entladen.md) (verglichen wird nach dem Entladen)
 
 ## Kontext
 

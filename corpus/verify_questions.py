@@ -307,7 +307,7 @@ def check_anchor(entry, doc, where, errors):
 
 def check_entry(entry, kind_of_entry, docs, where, errors):
     required = {"document", "quote"} | ({"part"} if kind_of_entry == "evidence" else {"reason"})
-    allowed = required | ANCHOR_FIELDS | {"parallel"}
+    allowed = required | ANCHOR_FIELDS | {"parallel", "in_notes"}
     missing = required - set(entry)
     unknown = set(entry) - allowed
     if missing:
@@ -334,6 +334,11 @@ def check_entry(entry, kind_of_entry, docs, where, errors):
             errors.append(f"{where}: parallel must be true when present")
         if "parallel_text" not in doc.get("checks", []):
             errors.append(f"{where}: parallel on a document without parallel_text")
+    if "in_notes" in entry:
+        if entry["in_notes"] is not True:
+            errors.append(f"{where}: in_notes must be true when present")
+        if doc["format"] != "pptx":
+            errors.append(f"{where}: in_notes only for pptx")
     check_anchor(entry, doc, where, errors)
     if doc["format"] in ("html", "markdown") and isinstance(entry.get("quote"), str):
         text, headings = document_text(DOCUMENTS_DIR / doc["file"], doc["format"])

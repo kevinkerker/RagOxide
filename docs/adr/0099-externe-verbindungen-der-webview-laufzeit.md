@@ -1,7 +1,7 @@
 # 0099: „Nichts verlässt den Rechner“ gilt für die App und die Inhalte, nicht für die WebView2-Laufzeit
 
 - **Datum:** 2026-11-16
-- **Status:** angenommen, ergänzt [0015](0015-kein-externer-endpunkt.md)
+- **Status:** angenommen, ergänzt [0015](0015-kein-externer-endpunkt.md); ergänzt durch [0240](0240-webview2-feste-laufzeit-mit-richtlinien.md) (der Punkt im Backlog ist damit entschieden)
 
 ## Kontext
 

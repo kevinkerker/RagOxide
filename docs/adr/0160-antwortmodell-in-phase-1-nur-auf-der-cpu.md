@@ -1,7 +1,7 @@
 # 0160: Das Antwortmodell läuft in Phase 1 nur auf der CPU
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen, ergänzt [0056](0056-mindestanforderung-16-gb.md)
+- **Status:** angenommen, ergänzt [0056](0056-mindestanforderung-16-gb.md); ergänzt durch [0249](0249-antwortmodell-in-paket-o-nur-auf-der-cpu.md)
 
 ## Kontext
 

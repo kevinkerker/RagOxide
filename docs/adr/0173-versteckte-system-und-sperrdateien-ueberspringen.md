@@ -1,7 +1,7 @@
 # 0173: Versteckte Dateien, Systemdateien und Office-Sperrdateien werden nicht eingelesen
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Inhaber, 2026-11-23), ergänzt [0025](0025-ueberwachte-ordner-mit-ausschlussliste.md)
+- **Status:** angenommen (Inhaber, 2026-11-23), ergänzt [0025](0025-ueberwachte-ordner-mit-ausschlussliste.md); ergänzt durch [0190](0190-attribute-der-junction-selbst-zaehlen.md)
 
 ## Kontext
 

@@ -280,6 +280,8 @@ Schriften (ADR 0030): Bedienung in der Systemschrift (`--font-ui`: Segoe UI Vari
 
 `.gitattributes` nimmt `ui/shell/fonts/` von der Zeilenend-Umwandlung aus, damit die Dateien bytegleich bleiben.
 
+Daten von pdf.js (ADR 0219): Die Dokumentansicht liefert die Zeichentabellen (BSD-3-Clause) und die Standardschriften (Foxit-Lizenz und SIL OFL 1.1) aus `pdfjs-dist` unverändert mit; der Inhaber hat die beiden Datenlizenzen nur für diese Daten angenommen. Ihre Lizenzdateien legt das Plugin für pdf.js in `vite.config.ts` (ADR 0218) unverändert unter `assets/pdfjs/` ab, nach dem Muster von `assets/OFL.txt`. `deny.toml` prüft nur Crates und bleibt deshalb unverändert.
+
 ## Mock-Backend
 
 `api/mock/` implementiert dieselbe Schnittstelle im Speicher; die Oberfläche nimmt es automatisch, wenn sie nicht in Tauri läuft. Es nutzt die Testdaten aus `kb-core/testdata` und eine kleine Platte im Speicher. Jeder Zustand der Entwürfe lässt sich gezielt abrufen.
@@ -420,7 +422,7 @@ Keine neuen. Offen aus einem früheren Stand: `size_bytes` für alle Modelldatei
    - Einrichtung lässt die Seitenleiste benutzbar (ADR 0036 vor dem Entwurf).
    - Die Schublade liegt über einer deckenden Fläche.
 2. **Zwei Schriftdateien** (Normal und Kursiv) statt der einen aus ADR 0030, weil Zitate kursiv stehen.
-3. **Content Security Policy für pdf.js:** `worker-src 'self' blob:` ist gesetzt. Braucht M mehr, liegt `app/tauri.conf.json` bei Paket O.
+3. **Content Security Policy für pdf.js:** `worker-src 'self' blob:` ist gesetzt. Nach ADR 0217 zeigt M PDFs innerhalb dieser Policy (Worker aus dem eigenen Bundle, ohne WebAssembly und ohne `fetch`), `app/tauri.conf.json` bleibt, wie sie ist. Reicht sie im Messschritt von M nicht, hält M an; eine Lockerung braucht ein neues ADR und einen Antrag an Paket O.
 4. **Gefundene, nicht zitierte Stellen** werden laut ADR 0045 nicht gespeichert; nach einem Neustart zeigt ein gespeicherter Turn nur seine Zitate.
 5. **Leiste 96 statt 88 px:** Mit 13 px statt 12 px passt „Einstellungen“ sonst nicht.
 6. **Eintrag „Ordnerüberwachung angehalten“** für `watch_failed` hat keinen Entwurf; vorher zählte er als „1 Fehler“, was als „1 Datei mit Fehler“ falsch wäre.

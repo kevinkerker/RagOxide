@@ -1,7 +1,7 @@
 # 0042: Chat als Faden
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0205](0205-fortlaufende-zitatnummern-nur-in-der-anzeige.md)
 
 ## Kontext
 

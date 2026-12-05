@@ -1,7 +1,7 @@
 # 0030: Systemschrift für die Bedienung, Literata zum Lesen
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0219](0219-zeichentabellen-und-standardschriften-mitliefern.md)
 
 ## Kontext
 

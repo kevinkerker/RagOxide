@@ -1,7 +1,7 @@
 # 0034: Rahmen „Antwort und Beleg“
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0225](0225-schmales-fenster-alles-in-der-belegspalte.md)
 
 ## Kontext
 

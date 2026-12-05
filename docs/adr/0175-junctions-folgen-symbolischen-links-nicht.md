@@ -1,7 +1,7 @@
 # 0175: Das Einlesen folgt Junctions, aber keinen symbolischen Links
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Inhaber, 2026-11-23, gegen die Empfehlung), ergänzt [0025](0025-ueberwachte-ordner-mit-ausschlussliste.md)
+- **Status:** angenommen (Inhaber, 2026-11-23, gegen die Empfehlung), ergänzt [0025](0025-ueberwachte-ordner-mit-ausschlussliste.md); ergänzt durch [0189](0189-ausschluesse-auch-unter-junction-zielen.md) und [0190](0190-attribute-der-junction-selbst-zaehlen.md); teilweise ersetzt durch [0188](0188-schleife-nur-ueber-den-eigenen-ordner.md) (Schleife) und [0194](0194-junction-ziele-in-runden.md) (die Entscheidung über alle Junctions des Laufs zugleich und der kleinste `path_key` über den Lauf; entschieden wird in Runden)
 
 ## Kontext
 

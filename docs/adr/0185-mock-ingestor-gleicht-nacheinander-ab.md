@@ -1,7 +1,7 @@
 # 0185: Der `MockIngestor` gleicht nacheinander ab
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen, ergänzt [0153](0153-kb-core-fassung-11-in-einem-paket-mit-a-und-g.md)
+- **Status:** angenommen, ergänzt [0153](0153-kb-core-fassung-11-in-einem-paket-mit-a-und-g.md); ergänzt durch [0193](0193-mock-ingestor-befolgt-fassung-12.md)
 
 ## Kontext
 

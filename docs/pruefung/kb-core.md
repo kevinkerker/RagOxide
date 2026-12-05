@@ -1796,3 +1796,245 @@ Der README-Zähler in `kb-core` (168) stimmt mit der Zahl der Tests in `kb-core/
 - **Ausgelöste Folgen in K und L:** Die Texte für `storage_full` und `embedding_mismatch` in der Oberfläche sind nicht im Umfang.
 - **CI:** Lief nicht, weil nichts committet ist.
 - **`cargo deny`:** Nicht ausgeführt. Der Diff ändert weder `Cargo.toml` noch `Cargo.lock`.
+
+## Fassung 12 (2026-12-05), erster Durchgang
+
+- Gegenstand: Worktree `kb-core-fassung-12`, Basis `bb7257b`, nichts committet. Geändert sind 7 Dateien (+761/−113), neu sind 2 (`kb-core/tests/scope_walk.rs`, `kb-core/BERICHT-F12.md`).
+- Spezifikation: `docs/abnahme-kb-core.md`, Abschnitt „Änderungsantrag aus Paket H (Fassung 12)“, K49 bis K56, aus dem Haupt-Repo. Dazu ADR 0173–0175 und 0188–0194. `BERICHT-F12.md` habe ich nur als Hinweis gelesen.
+
+### Gesamtergebnis
+
+**PASS.** Alle 8 Kriterien sind erfüllt, und es gibt keinen Blocker.
+
+Das Verfahren in Runden habe ich auf drei Wegen geprüft:
+- **Code gelesen:** gegen die Regeln (1) bis (5), die Regel „äußeres Ziel“, die Regel „kleinster `path_key`“ und das Überspringen unter einem Ziel.
+- **Prüffälle:** die 16 Fälle der Spezifikation.
+- **Eigene Fälle:** 24 zusätzliche, alle grün.
+
+Es gibt 2 Vorschläge:
+1. `BERICHT-F12.md` muss vor dem Commit aus `kb-core/` heraus.
+2. Die Regeln (1) und (2) bei einem nicht lesbaren Ziel deckt bisher kein Test ab.
+
+### Kriterien
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| K49 | Versteckte und System-Einträge sowie `~$`-Dateien werden übergangen | PASS | **Vertrag:** `traits.rs:405-422`. Der Wortlaut entspricht der Vorgabe, nur die Verweise „(K50)“ und „(K51)“ fehlen; das ist zulässig, weil der Bau-Agent Links anpassen darf. Schritt 4 steht in `:491-493` („that is not skipped“, „passed over without an event“). **Mock:** `pipelines.rs:475-487` (`walk`). Gegenüber den Attributen gilt die Regel für Dateien, Ordner und Junctions, `~$` nur für Dateien (eigener Fall x13: ein Ordner `~$ordner` wird gelesen). **Tests:** `scope_walk.rs:211`, `:251`, `:279` sind grün. Ein überwachter Ordner, der versteckt oder ein Laufwerksstamm ist, wird gelesen (k49_2). Ein versteckter überwachter Ordner in einem anderen überwachten Ordner wird einmal gelesen (eigener Fall x17). **Gegenprobe:** Ohne Attribute wird k49_1 rot, ohne die `~$`-Prüfung ebenfalls. |
+| K50 | Symbolische Links nicht folgen, Junctions in Runden | PASS | **Vertrag:** vier Satzblöcke in `traits.rs:424-463`, gleich der Vorgabe; `watch` in `:561-564`. **Mock:** `pipelines.rs:377` (`Survey::run`, erst Runde 0, dann die Runden), `:435` (`covered`), `:511` (`decide`: Regeln 1 bis 5, dann Abzug gleicher Ziele nach `path_key`, dann äußeres Ziel nach Tiefe), `:558` (`gone`). **Ablauf:** Eine Runde wird erst entschieden, wenn jedes Ziel der vorigen Runde gelistet ist. Das Ergebnis hängt nur von Runde, Tiefe und `path_key` ab, nicht von der Reihenfolge des Durchlaufs. Das zeigen k50_16 (Namen getauscht) und meine Fälle x08 und x18 (dritte Reihenfolge der Namen). **Tests:** alle 16 Prüffälle (`scope_walk.rs:302` bis `:557`) sind grün. **Eigene Fälle** (siehe Gegenproben): x01 Schleife über zwei Junctions (Regel 4), x02 Junction auf den eigenen bzw. den überwachten Ordner, x03 drei gleiche Ziele in Runde 1 und zwei in Runde 2, x04 Ausschluss über eine nicht gefolgte Junction in Runde 2, x05 Laufwerksstamm als überwachter Ordner und Stamm bzw. Einhängepunkt in Runde 2, x06 Junction auf einen anderen überwachten Ordner, der selbst eine Junction ist, x07 Zielkette mit Links im Kreis, x09 die früheste Runde schlägt den kleineren `path_key`, x10 nicht lesbares äußeres Ziel mit innerem Ziel, x11 verstecktes Ziel in Runde 1, x12 Junction unter einem versteckten bzw. ausgeschlossenen Ordner, x19 ein Ziel enthält ein früheres Ziel, x20 Junction auf eine Datei, x21 Regel 4 in Runde 2, x23 und x24 nicht lesbares Ziel in einem überwachten Ordner bzw. in einem aufgelösten Ausschluss. Alle sind grün und entsprechen dem Vertrag. |
+| K51 | Namen ohne gültiges Unicode werden übergangen | PASS | **Vertrag:** `traits.rs:409-411` (Punkt 4 mit Begründung) und `:421-422` (überwachter Ordner). **Mock:** `pipelines.rs:477` und `:389` (Runde 0: der Ordner gilt als nicht lesbar, also wird nichts darin gelesen). **Tests:** `scope_walk.rs:592` und `:614` (`#[cfg(windows)]`, `from_wide` mit einem einzelnen Surrogat) sind grün. **Gegenprobe:** Ohne `name.is_none()` wird k51_1 rot. |
+| K52 | Eine neue Datei übernimmt nie den Datensatz eines anderen Pfads | PASS | **Vertrag:** `traits.rs:493-501`, gleich der Vorgabe. **Test:** `scope_walk.rs:639` prüft Kennung, Pfad und Hash des ersten Datensatzes nach beiden Läufen. **Gegenprobe:** Wenn `new_id` die vorhandene Kennung zurückgibt (Übernahme), werden k52 und k53_4 rot. |
+| K53 | Übergangene Dateien entfernen, nur bei lesbarem Verzeichnis; Übergehen geht vor | PASS | **Vertrag:** Schritt 2 in `traits.rs:477-479`, Schritt 3 in `:485-490`. **Mock:** `gone` (`pipelines.rs:558-588`) geht vom gelisteten überwachten Ordner abwärts. Ein übergangener oder fehlender Teil in einem gelesenen Verzeichnis führt zum Entfernen, ein nicht lesbares Verzeichnis oder Ziel lässt den Datensatz stehen. Schritt 2 nutzt weiter `absence_established` und `exists`; `exists` folgt Links, damit bleibt ein Ausschluss durch eine Junction stehen. **Tests:** `scope_walk.rs:664` bis `:821`, Fälle (1) bis (9), sind grün. **Eigene Fälle:** x14 (versteckte Junction, Ziel nicht erreichbar: entfernt), x15 (versteckte Datei unter gefolgter Junction: entfernt; unter nicht lesbarem Ziel: bleibt), x22 (Junction danach auf einen ausgeschlossenen Ordner). **Gegenproben:** Wird „übergangen“ wie „nicht lesbar“ behandelt, werden 11 Tests rot, darunter k53_1. Wird die Lesbarkeit vor dem Übergehen geprüft (Vorrang umgedreht), werden k53_3, k53_7, x14, x23 und x24 rot. |
+| K54 | `Full` hasht keine `Indexed`-Datei „nur online“ bei gleicher Größe und Zeit | PASS | **Vertrag:** `sync` in `traits.rs:543-549`, gleich der Vorgabe, dazu der Satz nach ADR 0191; Schritt 4 in `:510-511`; `SyncMode::Full` in `ingest.rs:154-157`, gleich der Vorgabe. **Mock:** `pipelines.rs:129-133`. **Tests:** `scope_walk.rs:850`, `:865`, `:878`, `:889` sind grün. **Eigener Fall x16:** nur die Größe geändert, die Zeit gleich: in `Full` gehasht, 7 Hashes. `RetryFailed` nimmt die Abkürzung. **Gegenproben:** Ohne die Ausnahme wird k54_1 rot. Mit Ausnahme ohne Prüfung von Größe und Zeit werden k54_3 und x16 rot. |
+| K55 | Begleittexte | PASS | **Rustdoc:** `config.rs:142-146` (`in_scope`) entspricht der Vorgabe. `MockIngestor` (`pipelines.rs:25-39`) nennt die Regeln, die Tiefe nach Namen, `watch` ohne Überwachung und die immer freie Kennung. `MockFiles` (`files.rs:159-179`) und jede neue öffentliche Methode (`:350`, `:356`, `:363`, `:383`, `:390`, `:397`) sind beschrieben. Die Tabelle steht in `mod.rs:29-30`. **README:** `:42`, `:125-128` (vier neue Punkte), `:129` („Unverändert“ mit Ausnahme), `:180`, `:287` (Grenze des überwachten Ordners als Junction), `:300`. **Suche** nach den drei Suchtexten in `kb-core/src/`: Die Treffer in `traits.rs:491` und `:543` sowie `ingest.rs:154` tragen die Ausnahme im selben Satz. `config.rs:103`, `ingest.rs:14` und `traits.rs:332` sind unverändert; für sie gelten `traits.rs:415-417` und `:499-500`. `config.rs:201` (früher `:196`) ist nicht betroffen. |
+| K56 | Umfang, Bindings, Mock-Nutzer, Prüfläufe | PASS | **Umfang:** Geändert sind nur die freigegebenen Dateien. `git diff -U0` zeigt in `traits.rs`, `config.rs` und `ingest.rs` nur `///`-Zeilen. **Bindings:** `ui/api/bindings.ts` ist unverändert. Ich habe sie über den Weg des Projekts in einer Kopie neu erzeugt (`node scripts/gen-types.mjs`, also `UPDATE_BINDINGS=1 cargo test -p ragoxide-app --test bindings`). SHA-256 von erzeugter Datei, Worktree-Datei und `git show HEAD:ui/api/bindings.ts` sind gleich (`eea014bf…`). **Unverändert sind:** die Signatur von `MockIngestor::new`, der Rustdoc von `DocumentRecord`, `Settings`, `DocumentId` und `ScopeEvent`, `error.rs`, `document.rs` und die Testdaten. **Prüfläufe:** siehe unten, alle Nutzer des Mocks grün. **Einschränkung:** `kb-core/BERICHT-F12.md` ist eine nicht verfolgte Datei, die nicht in der Liste von K56 steht (siehe Vorschlag 1). |
+
+### Diff und Umfang
+
+Ich habe den ganzen Diff gelesen.
+
+- **`traits.rs`:** nur Rustdoc. Die Absätze aus K49 bis K53 und K54 sowie die Sätze zu `watch` und `sync`.
+- **`config.rs` / `ingest.rs`:** nur der Rustdoc von `in_scope` bzw. `SyncMode::Full`.
+- **`mock/files.rs`:**
+  - neu: Links und Junctions (`LinkEntry`), Attribute, `resolve` mit höchstens 32 Sprüngen, `entries` (Auflistung je Verzeichnis), `junction_target`, `online_only`.
+  - neue öffentliche Methoden: `set_hidden`, `set_system`, `set_online_only`, `add_symlink`, `add_junction`, `add_mount_point`.
+- **`mock/pipelines.rs`:**
+  - `MockIngestor`: neuer Rustdoc und die Abkürzung in `Full` für Dateien „nur online“.
+  - neue private Hilfstypen `Survey`, `Seen` und `FoundJunction`, die nur `sync` nutzt.
+  - `absence_established` bleibt für Schritt 2.
+- **`mock/mod.rs`:** nur die Tabelle. Neue Typen werden nicht exportiert (`EntryKind` und `DirEntry` sind `pub(crate)`).
+- **Neu:** `tests/scope_walk.rs` (36 Tests) und `BERICHT-F12.md`.
+- **Außerhalb von `kb-core/`:** nichts. `git status` zeigt nur `kb-core/`.
+
+Die Abweichungen des Bau-Agenten bewerte ich so:
+
+| Abweichung | Bewertung |
+|---|---|
+| `files_below` entfällt | Vertretbar. Die Methode war `pub(crate)` und gehört damit nicht zu den „bestehenden Methoden“ der öffentlichen Schnittstelle. |
+| `exists`, `is_dir` und `readable` folgen Links | Vertretbar und nötig für K50 (8) und (12). Ohne Links liefert `resolve` den Pfad selbst mit `dangling = false`, und `visited` ist nur der eigene Schlüssel. Das Verhalten ist also gleich, und die Mock-Nutzer bleiben grün. |
+| `add_file` und `add_dir` unter einem Link sind `InvalidInput` | Vertretbar, weil es den Fall vorher nicht gab, und dokumentiert. Uneinheitlich bleibt aber Kleinigkeit 3. |
+| `remove` entfernt auch Links und Attribute | Nötig. Für Bäume ohne Links bleibt das Verhalten gleich. |
+| `hash` nutzt den gespeicherten Pfad statt des übergebenen | `pub(crate)`. Ohne Links ist der Pfad gleich (früher kam er aus `files_below`, also auch der gespeicherte). Hinter einer Junction entsteht derselbe Hash wie für den direkten Pfad, das ist realistisch. |
+| Links im Kreis gelten nach 32 Sprüngen als fehlend | Vertretbar. Der Vertrag sagt „resolved target cannot be determined (the target is missing)“. Eigener Fall x07: Die Dokumente bleiben, es gibt kein `FolderUnavailable`, und eine neue Bibliothek nimmt nichts auf. |
+| `BERICHT-F12.md` steht nicht in der Liste von K56 | Muss vor dem Commit heraus (Vorschlag 1). |
+
+### Gegenproben
+
+- **Wo:** in einer Kopie des Worktrees mit eigenem Build-Verzeichnis. Jede Mutation wurde mit `sed` in die Kopie geschrieben, dann liefen `cargo test -p kb-core --test scope_walk --test f12_extra --no-fail-fast`, danach wurde die Datei aus dem Worktree zurückkopiert. `cmp` bestätigt, dass die Kopie danach gleich ist.
+- **Meine Tests:** `f12_extra.rs` mit 24 Tests (x01 bis x24), nur in der Kopie.
+- **Byte-Gleichheit:** Die SHA-256 der 9 geänderten und neuen Dateien im Worktree sind vorher und nachher identisch. `git status` ist unverändert, HEAD ist `bb7257b`.
+
+| Eingriff (`pipelines.rs`) | Ergebnis |
+|---|---|
+| m01 Attribute versteckt und System aus | 9 Tests rot, darunter k49_1, k50_13, k53_1, x12, x14 |
+| m02 `~$`-Prüfung aus | k49_1 rot |
+| m03 Unicode-Prüfung aus | k51_1 rot |
+| m04 Regel 3 (Schleife) aus | k50_2 rot, der Lauf endet trotzdem |
+| m05 gleiches Ziel: erster Fund statt kleinster `path_key` | k50_4 und x03 rot |
+| m06 Regel 1 in `decide` aus | **Die vorhandenen 36 Tests bleiben grün**, nur mein x23 wird rot (siehe Vorschlag 2) |
+| m07 Regel 2 in `decide` aus | **Die vorhandenen 36 Tests bleiben grün**, nur mein x24 wird rot (siehe Vorschlag 2) |
+| m08 Regel 4 in der ersten Prüfung aus | Alles grün. Erwartet, denn die Prüfung `entered` in der Schleife der Gewinner fängt denselben Fall; die Prüfung ist doppelt, aber kein Fehler |
+| m09 Regel 5 (Laufwerksstamm) aus | k50_5 und x05 rot |
+| m10 inneres statt äußeres Ziel zuerst | k50_11, x08 und x10 rot |
+| m11 früher betretene Ziele unter einem Ziel nicht übersprungen | k50_15, k50_16, x18 und x19 rot |
+| m12 „übergangen“ zählt in `gone` wie „nicht lesbar“ | 11 Tests rot, darunter k53_1 bis k53_7 |
+| m13 Ausnahme „nur online“ in `Full` aus | k54_1 rot |
+| m14 Ausnahme „nur online“ ohne Prüfung von Größe und Zeit | k54_3 und x16 rot |
+| m15 Ausschlüsse unter einem Ziel aus (ADR 0189) | k50_12, k53_6 und x04 rot |
+| m16 Attribute einer Junction ignoriert (ADR 0190) | k50_13 und x14 rot |
+| m17 Lesbarkeit vor dem Übergehen geprüft (Vorrang umgedreht) | k53_3, k53_7, x14, x23 und x24 rot |
+| m18 `new_id` übernimmt die vorhandene Kennung | k52 und k53_4 rot |
+| m19 symbolischem Link wird gefolgt | k50_6 und k53_3 rot |
+
+Die Gegenproben, die die Spezifikation verlangt, sind alle nachvollzogen:
+- K49 (1): m01
+- K50 (2): m04
+- K50 (4): m05
+- K50 (15): m11, als Variante „frühere Entscheidung wirkt nicht“
+- K53 (1): m12
+- K54 (1): m13
+
+### Prüfbefehle mit Zahlen
+
+Alle Läufe mit `CARGO_BUILD_JOBS=6`.
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Exit 0 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p kb-core --no-deps` | Exit 0, auch mit `--features mock` und mit `--all-features` |
+| `cargo test --workspace --no-fail-fast` (Worktree) | **529 bestanden, 0 fehlgeschlagen, 3 ignoriert**, 66 Testprogramme. Ohne Modellordner, die Parser-Korpustests melden „übersprungen“. |
+| Dasselbe auf `bb7257b` (Kopie über `git archive`) | 490 bestanden, 3 fehlgeschlagen, 3 ignoriert, 65 Programme. Die 3 Fehlschläge siehe unten. |
+| `bindings_are_up_to_date` | grün (2 von 2 in `app/tests/bindings.rs`), ohne neu zu erzeugen; die neu erzeugte Datei ist bytegleich |
+| eigene `f12_extra.rs` (nur Kopie) | 24 von 24 grün |
+
+**Vergleich je Programm, vorher und nachher:**
+- **Neu:** `kb-core/tests/scope_walk.rs` mit 36 Tests. kb-core hat damit 204 statt 168.
+- **Gleich:** alle übrigen Programme, darunter alle Nutzer des Mocks:
+
+| Programm | Tests |
+|---|---|
+| `app` backend | 25 |
+| `app` bindings | 2 |
+| `app` capabilities | 2 |
+| `kb-chunk` contract | 13 |
+| `kb-chunk` pipeline | 4 |
+| `kb-store` compare_mock | 1 |
+| `kb-store` contract (mit `common`) | 20 |
+| `kb-store` Einheitentests | 31 plus 1 ignoriert |
+| `kb-core` knowledge_base | 62 |
+| `kb-core` mocks | 48 |
+| `kb-core` ingest_runs | 1 |
+| `kb-core` settings | 8 |
+| `kb-core` rejected_input | 7 |
+
+**Schon vorher rot, nicht durch den Diff:** 3 Tests in `kb-index/tests/lifecycle.rs` waren nur in meiner Basis-Kopie rot (`damaged_or_foreign_files_…`, `verbatim_unc_paths_…`, `a_folder_without_metadata_…`). Die Meldungen zeigen den Kurzpfad meines eigenen Build-Verzeichnisses (8.3-Kurzname mit `~1`), das ist ein Umgebungsartefakt. Im Worktree lief `lifecycle.rs` mit 15 bestanden, 0 fehlgeschlagen, 1 ignoriert, ebenso im Bericht zu Fassung 11. `kb-index` wird vom Diff nicht berührt.
+
+**Durch den Diff rot:** nichts.
+
+### Blocker / Vorschläge / Kleinigkeiten
+
+**Blocker:** keine.
+
+**Vorschläge:**
+1. **`kb-core/BERICHT-F12.md`:** vor dem Commit entfernen oder an einen anderen Ort legen. Sonst ist der Wortlaut von K56 („Geändert sind nur …“) verletzt.
+2. **Regeln (1) und (2) bei nicht lesbarem Ziel:** je einen Test in `scope_walk.rs` aufnehmen, wie meine Fälle x23 und x24. Bei lesbarem Ziel überdeckt `covered()` die Regeln (1) und (2) in `decide`: Jeder Eintrag unter dem Ziel wird übersprungen, und das Ergebnis ist gleich. Deshalb blieben die 36 Tests bei m06 und m07 grün. Nur bei einem nicht lesbaren Ziel unterscheidet sich das Ergebnis, dann bliebe der Datensatz fälschlich stehen. Der Vertrag regelt das ausdrücklich („A target that exists but cannot be read is compared by its resolved path“).
+
+**Kleinigkeiten:**
+1. **README-Zähler:** `kb-core/README.md:201` nennt weiter „(`kb-core/tests/`, 168)“, richtig wäre 204. Die Liste der Fehlumsetzungen darunter enthält die Gegenproben der Fassung 12 nicht.
+2. **README `:126`, „Ein fehlendes oder nicht lesbares Ziel gilt als nicht lesbares Verzeichnis“:** Hier fehlt „wenn die Junction gefolgt wird“. Ein nicht lesbares Ziel, das gegen Regel 1 bis 5 verstößt, wird übergangen, und die Dokumente verschwinden. Der Mock macht es richtig (x23, x24), nur der Text ist ungenau.
+3. **`MockFiles` unter einem Link-Pfad uneinheitlich:** `modify`, `touch`, `remove` und `set_hidden`/`set_system`/`set_online_only` tun unter einem Link-Pfad (z. B. `C:\W\j\notizen.md`) still nichts. `set_*` legt dabei sogar einen Attributeintrag an, der nie gelesen wird. `add_file` und `add_dir` melden dagegen `InvalidInput`. Ein Testautor könnte glauben, er habe eine Datei über den Pfad durch die Junction versteckt.
+4. **Überwachter Ordner als Link oder Junction mit fehlendem Ziel:** Er ergibt `FolderUnavailable` mit `Io` („cannot read folder“, `pipelines.rs:279`), weil `readable` vor `exists` geprüft wird und bei einem Link ins Leere `false` liefert. Unter Windows wäre es eher `NotFound`. Die Spezifikation legt das nicht fest.
+5. **Zählweise der Programme:** Der Bau-Bericht nennt 67 Testprogramme, ich zähle 66 Zeilen „Running“ bzw. „Doc-tests“. Die Summen (529/0/3) stimmen.
+
+### Sicherheit
+
+Keine Auffälligkeit. Betroffen sind nur Vertragstext und ein Mock im Speicher. Es gibt keine Konten, kein Netz und keine Geheimnisse. Fehlermeldungen des Mocks enthalten nur Testpfade.
+
+### Was nicht geprüft wurde
+
+- **Echtes Dateisystem:** Echte Junctions, Links, Attribute und Platzhalter von Cloud-Speichern unter Windows sind Sache von Paket H (H43 bis H45). Geprüft ist nur der Mock.
+- **`watch`:** Das Zurückrechnen von Meldungen aus einem Junction-Ziel bildet der Mock nicht nach, wie dokumentiert. Belegt ist es nur am Text.
+- **K52, Kollision:** Der Mock findet immer eine freie Kennung, daher ist nur „never takes over“ belegt. Die Kollision selbst belegt H14.
+- **macOS und Linux:** Die Tests zu K51 stehen unter `#[cfg(windows)]`.
+- **Clippy ohne `--all-features`:** nicht ausgeführt, K56 verlangt nur den Lauf wie in der CI.
+- **CI und `cargo deny`:** CI lief nicht, weil nichts committet ist. `cargo deny` habe ich nicht ausgeführt, weil der Diff weder `Cargo.toml` noch `Cargo.lock` ändert.
+- **Parser-Korpustests mit Modellordner:** nicht ausgeführt, `kb-parse` wird vom Diff nicht berührt.
+- **UI (`pnpm check`/`pnpm test`):** nicht ausgeführt. Die Bindings sind bytegleich, und parallel lief eine eigene UI-Prüfung.
+
+### Offene Fragen
+
+1. **Bedeutung von „is or lies in a folder that is entered“ (Regel 4 und Regel „äußeres Ziel“).** Der Mock liest „liegt in einem betretenen Ordner“ als „ist ein tatsächlich betretener Ordner“. Ein Ziel unter einem übergangenen Ordner eines betretenen Ziels (versteckt, nicht lesbar, Name ohne gültiges Unicode, auch tiefer als dieser Ordner) wird deshalb betreten. K50 (13) verlangt das für den versteckten Ordner selbst. Für tiefere Ziele und die anderen Gründe zum Übergehen ist der Wortlaut nicht eindeutig. Soll die Spezifikation das klarstellen, damit H es genauso umsetzt?
+2. **Folderfehler bei fehlendem Ziel.** Soll ein überwachter Ordner, der ein Link oder eine Junction mit fehlendem Ziel ist, `NotFound` oder `Io` ergeben? Siehe Kleinigkeit 4.
+
+## Fassung 12 (2026-12-05), zweiter Durchgang
+
+- **Gegenstand:** Worktree `kb-core-fassung-12`, Basis `bb7257b`, nicht committet. Geprüft ist der Diff zum Stand des ersten Durchgangs, also zu meiner Kopie von damals.
+- **Spezifikation:** `docs/abnahme-kb-core.md` im Haupt-Repo, K50, Absatz „Abweichungen vom Wortlaut …“, mit der neuen Klarstellung vom 2026-12-05.
+
+### Gesamtergebnis
+
+**PASS.** Alle Vorschläge und Kleinigkeiten aus dem ersten Durchgang sind erledigt, und beide Klarstellungen sind erfüllt. Durch die Nacharbeit wurde kein Test rot, und es gibt keinen Blocker.
+
+### Vorschläge und Kleinigkeiten aus dem ersten Durchgang
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| V1 `BERICHT-F12.md` aus `kb-core/` | erledigt | Die Datei existiert nicht mehr. `git status` zeigt 8 Einträge: 7 Dateien aus der Liste von K56 und `tests/scope_walk.rs`. |
+| V2 Regeln (1) und (2) bei nicht lesbarem Ziel | erledigt | `scope_walk.rs:952` und `:970`. Gegenprobe: Ohne Regel 1 in `decide` (m06) wird `k50_rule_1_…` rot, ohne Regel 2 (m07) wird `k50_rule_2_…` rot. Im ersten Durchgang blieben die Tests des Worktrees bei beiden Gegenproben grün. |
+| K1 README-Zähler und Liste der Fehlumsetzungen | erledigt | `README.md:201` nennt jetzt 208, das stimmt (168 + 40). Die Liste hat 4 neue Punkte (`:243-246`). |
+| K2 README `:126` | erledigt | Fehlendes und nicht lesbares Ziel werden jetzt getrennt beschrieben, wie im Vertrag („wird die Junction gefolgt, …“). |
+| K3 Änderungen über einen Link-Pfad | erledigt | Neu sind `through_link` und `entry_state` (`files.rs:98-103`, `:221-234`). `modify` und seine Varianten, `touch`, `remove`, `set_hidden`/`set_system`/`set_online_only` und `add_*link` ergeben jetzt `InvalidInput`. Der Link selbst bleibt änderbar. Der Rustdoc von `MockFiles` (`:184-190`) und der einzelnen Methoden ist ergänzt. Test: `mock_files_refuse_every_change_through_a_link`. |
+| K4 Link ins Leere als überwachter Ordner | erledigt | `MockFiles::dangling` (`files.rs:443-452`) und `check_scope` (`pipelines.rs:277-284`) ergeben `FolderUnavailable` mit `NotFound`. Test: `a_watched_folder_that_is_a_link_or_junction_to_nothing_is_not_found` (Junction und symbolischer Link). |
+
+### Klarstellungen
+
+- **Offene Frage 1, „tatsächlich betreten“: erfüllt.** Der Mock prüft gegen die Menge der tatsächlich betretenen Ordner (`entered.contains`), unverändert seit dem ersten Durchgang.
+  - **Eigener Fall y01:** Ein Ziel liegt tiefer unter einem versteckten Ordner eines betretenen Ziels (`D:\X\H\Z`). Dieses Ziel wird betreten. Die übrigen Ordner (`U\V`) stehen genau einmal unter dem Pfad durch die erste Junction.
+  - **Gegenprobe m22:** Liest man den Wortlaut wörtlich, also „liegt unter einem betretenen Ordner“ (`key_within`), werden `k50_13` und y01 rot.
+- **Offene Frage 2, `NotFound`: erfüllt.**
+  - **Gegenprobe m21:** Ohne den neuen Zweig werden der neue Worktree-Test und mein y03 rot.
+  - **Eigener Fall y03:** Ein überwachter Ordner wird zu einer Junction ohne Ziel. Ergebnis: `NotFound`, und die Dokumente darunter bleiben.
+
+### Neue Gegenproben
+
+Wie im ersten Durchgang: eine eigene Kopie, Mutation per `sed`, danach `scope_walk` plus meine 27 eigenen Tests, danach die Datei wieder zurückgesetzt. `cmp` zeigt, dass die Kopie danach wieder gleich ist.
+
+| Eingriff | Ergebnis |
+|---|---|
+| m06 Regel 1 in `decide` aus | `k50_rule_1_compares_an_unreadable_target_by_its_resolved_path` und x23 rot |
+| m07 Regel 2 in `decide` aus | `k50_rule_2_compares_an_unreadable_target_with_the_resolved_exclusions` und x24 rot |
+| m20 `through_link` aus (`files.rs`) | `mock_files_refuse_every_change_through_a_link` rot |
+| m21 `dangling`-Zweig in `check_scope` aus | `a_watched_folder_that_is_a_link_or_junction_to_nothing_is_not_found` und y03 rot |
+| m22 „liegt in“ wörtlich statt „tatsächlich betreten“ | `k50_13` und y01 rot |
+
+### Diff seit dem ersten Durchgang
+
+Geändert sind nur:
+- `kb-core/README.md`
+- `kb-core/src/mock/files.rs`
+- `kb-core/src/mock/pipelines.rs` (nur `check_scope`)
+- `kb-core/tests/scope_walk.rs` (4 neue Tests)
+
+`traits.rs`, `config.rs`, `ingest.rs` und `mod.rs` sind bytegleich zum ersten Durchgang. Ohne Links ändert sich nichts: `through_link` und `dangling` sind dann immer `false`. Die Nutzer des Mocks sind mit unveränderten Zahlen grün. Meine 24 Fälle aus dem ersten Durchgang und die 3 neuen sind alle grün.
+
+### Prüfbefehle
+
+Alle Läufe im Worktree mit `CARGO_BUILD_JOBS=6`.
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Exit 0 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p kb-core --no-deps` | Exit 0, auch mit `--features mock` und mit `--all-features` |
+| `cargo test --workspace --no-fail-fast` | **533 bestanden, 0 fehlgeschlagen, 3 ignoriert**, 66 Programme. Gegenüber dem ersten Durchgang ist nur `scope_walk.rs` anders (36 statt 40), alle übrigen Programme haben gleiche Zahlen. |
+| Bindings | `git diff HEAD -- ui/api/bindings.ts` ist leer, `bindings_are_up_to_date` ist grün |
+
+### Kleinigkeit (neu)
+
+Ein überwachter Ordner, der ein symbolischer Link in einem Kreis ist, ergibt weiter `FolderUnavailable` mit `Io` und nicht `NotFound` (eigener Fall y02). Ebenso `Io` ergibt ein Link ins Leere unter einem nicht erreichbaren Ordner.
+- **Spezifikation:** Sie nennt nur das „fehlende Ziel“. Für Windows ist `Io` plausibel, denn dort meldet das Betriebssystem bei einem Link-Kreis „Name kann nicht aufgelöst werden“ und nicht „Datei fehlt“.
+- **Uneinheitlich im Mock:** Eine Junction mit Link-Kreis unterhalb eines überwachten Ordners behandelt der Mock als fehlendes Ziel. Das ist kein Verstoß.
+
+### Was nicht geprüft wurde
+
+Es gilt, was der erste Durchgang aufzählt. Dazu kommt: Clippy meldete „Finished“ nach 3 s, hat also offenbar zwischengespeicherte Ergebnisse genutzt. Cargo verwendet die nur für unveränderte Quellen, Exit 0 gilt deshalb für den aktuellen Stand.
