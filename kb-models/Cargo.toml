@@ -9,6 +9,33 @@ license.workspace = true
 
 [dependencies]
 kb-core = { workspace = true }
+# ONNX Runtime 1.31.0, linked statically as measured (ADR 0164). Same version and
+# features as docling.rs uses for package A, so the workspace keeps one ONNX Runtime.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
+# `tokenizer.json` of the models; pure Rust (fancy-regex instead of Oniguruma), no
+# download feature.
+tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy-regex"] }
+# `spawn_blocking`: model runs and long token counts leave the async executor.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+kb-core = { workspace = true, features = ["mock"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+# Runs the flows of the mock tests under their executor, without tokio.
+futures = "=0.3.34"
+# Test data of the embedding test (JSON lines).
+serde_json = "=1.0.154"
+# SHA-256 of the real model files against models.toml (C32).
+sha2 = "=0.10.9"
+# Own temporary folders below the target directory, removed on drop and on panic.
+tempfile = "=3.27.0"
+
+# Own name for the measurement program: kb-index already has an example `measure`, and
+# the examples of all crates land in one output folder of the workspace, so two
+# `measure.exe` collide (cargo issue 6313).
+[[example]]
+name = "measure-models"
+path = "examples/measure.rs"
 
 [lints]
 workspace = true
