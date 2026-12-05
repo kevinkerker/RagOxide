@@ -15,6 +15,12 @@ yanked = "deny"
 # An unmaintained crate fails the check only if a workspace crate depends on it
 # directly. Vulnerabilities and yanked versions fail for the whole tree (ADR 0104).
 unmaintained = "workspace"
+# Temporary, until the docling fork moves to calamine 0.39 (ADR 0255): the
+# readers for .xls, .xlsb and .ods are affected; the app supports only .xlsx
+# and parses in a separate worker process.
+ignore = [
+    { id = "RUSTSEC-2026-0628", reason = "calamine 0.38 via docling fork; xls/xlsb/ods readers only, parser runs in a worker process; fork update to 0.39 pending (ADR 0255)" },
+]
 
 [licenses]
 version = 2

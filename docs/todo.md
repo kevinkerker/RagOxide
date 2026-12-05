@@ -18,6 +18,7 @@ Stand 2026-11-23.
 
 ## Lohnt sich bald
 
+- Abhängigkeiten (ADR 0255): docling-Fork auf `calamine` 0.39 heben (RUSTSEC-2026-0628), neuer fester Commit in `Cargo.toml`, Paket A mit Parser-Modellen erneut prüfen (auch: erreicht eine als `.xlsx` benannte BIFF-Datei den `.xls`-Leser?), danach die Ausnahme in `deny.toml` entfernen.
 - Fork von docling.rs, sechster Patch (ADR 0131): Word-Formatvorlagen werden über ihren sprachneutralen Namen erkannt; seit dem 2026-11-19 im Fork, unabhängig geprüft (`docs/pruefung/fork-patch-0006.md`, zweiter Durchgang PASS), der Workspace hängt am neuen Commit. Beschreibung: `patches/docling-rs/README-0006.md`.
 - CI für Welle 1 (seit 2026-11-20): Der Workflow installiert `protoc` (Paket E, ADR 0129) und baut ohne Debug-Informationen, weil das Linken der Testprogramme von `kb-index` mit vollen Debug-Informationen lokal über 60 GB belegt hat. Entschieden am 2026-11-21: `[profile.dev] debug = 0` kommt mit dem Merge der Welle 1 ins Wurzel-`Cargo.toml` (ADR 0149).
 - Paket E (`kb-index`): dritter unabhängiger Durchgang PASS am 2026-11-20 (`docs/pruefung/kb-index.md`), Branch `paket-e-kb-index`. Bekannte Grenzen und offene Punkte für Phase 2 stehen am Ende des dritten Durchgangs, darunter: Fusion neu einstellen (ADR 0132), Arbeitsspeicher der Wortliste (rund 117 MB im Debug-Bau, im Release-Bau zu messen), Programmgröße 267 MB gegen den Installer-Zielwert, Stau im Executor bei sehr großen Indizes, Chunks ohne Sprachangabe, Messprotokoll auf ruhigem Rechner wiederholen.
