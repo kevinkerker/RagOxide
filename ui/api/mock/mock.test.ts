@@ -9,9 +9,11 @@ import type {
 } from "../bindings";
 import { createMockBackend, type MockBackend } from "./index";
 import {
+  CITATION_GAP_ANSWER,
   FIXTURE_CHUNKS,
   FIXTURE_FOLDER,
   HITS_QUERY,
+  MARKDOWN_ANSWER,
   NOTES_QUERY,
   OFFLINE_FOLDER,
   OFFLINE_PACKAGE,
@@ -691,5 +693,142 @@ describe("kb-core changes of the third review (ADR 0071 to 0076)", () => {
       "balanced",
       "thorough",
     ]);
+  });
+});
+
+describe("control words for fixed answers (ADR 0148)", () => {
+  /** Asks and records the events: phases in order, the sources, the answer. */
+  async function asked(backend: MockBackend, question: string, chat: string | null = null) {
+    const events: AnswerEvent[] = [];
+    const answer = await backend.api.ask(
+      { op: `op-${question}-${chat}`, question, chat, level: "fast" },
+      (e) => events.push(e),
+    );
+    const phases = events
+      .map((e) => (e.type === "status" ? e.phase : e.type))
+      .filter((kind, i, all) => all.indexOf(kind) === i);
+    const sources = events.find((e) => e.type === "sources");
+    const hits = sources?.type === "sources" ? sources.hits : [];
+    return { answer, phases, hits };
+  }
+
+  test("L51 mock:markdown answers with every Markdown element, citing 1 and 2", async () => {
+    const backend = fast();
+    const plain = await asked(backend, HITS_QUERY);
+    const { answer, phases, hits } = await asked(backend, `${HITS_QUERY} mock:markdown`, "md");
+    expect(answer.text).toBe(MARKDOWN_ANSWER);
+    for (const element of [
+      /\*\*[^*]+\*\*/, // bold
+      /(^|[^*])\*[^*]+\*([^*]|$)/m, // italic
+      /^- .*\[1\]$/m, // bullet list item with a marker
+      /^2\. .*\[2\]$/m, // numbered list item with a marker
+      /^\| --- \| --- \|$/m, // table
+      /^\| Kühlschrank \| jährlich \[2\] \|$/m, // marker in a cell
+      /`pruefdatum`/, // inline code
+      /^```\n[\s\S]+\n```$/m, // code block
+      /\[Prüfordnung\]\(https:\/\/example\.org\/\)/, // link
+      /&amp;/, // character reference
+    ]) {
+      expect(answer.text).toMatch(element);
+    }
+    expect(answer.citations.map((c) => c.number)).toEqual([1, 2]);
+    expect(answer.citations.map((c) => c.chunk.id)).toEqual(
+      hits.slice(0, 2).map((h) => h.chunk.id),
+    );
+    // The word is not searched for: the same sources as without it.
+    expect(hits.map((h) => h.chunk.id)).toEqual(plain.hits.map((h) => h.chunk.id));
+    expect(phases).toEqual(plain.phases);
+    // Saved like any answer, without the word in the question.
+    const chat = await backend.api.get_chat({ id: "md" });
+    expect(chat?.turns.map((t) => t.question)).toEqual([HITS_QUERY]);
+    expect(chat?.turns[0].answer).toEqual(answer);
+    expect(chat?.title).toBe(HITS_QUERY);
+  });
+
+  test("L51 mock:markdown with mock:slow-write and mock:fail-write", async () => {
+    const backend = fast();
+    const plain = await asked(backend, HITS_QUERY);
+    const slow = await asked(backend, `${HITS_QUERY} mock:markdown mock:slow-write`);
+    expect(slow.phases).toEqual(plain.phases);
+    expect(slow.answer.text).toBe(MARKDOWN_ANSWER);
+    const failed = await asked(backend, `${HITS_QUERY} mock:fail-write mock:markdown`, "f");
+    expect(failed.answer.outcome).toMatchObject({ type: "failed", kind: "generator" });
+    expect(failed.answer.text.length).toBeGreaterThan(0);
+    expect(MARKDOWN_ANSWER.startsWith(failed.answer.text)).toBe(true);
+    expect(failed.answer.text).not.toBe(MARKDOWN_ANSWER);
+    // Only the word of the fixed answer leaves the saved question; the others stay as before.
+    const chat = await backend.api.get_chat({ id: "f" });
+    expect(chat?.turns[0]).toEqual({
+      question: `${HITS_QUERY} mock:fail-write`,
+      answer: failed.answer,
+    });
+  }, 30_000);
+
+  test("L52 mock:citation-gap cites 1 and 3, not 2, with the chunk of each number", async () => {
+    const backend = fast();
+    const { answer, hits, phases } = await asked(backend, `${HITS_QUERY} mock:citation-gap`, "g");
+    expect(hits.length).toBeGreaterThanOrEqual(3);
+    expect(answer.text).toBe(CITATION_GAP_ANSWER);
+    expect(answer.text).toContain("[1]");
+    expect(answer.text).toContain("[3]");
+    expect(answer.text).not.toContain("[2]");
+    expect(answer.citations.map((c) => c.number)).toEqual([1, 3]);
+    expect(answer.citations.map((c) => c.chunk.id)).toEqual([hits[0].chunk.id, hits[2].chunk.id]);
+    expect(phases).toEqual((await asked(backend, HITS_QUERY)).phases);
+    const chat = await backend.api.get_chat({ id: "g" });
+    expect(chat?.turns).toEqual([{ question: HITS_QUERY, answer }]);
+  });
+
+  test("L52 mock:citation-gap with fewer than three sources, with mock:no-sources and others", async () => {
+    const backend = fast();
+    // A question the mock finds fewer than three hits for.
+    const few = "finance committee";
+    const found = await backend.api.search({
+      text: few,
+      limit: 8,
+      documents: null,
+      mode: "hybrid",
+    });
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.length).toBeLessThan(3);
+    const plain = await asked(backend, few);
+    const gap = await asked(backend, `${few} mock:citation-gap`);
+    expect(gap.answer).toEqual(plain.answer);
+    // mock:no-sources wins.
+    const none = await asked(backend, `${HITS_QUERY} mock:citation-gap mock:no-sources`);
+    expect(none.answer.no_sources).toBe(true);
+    expect(none.hits).toEqual([]);
+    // Combined like the other words.
+    const slow = await asked(backend, `${HITS_QUERY} mock:slow-write mock:citation-gap`);
+    expect(slow.answer.text).toBe(CITATION_GAP_ANSWER);
+    const failed = await asked(backend, `${HITS_QUERY} mock:citation-gap mock:fail-write`);
+    expect(failed.answer.outcome).toMatchObject({ type: "failed", kind: "generator" });
+    expect(CITATION_GAP_ANSWER.startsWith(failed.answer.text)).toBe(true);
+  }, 30_000);
+
+  test("L51 L52 a cancelled fixed answer ends cancelled and is saved without the word", async () => {
+    const backend = fast();
+    const running = backend.api.ask(
+      {
+        op: "x",
+        question: `${HITS_QUERY} mock:markdown mock:slow-write`,
+        chat: "c",
+        level: "fast",
+      },
+      () => {},
+    );
+    await backend.api.cancel({ op: "x" });
+    const answer = await running;
+    expect(answer.outcome.type).toBe("cancelled");
+    expect((await backend.api.get_chat({ id: "c" }))?.turns[0].question).toBe(
+      `${HITS_QUERY} mock:slow-write`,
+    );
+  });
+
+  test("L55 without a word of a fixed answer the question is saved exactly as before", async () => {
+    const backend = fast();
+    const question = `  ${HITS_QUERY} mock:no-progress  `;
+    await backend.api.ask({ op: "q", question, chat: "same", level: "fast" }, () => {});
+    expect((await backend.api.get_chat({ id: "same" }))?.turns[0].question).toBe(question);
   });
 });

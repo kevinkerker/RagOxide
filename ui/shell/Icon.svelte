@@ -14,6 +14,20 @@
     collapse: "M13 6l6 6-6 6M5 6l6 6-6 6",
     expand: "M11 6l-6 6 6 6M19 6l-6 6 6 6",
     document: "M6 3h8l4 4v14H6zM14 3v4h4",
+    // Added for packages K and L (ADR 0148): the paths of ui/chat/ChatIcon.svelte, so the
+    // chat looks the same once it uses these; `folder` is drawn anew (ADR 0182).
+    warning: "M12 3l10 18H2zM12 10v5M12 18h.01",
+    error: "M6 6l12 12M18 6L6 18",
+    pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+    up: "M6 15l6-6 6 6",
+    down: "M6 9l6 6 6-6",
+    arrow: "M5 12h14M13 6l6 6-6 6",
+    send: "M4 12h15M13 6l6 6-6 6",
+    folder: "M3 5h6l2 2h10v12H3z",
+    // Drawn filled below whatever the stroke width (three dots, a square); these paths
+    // only describe the shapes.
+    more: "M5 12h.01M12 12h.01M19 12h.01",
+    stop: "M6 6h12v12H6z",
   } as const;
 
   export type IconName = keyof typeof ICONS;
@@ -39,5 +53,26 @@
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden="true"
-  focusable="false"><path d={ICONS[name]} /></svg
+  focusable="false"
+  >{#if name === "stop"}<rect
+      x="6"
+      y="6"
+      width="12"
+      height="12"
+      rx="1"
+      fill="currentColor"
+      stroke="none"
+    />{:else if name === "more"}<circle
+      cx="5"
+      cy="12"
+      r="1.5"
+      fill="currentColor"
+      stroke="none"
+    /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle
+      cx="19"
+      cy="12"
+      r="1.5"
+      fill="currentColor"
+      stroke="none"
+    />{:else}<path d={ICONS[name]} />{/if}</svg
 >
