@@ -40,6 +40,7 @@ import type {
   UiLanguage,
 } from "../bindings";
 import {
+  CITATION_GAP_ANSWER,
   DISK_FILES,
   FIXTURE_CHUNKS,
   FIXTURE_DOCUMENTS,
@@ -54,6 +55,7 @@ import {
   fileName,
   formatOf,
   isBrokenFile,
+  MARKDOWN_ANSWER,
   MODELS,
   answerModel,
   levelsOf,
@@ -226,9 +228,13 @@ type MockPhase = "wait" | "search" | "start" | "read" | "write";
  * `mock:slow-<phase>` and `mock:fail-<phase>` for `search`, `start`, `read`, `write`,
  * `mock:no-progress`, `mock:no-sources`. Older spellings stay: `mock:slow` is
  * `slow-start`, `mock:fail` is `fail-write`, `mock:search-fail` is `fail-search`.
+ * `mock:markdown` and `mock:citation-gap` choose a fixed answer text (ADR 0148).
  */
 const ANSWER_FLAGS =
-  /mock:(slow-wait|(?:slow|fail)-(?:search|start|read|write)|search-fail|no-progress|no-sources|slow|fail)\b/gi;
+  /mock:(slow-wait|(?:slow|fail)-(?:search|start|read|write)|search-fail|no-progress|no-sources|markdown|citation-gap|slow|fail)\b/gi;
+
+/** The words of the fixed answers are not saved with the question either (ADR 0148). */
+const FIXED_ANSWER_FLAGS = /\s*mock:(?:markdown|citation-gap)\b/gi;
 
 const FLAG_ALIASES: Record<string, string> = {
   slow: "slow-start",
@@ -1061,7 +1067,13 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       }
       status("writing");
       const cited = hits.slice(0, 2);
-      const full = cited.map((h, i) => `${firstSentence(h.chunk.text)} [${i + 1}]`).join(" ");
+      // A fixed text for `mock:markdown`, and for `mock:citation-gap` with three sources
+      // or more (it cites 1 and 3, not 2); else the first sentences of the hits.
+      const full = flags.has("markdown")
+        ? MARKDOWN_ANSWER
+        : flags.has("citation-gap") && hits.length >= 3
+          ? CITATION_GAP_ANSWER
+          : cited.map((h, i) => `${firstSentence(h.chunk.text)} [${i + 1}]`).join(" ");
       const pieces = full.split(/(?<= )/);
       for (const [i, piece] of pieces.entries()) {
         if (fails("write") && i === Math.floor(pieces.length / 2)) {
@@ -1271,7 +1283,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     const followUp = history.some((turn) => turn.answer.outcome.type === "complete");
     try {
       const result = await answer(question, followUp, level, onEvent, controller.signal);
-      if (chat !== null) saveTurn(chat, question, result);
+      // Changed only when a word of a fixed answer is in it; otherwise saved as before.
+      const fixed = question.replace(FIXED_ANSWER_FLAGS, "");
+      const saved = fixed === question ? question : fixed.trim() || question;
+      if (chat !== null) saveTurn(chat, saved, result);
       onEvent({ type: "done", answer: result });
       return result;
     } finally {

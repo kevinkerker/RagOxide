@@ -57,6 +57,43 @@ export const NO_SOURCES = {
   en: "No relevant sources found.",
 } as const;
 
+/**
+ * Answer to a question with `mock:markdown` (ADR 0148): a paragraph with bold and italic
+ * text, a bullet list and a numbered list with a marker in one item each, a table with a
+ * marker in a cell, inline code and a code block, a link and a character reference;
+ * cites sources 1 and 2.
+ */
+export const MARKDOWN_ANSWER = [
+  "Ortsveränderliche Geräte werden **jährlich** geprüft, *nach einer Reparatur* sofort [1].",
+  "",
+  "- Sichtprüfung vor jeder Benutzung [1]",
+  "- Messung durch die Elektrofachkraft",
+  "",
+  "1. Gerät vom Netz trennen",
+  "2. Ergebnis im Prüfprotokoll eintragen [2]",
+  "",
+  "| Gerät | Frist |",
+  "| --- | --- |",
+  "| Kühlschrank | jährlich [2] |",
+  "| Wasserkocher | halbjährlich |",
+  "",
+  "Das Feld `pruefdatum` steht im Protokoll:",
+  "",
+  "```",
+  "pruefdatum: 2026-11-21",
+  "ergebnis: bestanden",
+  "```",
+  "",
+  "Mehr in der [Prüfordnung](https://example.org/) &amp; im Anhang.",
+].join("\n");
+
+/**
+ * Answer to a question with `mock:citation-gap` and at least three sources (ADR 0148):
+ * cites sources 1 and 3, not 2.
+ */
+export const CITATION_GAP_ANSWER =
+  "Jedes Gerät wird mindestens einmal jährlich geprüft [1]. Nach einer Reparatur prüft die Werkstatt das Gerät erneut [3].";
+
 /** Folder that holds the fixture files, watched from the start (`MockFiles::FIXTURE_FOLDER`). */
 export const FIXTURE_FOLDER = String.raw`C:\Ablage`;
 
