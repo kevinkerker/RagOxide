@@ -98,6 +98,17 @@ function remove(id: number): void {
   runs = runs.filter((r) => r.id !== id);
 }
 
+/**
+ * Runs `change`, which sets the sources of an answer or switches the chat and so clears the
+ * document view, and opens again a document the user opened from the library meanwhile
+ * (a target without a source number): an answer that ends must not close it (W3).
+ */
+export function keepingOpened(change: () => void): void {
+  const opened = evidence.target?.number === null ? evidence.target : null;
+  change();
+  if (opened !== null && evidence.target === null) evidence.open(opened);
+}
+
 /** A run ended with `done` (or its promise): keep it until the stored chat shows it. */
 function finish(live: Run, answer: Answer): void {
   if (live.answer !== null) return;
@@ -109,9 +120,11 @@ function finish(live: Run, answer: Answer): void {
     // shell clears evidence and title on the switch; both are set again at once, so the
     // answer column never shows the empty state and the sources stay.
     if (workspace.chatId === null) {
-      workspace.openChat(live.chatId);
-      workspace.setTitle(live.question);
-      evidence.setSources(answer.no_sources ? [] : citedSources(answer));
+      keepingOpened(() => {
+        workspace.openChat(live.chatId);
+        workspace.setTitle(live.question);
+        evidence.setSources(answer.no_sources ? [] : citedSources(answer));
+      });
     }
   }
 }

@@ -1,0 +1,178 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 123.33336639404297,
+            "left": 65.39582824707031,
+            "right": 377.8125,
+            "top": 78.79168701171875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 863.2916870117188,
+            "left": 94.45832824707031,
+            "right": 639.3749389648438,
+            "top": 787.9375610351562
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Erste Seite der Datei. Er steht zwischen den beiden Markierungen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1664.9376220703125,
+            "left": 762.8958129882812,
+            "right": 1174.6041259765625,
+            "top": 1623.8126220703125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 125.69444274902344,
+            "left": 77.52777099609375,
+            "right": 516.8888549804688,
+            "top": 45.69447708129883
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 623.8611450195312,
+            "left": 126.0,
+            "right": 843.1388549804688,
+            "top": 527.8611450195312
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Zweite Seite der Datei. Er steht zwischen den beiden Markierungen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1149.4444580078125,
+            "left": 1004.6666259765625,
+            "right": 1570.0,
+            "top": 1087.72216796875
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "picture" },
+      "text": ""
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1156.2777099609375,
+            "left": 1001.4443969726562,
+            "right": 1576.4722900390625,
+            "top": 1076.3055419921875
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 95.69996643066406,
+            "left": 52.73332977294922,
+            "right": 306.6333312988281,
+            "top": 65.61665344238281
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 689.066650390625,
+            "left": 76.16666412353516,
+            "right": 509.7666320800781,
+            "top": 628.8999633789062
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dritte Seite der Datei. Er steht zwischen den beiden Markierungen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1328.9000244140625,
+            "left": 611.3333129882812,
+            "right": 947.2666015625,
+            "top": 1296.0999755859375
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "image",
+  "language": "de",
+  "pages": [
+    { "from_ocr": true, "height": 1754.0, "page": 1, "width": 1240.0 },
+    { "from_ocr": true, "height": 1170.0, "page": 2, "width": 1654.0 },
+    { "from_ocr": true, "height": 1400.0, "page": 3, "width": 1000.0 }
+  ],
+  "source": {
+    "content_hash": "4c41be2e3e456868c5220e21213748dc4eb557e1ad5178ea36280e8228690d9f",
+    "document_id": "dump",
+    "name": "pages.tif",
+    "path": "kb-parse/testdata/pages.tif"
+  },
+  "title": null
+}

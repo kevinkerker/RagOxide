@@ -1,0 +1,25 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": { "bottom": 725.0, "left": 328.1300048828125, "right": 3250.0, "top": 337.5 },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Großes Bild, 51,2 Megapixel"
+    }
+  ],
+  "format": "image",
+  "language": null,
+  "pages": [{ "from_ocr": true, "height": 6400.0, "page": 1, "width": 8000.0 }],
+  "source": {
+    "content_hash": "70fcda916e33e96e8a2bcf27a0c4ff849ef2c4aa93b37e1b61e1b0fbd10924b6",
+    "document_id": "dump",
+    "name": "large-image.png",
+    "path": "ui/viewer/testdata/large-image.png"
+  },
+  "title": null
+}

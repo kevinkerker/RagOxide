@@ -1,20 +1,29 @@
-<!-- Document view below the source list in the evidence column (package M). PLACEHOLDER
-     until round 3: shows the document of the target as text and marks the elements whose
-     anchors are the target's, with the source number at the margin, says when the source
-     changed or was removed (sourceState, ADR 0047) and offers "Zur Antwort" in the narrow
-     layout. pdf.js, page view and real anchor matching are package M. -->
+<!-- Document view below the source list in the evidence column (package M, ADR 0038): the
+     passage of the chosen source in the original as excerpts with a page map, or as text,
+     grid or slides by format, marked with the source number; says when the passage is
+     outdated (two blocks, ADR 0222), the document removed, the original not reachable.
+     See README.md. -->
 <script lang="ts">
-  import { backend, type Anchor, type DocumentDetails } from "$api";
+  import { backend, type Anchor } from "$api";
   import {
     evidence,
     Icon,
+    libraryStatus,
     sourceState,
     t,
     viewport,
-    type EvidenceSource,
+    type SourceState,
     type ViewerTarget,
   } from "$shell";
-  import { tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
+  import Head from "./Head.svelte";
+  import Notice from "./Notice.svelte";
+  import Place from "./Place.svelte";
+  import { DocumentLoader } from "./loader.svelte";
+  import { slideCount } from "./model/anchors";
+  import { folderOf } from "./model/paths";
+  import { firstPassage, holdPassage } from "./render/jump";
+  import { size } from "./render/size";
 
   interface Props {
     /** Document and passage to show; `null` for "no passage chosen yet". */
@@ -23,67 +32,176 @@
 
   let { target }: Props = $props();
 
-  let details = $state<DocumentDetails | null>(null);
-  let body = $state<HTMLElement>();
+  /** Set when the first excerpt of a target is drawn, for the measurement of M43. */
+  const DRAWN_MARK = "ragoxide-viewer-excerpt";
 
+  const loader = new DocumentLoader();
+  onDestroy(() => loader.dispose());
+
+  // Only a new target loads: the loader's own state must not call `show` again (a cancelled
+  // load is idle and would start anew, endlessly).
   $effect(() => {
-    const id = target?.document;
-    details = null;
-    if (id) void backend.api.get_document({ id }).then((d) => (details = d));
+    const document = target?.document;
+    if (document) untrack(() => loader.show(document));
   });
 
-  /** Placeholder matching: same page with intersecting boxes, same slide and both on it or
-   * both in its notes (ADR 0098), same sheet with intersecting ranges, or the same element. */
-  function overlaps(a: Anchor, b: Anchor): boolean {
-    if (a.type === "page" && b.type === "page") {
-      return (
-        a.page === b.page &&
-        a.bbox.left < b.bbox.right &&
-        b.bbox.left < a.bbox.right &&
-        a.bbox.top < b.bbox.bottom &&
-        b.bbox.top < a.bbox.bottom
-      );
-    }
-    if (a.type === "slide" && b.type === "slide") {
-      return a.slide === b.slide && a.in_notes === b.in_notes;
-    }
-    if (a.type === "sheet" && b.type === "sheet") {
-      return (
-        a.sheet === b.sheet &&
-        a.range.start_row <= b.range.end_row &&
-        b.range.start_row <= a.range.end_row &&
-        a.range.start_col <= b.range.end_col &&
-        b.range.start_col <= a.range.end_col
-      );
-    }
-    if (a.type === "paragraph" && b.type === "paragraph") return a.element === b.element;
-    return false;
-  }
-
-  const marked = (anchors: Anchor[]) =>
-    target !== null && anchors.some((a) => target!.anchors.some((b) => overlaps(a, b)));
-
-  const freshness = $derived(target ? sourceState(target.document, target.contentHash) : "current");
-
-  const position = $derived(
+  const details = $derived(
+    loader.doc.type === "ready" && loader.doc.details.record.id === target?.document
+      ? loader.doc.details
+      : null,
+  );
+  const removed = $derived(
+    target !== null && loader.id === target.document && loader.doc.type === "removed",
+  );
+  const failed = $derived(
+    loader.id === target?.document && loader.doc.type === "failed" ? loader.doc.error : null,
+  );
+  const file = $derived(loader.file);
+  const source = $derived(
     target?.number == null
       ? null
-      : evidence.sources.findIndex((s: EvidenceSource) => s.number === target!.number) + 1,
+      : (evidence.sources.find((s) => s.number === target!.number) ?? null),
+  );
+  const quoted = $derived(source?.chunk.text ?? null);
+  const withPassage = $derived(target !== null && target.number !== null);
+  /** `document_file.changed` when the bytes came; text formats and refusals have none (F-M13). */
+  const fileChanged = $derived(file.type === "ready" ? file.changed : undefined);
+  /** Only with a passage (F-M13): a document opened from the library cites nothing. */
+  const freshness = $derived<SourceState | null>(
+    target && withPassage
+      ? fileChanged === undefined
+        ? sourceState(target.document, target.contentHash)
+        : sourceState(target.document, target.contentHash, fileChanged)
+      : null,
+  );
+  const stale = $derived(details !== null && freshness === "changed");
+  /** Neutral sentence without a passage (F-M13). */
+  const neutral = $derived(
+    details !== null &&
+      !withPassage &&
+      fileChanged === true &&
+      details.record.content_hash !== null,
+  );
+  const folder = $derived(
+    details ? folderOf(details.record.path, libraryStatus.unavailable) : null,
+  );
+  const others = $derived<Anchor[]>(
+    target
+      ? evidence.sources
+          .filter(
+            (s) =>
+              s.number !== target!.number &&
+              s.chunk.provenance.source.document_id === target!.document,
+          )
+          .flatMap((s) => s.chunk.provenance.anchors)
+      : [],
+  );
+  const total = $derived.by(() => {
+    if (file.type === "ready") return file.source.count;
+    const content = details?.content;
+    if (!content) return null;
+    if (content.format === "pptx") return slideCount(content);
+    return content.pages.length || null;
+  });
+  const states = $derived(
+    [
+      stale ? t("viewer.announce.stale") : null,
+      removed ? t("viewer.announce.removed") : null,
+      file.type === "unreachable" ? t("viewer.announce.unreachable") : null,
+    ].filter((s): s is string => s !== null),
   );
 
-  // Scroll the marked passage into view whenever it changes.
+  // ---------------------------------------------------------------- reloading (F-M14)
+
+  // The library holds another version of the shown document, or none: load anew.
+  let seen: { key: string; state: SourceState } | null = null;
   $effect(() => {
-    void details;
-    void target;
-    void tick().then(() => body?.querySelector("mark")?.scrollIntoView({ block: "center" }));
+    if (!details) return;
+    const key = `${details.record.id}|${details.record.content_hash}`;
+    const now = sourceState(details.record.id, details.record.content_hash);
+    const before = untrack(() => seen);
+    seen = { key, state: now };
+    if (before?.key !== key || before.state === now) return;
+    if (now === "changed" || (now === "removed" && before.state !== "removed")) loader.reload();
   });
 
-  function step(delta: number) {
-    if (position === null) return;
-    const next = evidence.sources[position - 1 + delta];
-    if (next) evidence.select(next.number);
+  // A running ingestion ends while the document waits for its content.
+  let ingesting = false;
+  $effect(() => {
+    const running = libraryStatus.ingest !== null;
+    void libraryStatus.failed;
+    const waiting = untrack(() => details !== null && details.content === null);
+    if (ingesting && !running && waiting) loader.reload();
+    ingesting = running;
+  });
+
+  // The folder of the shown document becomes unreachable or reachable again.
+  let lastFolder: { id: string; folder: string | null } | null = null;
+  $effect(() => {
+    if (!details) return;
+    const now = { id: details.record.id, folder };
+    const before = untrack(() => lastFolder);
+    lastFolder = now;
+    if (before && before.id === now.id && before.folder !== now.folder) loader.retryFile(true);
+  });
+
+  // ------------------------------------------------------------ jump to the passage (M11)
+
+  let body = $state<HTMLElement>();
+  let bodyHeight = $state(0);
+  let jumped: ViewerTarget | null = null;
+  /** Ends holding the passage at the top (render/jump.ts). */
+  let release: () => void = () => {};
+  $effect(() => {
+    const current = target;
+    const fileType = file.type;
+    if (current !== jumped) release();
+    if (!current || current === jumped || !details) return;
+    void tick().then(() =>
+      requestAnimationFrame(() => {
+        if (target !== current || !body || jumped === current) return;
+        if (firstPassage(body)) {
+          release = holdPassage(body);
+          jumped = current;
+        } else if (fileType !== "loading") {
+          body.scrollTop = 0;
+          jumped = current;
+        }
+      }),
+    );
+  });
+  onDestroy(() => release());
+
+  function excerptDrawn() {
+    performance.mark(DRAWN_MARK);
+  }
+
+  // Test hooks in the browser with the mock backend only (README, "Testhilfen").
+  if (backend.kind === "mock" && typeof window !== "undefined") {
+    (globalThis as { __ragoxideViewer?: unknown }).__ragoxideViewer = {
+      words: async (page: number) =>
+        file.type === "ready" ? ((await file.source.words?.(page)) ?? []) : [],
+      sizes: () => (file.type === "ready" ? file.source.sizes : []),
+      pdf: async () => {
+        const engine = await import("./pdf/engine");
+        return { open: engine.openDocuments(), delivered: [...engine.delivered] };
+      },
+      image: async () => {
+        const images = await import("./image/load");
+        return { live: images.liveUrls(), decodes: images.decodeCount() };
+      },
+    };
   }
 </script>
+
+{#snippet quote()}
+  {#if quoted}
+    <figure class="quoted">
+      <figcaption>{t("viewer.quoted")}</figcaption>
+      <blockquote>{quoted}</blockquote>
+    </figure>
+  {/if}
+{/snippet}
 
 {#if target === null}
   <div class="empty">
@@ -92,61 +210,106 @@
   </div>
 {:else}
   <section class="viewer" aria-label={t("viewer.label")}>
-    <div class="head">
-      <div class="title">
-        <span class="name"
-          >{details?.content?.title ?? details?.record.path.split(/[\\/]/).pop() ?? ""}</span
-        >
-        {#if position !== null}
-          <span class="sub"
-            >{t("viewer.position", { current: position, total: evidence.sources.length })} · {details
-              ?.record.format ?? ""}</span
+    <Head
+      {target}
+      path={details?.record.path ?? null}
+      format={details?.record.format ?? null}
+      {source}
+      {total}
+      {removed}
+      {states}
+    />
+    <div
+      class="body"
+      class:narrow={viewport.mode === "narrow"}
+      data-scroll-root
+      bind:this={body}
+      use:size={(_, h) => (bodyHeight = h)}
+      style:--view-height={viewport.mode === "narrow" || bodyHeight === 0
+        ? null
+        : `${bodyHeight}px`}
+    >
+      {#if removed}
+        <Notice title={t("viewer.removedTitle")} tone="error">
+          <p>{t("viewer.removed")}</p>
+        </Notice>
+        {#if withPassage}{@render quote()}{/if}
+      {:else if failed}
+        <Notice title={t("viewer.render.title")} tone="error" details={failed.message}>
+          <p>{t(`viewer.error.${failed.kind}`)}</p>
+        </Notice>
+      {:else if !details}
+        <p class="line">{t("viewer.loading")}</p>
+        {@render quote()}
+      {:else}
+        {#snippet pending()}
+          {@const status = details!.record.status}
+          <Notice
+            title={status.type === "failed"
+              ? t("viewer.pending.failed")
+              : t("viewer.pending.title")}
+            tone={status.type === "failed" ? "error" : "info"}
+            details={status.type === "failed" ? status.message : null}
           >
-        {/if}
-      </div>
-      {#if position !== null}
-        <button
-          type="button"
-          aria-label={t("viewer.previous")}
-          disabled={position <= 1}
-          onclick={() => step(-1)}><Icon name="previous" size={18} strokeWidth={2} /></button
-        >
-        <button
-          type="button"
-          aria-label={t("viewer.next")}
-          disabled={position >= evidence.sources.length}
-          onclick={() => step(1)}><Icon name="next" size={18} strokeWidth={2} /></button
-        >
-      {/if}
-    </div>
-    {#if freshness !== "current"}
-      <p class="stale">{t(`viewer.${freshness}`)}</p>
-    {/if}
-    {#if viewport.mode === "narrow"}
-      <button type="button" class="back" onclick={() => evidence.backToAnswer()}
-        >{t("viewer.backToAnswer")}</button
-      >
-    {/if}
-    <div class="body read" bind:this={body}>
-      {#each details?.content?.elements ?? [] as element, i (i)}
-        {@const hit = marked(element.anchors)}
-        <span class="margin">
-          {#if hit && target.number !== null}
-            <span
-              class="number"
-              class:found={target.kind === "found"}
-              aria-label={t("viewer.marginLabel", { number: target.number })}>{target.number}</span
-            >
-          {/if}
-        </span>
-        {#if element.kind.type === "heading"}
-          <h3>{element.text}</h3>
-        {:else if hit}
-          <p><mark class:found={target.kind === "found"}>{element.text}</mark></p>
+            <p>
+              {status.type === "failed"
+                ? t(`viewer.error.${status.kind}`)
+                : t("viewer.pending.queued")}
+            </p>
+          </Notice>
+        {/snippet}
+        {#if stale}
+          <!-- Jump target of an outdated source: the frame, so the warning and the quote show. -->
+          <section class="stale" aria-labelledby="viewer-stale" data-jump="">
+            <h3 id="viewer-stale">
+              <Icon name="warning" size={18} /><span>{t("viewer.stale.label")}</span>
+            </h3>
+            <section class="block" aria-labelledby="viewer-quoted">
+              <h4 id="viewer-quoted">{t("viewer.stale.quoted")}</h4>
+              {#if quoted}<blockquote class="dashed">{quoted}</blockquote>{/if}
+              <p class="note">{t("viewer.stale.changed")}</p>
+            </section>
+            <section class="block" aria-labelledby="viewer-now">
+              <h4 id="viewer-now">{t("viewer.stale.now")}</h4>
+              {#if details.content === null}
+                {@render pending()}
+              {:else}
+                <p class="note">{t("viewer.stale.nowNote")}</p>
+                <Place
+                  {details}
+                  {file}
+                  anchors={target.anchors}
+                  number={target.number}
+                  kind={target.kind}
+                  {quoted}
+                  mode="now"
+                  {folder}
+                  {others}
+                  onretry={() => loader.retryFile()}
+                  ondrawn={excerptDrawn}
+                />
+              {/if}
+            </section>
+          </section>
+        {:else if details.content === null}
+          {@render pending()}
         {:else}
-          <p>{element.text}</p>
+          {#if neutral}<p class="line">{t("viewer.stale.fileChanged")}</p>{/if}
+          <Place
+            {details}
+            {file}
+            anchors={target.anchors}
+            number={target.number}
+            kind={target.kind}
+            {quoted}
+            mode="normal"
+            {folder}
+            {others}
+            onretry={() => loader.retryFile()}
+            ondrawn={excerptDrawn}
+          />
         {/if}
-      {/each}
+      {/if}
     </div>
   </section>
 {/if}
@@ -154,15 +317,15 @@
 <style>
   .empty {
     flex: 1;
-    min-height: 160px;
-    border: 1px dashed var(--color-field);
+    min-height: var(--document-min);
+    border: 1px dashed var(--color-field-on-side);
     border-radius: var(--radius-surface);
     background: var(--color-sheet);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-1);
     padding: var(--space-6);
     text-align: center;
     color: var(--color-text-muted);
@@ -173,144 +336,103 @@
     color: var(--color-text);
   }
 
-  .empty span:last-child {
-    max-width: 360px;
-  }
-
   .viewer {
     flex: 1;
     min-height: 0;
-    background: var(--color-sheet);
+    min-width: 0;
+    background: var(--color-side);
     border: 1px solid var(--color-hairline);
     border-radius: var(--radius-surface);
     display: flex;
     flex-direction: column;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-2) 18px;
-    border-bottom: 1px solid var(--color-hairline);
-  }
-
-  .title {
+  .body {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    /* The view holds the passage itself (render/jump.ts); anchoring by the browser would
+       scroll the box under it, which the hold takes for a scroll from outside. */
+    overflow-anchor: none;
+    scrollbar-gutter: stable;
+    padding: var(--space-3);
     display: flex;
     flex-direction: column;
+    gap: var(--space-3);
   }
 
-  .name {
-    font-weight: 600;
+  /* Narrow: the page scrolls as a whole (ChatView), the view grows with its content. */
+  .body.narrow {
+    overflow: visible;
   }
 
-  .sub {
+  .line,
+  .note {
+    margin: 0;
+    font-size: var(--text-ui-sm);
+    line-height: var(--leading-ui-sm);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .quoted {
+    margin: 0;
+  }
+
+  .quoted figcaption {
     font-size: var(--text-ui-sm);
     line-height: var(--leading-ui-sm);
     color: var(--color-text-muted);
   }
 
-  .head button {
-    flex: none;
-    width: var(--target);
-    height: var(--target);
-    border-radius: var(--radius-control);
-    border: 1px solid var(--color-field);
+  blockquote {
+    margin: var(--space-1) 0 0;
+    padding: var(--space-2) var(--space-3);
     background: var(--color-sheet);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
+    border-left: var(--line-strong) solid var(--color-field-on-side);
+    font-family: var(--font-read);
+    font-size: var(--text-quote);
+    line-height: var(--leading-quote);
+    font-style: italic;
+    overflow-wrap: anywhere;
   }
 
   .stale {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: var(--line-strong) solid var(--color-warning-text);
+    border-radius: var(--radius-control);
+  }
+
+  .stale h3 {
     margin: 0;
-    padding: var(--space-2) var(--space-4);
-    background: var(--color-warning);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-ui);
+    line-height: var(--leading-ui);
+    font-weight: 600;
     color: var(--color-warning-text);
   }
 
-  .back {
-    align-self: flex-start;
-    min-height: var(--target);
-    margin: var(--space-2) var(--space-4) 0;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--color-field);
-    border-radius: var(--radius-control);
-    background: var(--color-sheet);
-    cursor: pointer;
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
-  .head button:disabled {
-    color: var(--color-text-muted);
-    cursor: default;
-  }
-
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: 18px 22px 22px var(--space-2);
-    display: grid;
-    grid-template-columns: 36px minmax(0, 1fr);
-    column-gap: var(--space-2);
-    row-gap: var(--space-3);
-    align-content: start;
-  }
-
-  .body p,
-  .body h3 {
+  .block h4 {
     margin: 0;
-  }
-
-  .body h3 {
-    font-size: var(--text-read-heading);
-    line-height: var(--leading-read);
+    font-size: var(--text-ui);
+    line-height: var(--leading-ui);
     font-weight: 600;
   }
 
-  .margin {
-    justify-self: end;
-  }
-
-  .number {
-    display: inline-block;
-    width: 22px;
-    height: 22px;
-    margin-top: 4px;
+  blockquote.dashed {
+    border: 1px dashed var(--color-field-on-side);
     border-radius: var(--radius-control);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-    font-family: var(--font-ui);
-    font-size: var(--text-ui-sm);
-    line-height: 22px;
-    font-weight: 700;
-    text-align: center;
-  }
-
-  /* Only found, not cited (ADR 0046): dashed, no yellow. */
-  mark.found {
-    background: transparent;
-    color: inherit;
-    box-shadow: none;
-    border-bottom: 2px dashed var(--color-accent-text);
-  }
-
-  .number.found {
-    background: transparent;
-    color: var(--color-accent-text);
-    border: 1px dashed var(--color-accent-text);
-  }
-
-  mark {
-    background: var(--color-highlight);
-    color: var(--color-highlight-text);
-    border-radius: var(--radius-mark);
-    padding: 2px 0;
-    box-shadow: inset 0 -2px 0 var(--color-highlight-edge);
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
   }
 </style>

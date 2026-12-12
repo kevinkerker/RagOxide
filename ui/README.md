@@ -262,11 +262,13 @@ Die Tokens in `shell/tokens.css` sind die der Variante 4 aus `docs/analyse/desig
 
 Ergänzungen der Hülle außerhalb der Token-Tabelle von Lesepult, mit Kontrast (Begründung in `shell/tokens.css`):
 
-| Token                | Hell / Dunkel         | Verwendung und Kontrast                                                                                                                                                                                             |
-| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--color-hairline`   | `#DAD6CD` / `#3A3732` | Trennlinien zwischen Flächen, rein schmückend: 1,29:1 bzw. 1,50:1 auf dem Rahmen. Nie einziges Zeichen eines Bedienelements; Linien von Bedienelementen (Felder, Teiler) stehen in `--color-field` (3,2:1 / 4,0:1). |
-| `--color-nav-active` | `#FFFFFF` / `#2C2A26` | Grund des gewählten oder überfahrenen Navigationseintrags, 1,21:1 / 1,19:1 zur Seitenleiste. Die Auswahl tragen Auswahlstrich (6,9:1 / 8,9:1) und Schriftstärke; Text darauf 17,4:1 / 11,6:1.                       |
-| `--color-track`      | `#DAD6CD` / `#3A3732` | leerer Teil eines Fortschrittsbalkens; der gefüllte Teil (`--color-accent-text`) hat 5,7:1 / 6,2:1 dazu, die Zahl steht daneben im Text.                                                                            |
+| Token                 | Hell / Dunkel         | Verwendung und Kontrast                                                                                                                                                                                             |
+| --------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--color-hairline`    | `#DAD6CD` / `#3A3732` | Trennlinien zwischen Flächen, rein schmückend: 1,29:1 bzw. 1,50:1 auf dem Rahmen. Nie einziges Zeichen eines Bedienelements; Linien von Bedienelementen (Felder, Teiler) stehen in `--color-field` (3,2:1 / 4,0:1). |
+| `--color-nav-active`  | `#FFFFFF` / `#2C2A26` | Grund des gewählten oder überfahrenen Navigationseintrags, 1,21:1 / 1,19:1 zur Seitenleiste. Die Auswahl tragen Auswahlstrich (6,9:1 / 8,9:1) und Schriftstärke; Text darauf 17,4:1 / 11,6:1.                       |
+| `--color-track`       | `#DAD6CD` / `#3A3732` | leerer Teil eines Fortschrittsbalkens; der gefüllte Teil (`--color-accent-text`) hat 5,7:1 / 6,2:1 dazu, die Zahl steht daneben im Text.                                                                            |
+| `--color-tray-border` | `#57534B` / `#7D776D` | Rand der Knöpfe auf der Ablage der Dokumentansicht und der Seitenknöpfe im Lageplan (Entwurf „Dokumentansicht“, W5; ADR 0270): 6,30:1 / 3,83:1 auf `--color-side`.                                                  |
+| `--color-ink-frame`   | `#1F4E8C` / `#9DBDF0` | Rahmen der Markierung auf dem Papier der Dokumentansicht (W5; ADR 0270). Das Papier bleibt hell, dort gilt die helle Hälfte: 8,31:1 auf `--color-sheet`, 6,57:1 auf `--color-highlight`.                            |
 
 Farbschema (ADR 0024): Alle Farben sind `light-dark(<hell>, <dunkel>)`. Bei „System“ folgt `color-scheme` dem Betriebssystem, bei „Hell“ und „Dunkel“ setzt die Hülle `data-color-scheme` am Wurzelelement. Die native Titelleiste folgt derselben Einstellung (`AppHandle::set_theme` in `app/src/lib.rs`, beim Start und bei `settings_changed`). Den Schalter baut Paket L.
 
