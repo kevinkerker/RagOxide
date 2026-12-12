@@ -24,7 +24,7 @@ tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-m
 # Runs the flows of the mock tests under their executor, without tokio.
 futures = "=0.3.34"
 # Test data of the embedding test (JSON lines).
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 # SHA-256 of the real model files against models.toml (C32).
 sha2 = "=0.10.9"
 # Own temporary folders below the target directory, removed on drop and on panic.
