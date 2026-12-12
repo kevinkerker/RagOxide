@@ -7,6 +7,183 @@
   "marginLabel": "Passage of source {number}",
   "label": "Document view",
   "backToAnswer": "Back to the answer",
-  "changed": "The source changed since the answer.",
-  "removed": "The source is no longer in the library."
+  "removed": "The source is no longer in the library.",
+  "removedTitle": "No longer in the library",
+  "notInLibrary": "The file no longer belongs to the library.",
+  "loading": "Loading the document …",
+  "unverified": "unverified",
+  "quoted": "Quoted text",
+  "format": {
+    "pdf": "PDF",
+    "image": "Image",
+    "docx": "Word",
+    "pptx": "PowerPoint",
+    "xlsx": "Excel",
+    "html": "HTML",
+    "markdown": "Markdown"
+  },
+  "where": {
+    "page": "Page {page} of {total}",
+    "slide": "Slide {slide} of {total}",
+    "sheet": "Sheet “{sheet}”"
+  },
+  "announce": {
+    "page": "page {page}",
+    "slide": "slide {slide}",
+    "sheet": "sheet “{sheet}”",
+    "paragraph": "paragraph {element}",
+    "stale": "outdated",
+    "removed": "no longer in the library",
+    "unreachable": "original not reachable"
+  },
+  "actions": {
+    "open": "Open file",
+    "reveal": "Show in folder",
+    "excerpt": "Excerpt",
+    "wholePage": "Whole page",
+    "wholeDocument": "Whole document",
+    "retry": "Check again",
+    "details": "Details",
+    "lockedReason": "“Whole page” is not available right now: {reason}"
+  },
+  "excerpt": {
+    "region": "Excerpts",
+    "leftColumn": "left column",
+    "rightColumn": "continued in the right column",
+    "part": "Part {current} of {total}",
+    "nextPage": "continued on page {page}",
+    "more": "More parts ({count})",
+    "context": "More context",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "fitted",
+    "percent": "{percent} %",
+    "page": "Page {page}",
+    "alt": "Excerpt of page {page}: {text}"
+  },
+  "map": {
+    "label": "Page map",
+    "page": "Page {page} of {total}"
+  },
+  "pages": {
+    "region": "Pages of the document",
+    "zoom": "Zoom",
+    "pageWidth": "Page width",
+    "wholePage": "Whole page",
+    "percent": "{percent} %",
+    "pageNumber": "Page",
+    "pageCount": "of {total}",
+    "pageInvalid": "There is no page “{value}”. Enter a number from 1 to {total}.",
+    "toPassage": "To the passage",
+    "page": "Page {page} of {total}"
+  },
+  "ocr": {
+    "title": "From text recognition",
+    "text": "Text from text recognition. Check the passage in the image.",
+    "table": "Table from a scan. Cells may be misread. Check the value in the image.",
+    "noImage": "The image cannot be seen right now."
+  },
+  "text": {
+    "title": "How the document is shown",
+    "markdown": "Shown as text. Markdown has no page layout.",
+    "docx": "The Word layout is not shown.",
+    "html": "HTML page shown as text, without images and links.",
+    "before": "Before: {heading}",
+    "after": "After: {heading}",
+    "start": "Before: start of the document",
+    "end": "After: end of the document",
+    "picture": "[Image]",
+    "page": "Page {page}",
+    "empty": "The document contains no text."
+  },
+  "sheet": {
+    "map": "Sheet “{sheet}” · rows {from} to {to} of {total}",
+    "skipped": {
+      "one": "Row {from} left out",
+      "other": "Rows {from} to {to} left out"
+    },
+    "moreColumns": {
+      "one": "1 more column ({from})",
+      "other": "{count} more columns ({from} to {to})"
+    },
+    "choose": "Sheet",
+    "empty": "The sheet “{sheet}” has no cells.",
+    "table": "Sheet “{sheet}”"
+  },
+  "slides": {
+    "heading": "Slide {slide} of {total}",
+    "notes": "Notes",
+    "fromNotes": "Quote from the notes of slide {slide}",
+    "emptySlide": "The slide itself is empty or hidden.",
+    "skipped": {
+      "one": "Slide {from} left out",
+      "other": "Slides {from} to {to} left out"
+    },
+    "noPicture": "Slides are not shown as pictures.",
+    "noNotes": "No notes."
+  },
+  "stale": {
+    "label": "outdated",
+    "quoted": "Quoted in the answer",
+    "changed": "The file has changed since.",
+    "now": "Now at this place",
+    "nowNote": "The place was determined on the previous version. Other text may stand here now.",
+    "gonePage": "This place no longer exists in the current version (page {page}).",
+    "goneElement": "This place no longer exists in the current version (paragraph {element}).",
+    "goneSheet": "This place no longer exists in the current version (sheet “{sheet}”).",
+    "goneSlide": "This place no longer exists in the current version (slide {slide}).",
+    "goneVariant": "This place no longer exists in the current version.",
+    "fileChanged": "The file changed since it was read; the search still knows the previous version."
+  },
+  "missing": {
+    "title": "Passage not found",
+    "text": "The passage cannot be found in the document."
+  },
+  "unreachable": {
+    "title": "Original not reachable",
+    "fileTitle": "File not readable",
+    "folder": "Original not reachable: the folder {folder} is not connected right now. You see the text that was read, not the page.",
+    "file": "The file cannot be read right now (for example open, locked or online only). You see the text that was read, not the page.",
+    "textFolder": "The folder {folder} is not connected right now; “Open file” works again once it is back.",
+    "locked": "The original is not reachable."
+  },
+  "tooLarge": {
+    "title": "Too large for the view",
+    "file": "The file is too large for the view ({size} MB).",
+    "page": "The page is too large for the view ({megapixels} megapixels).",
+    "locked": "The file is too large for the view."
+  },
+  "render": {
+    "title": "Cannot be shown",
+    "page": "This page cannot be shown. You see the text that was read from it.",
+    "file": "The file cannot be shown. You see the text that was read.",
+    "format": "The image format is not recognised. You see the text that was read.",
+    "locked": "The file cannot be shown."
+  },
+  "readingTitle": "Text that was read",
+  "pending": {
+    "title": "No content yet",
+    "queued": "Still being read.",
+    "failed": "The document could not be read."
+  },
+  "error": {
+    "cancelled": "The operation was cancelled.",
+    "not_found": "The file was not found.",
+    "unsupported_format": "The file format is not supported.",
+    "invalid_input": "The request was not valid.",
+    "parse": "The file could not be read. It may be damaged or protected with a password.",
+    "chunk": "The text could not be split into sections.",
+    "model": "A model is missing or could not be loaded.",
+    "embedding_mismatch": "The search index does not match the search model.",
+    "index": "The search index could not be opened.",
+    "network": "There was no network connection.",
+    "storage_full": "The storage is full.",
+    "checksum_mismatch": "A file has a wrong checksum.",
+    "model_missing": "The model is missing.",
+    "generator": "The answer model reported an error.",
+    "store": "The library could not be read.",
+    "config": "The settings could not be read.",
+    "io": "The file or its folder cannot be reached right now.",
+    "unknown": "Something went wrong."
+  }
 }

@@ -29,7 +29,13 @@
   import Composer from "./Composer.svelte";
   import DownloadDialog from "./DownloadDialog.svelte";
   import { levels } from "./levels.svelte";
-  import { chatState, type Outcome, type Run, type SourceInfo } from "./state.svelte";
+  import {
+    chatState,
+    keepingOpened,
+    type Outcome,
+    type Run,
+    type SourceInfo,
+  } from "./state.svelte";
   import TitleEditor from "./TitleEditor.svelte";
   import Turn from "./Turn.svelte";
 
@@ -154,7 +160,9 @@
     const next = wanted;
     if (next === null) return;
     untrack(() => {
-      if (signature(evidence.sources) !== signature(next)) evidence.setSources(next);
+      if (signature(evidence.sources) !== signature(next)) {
+        keepingOpened(() => evidence.setSources(next));
+      }
     });
   });
 

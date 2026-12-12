@@ -1,0 +1,5 @@
+# Settings of pnpm for ui/ (one package, no workspace members).
+# pdfjs-dist names @napi-rs/canvas as optional, only for pdf.js under Node; the document
+# view draws in the browser and does not need it (ADR 0218, package M).
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"

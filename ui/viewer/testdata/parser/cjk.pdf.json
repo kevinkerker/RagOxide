@@ -1,0 +1,46 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 105.25,
+            "left": 72.05000305175781,
+            "right": 296.3399963378906,
+            "top": 77.28997802734375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "日本語のテキスト"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 144.719970703125,
+            "left": 72.05000305175781,
+            "right": 392.7900085449219,
+            "top": 131.55999755859375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "CID-Schrift ohne Einbettung, CMap UniJIS-UCS2-H"
+    }
+  ],
+  "format": "pdf",
+  "language": null,
+  "pages": [{ "from_ocr": false, "height": 842.0, "page": 1, "width": 595.0 }],
+  "source": {
+    "content_hash": "529a3c016d75efe33ac27f320fffd111df0780184ca16f99395857c4e8425b34",
+    "document_id": "dump",
+    "name": "cjk.pdf",
+    "path": "ui/viewer/testdata/cjk.pdf"
+  },
+  "title": null
+}

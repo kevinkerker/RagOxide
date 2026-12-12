@@ -1,0 +1,62 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 133.199951171875,
+            "left": 78.79000091552734,
+            "right": 544.7000122070312,
+            "top": 50.8599853515625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 661.1699829101562,
+            "left": 137.02999877929688,
+            "right": 890.7000122070312,
+            "top": 559.4500122070312
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Ein Absatz in der Mitte der Seite. Er steht zwischen den beiden Markierungen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1220.6199951171875,
+            "left": 1068.8399658203125,
+            "right": 1664.9300537109375,
+            "top": 1152.81005859375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "picture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "image",
+  "language": "de",
+  "pages": [{ "from_ocr": true, "height": 1240.0, "page": 1, "width": 1754.0 }],
+  "source": {
+    "content_hash": "9ef9402d4047743c567c89a07db56fc311a4cdcf692cba688f88f52cb67b99db",
+    "document_id": "dump",
+    "name": "exif6-nodpi.jpg",
+    "path": "kb-parse/testdata/exif6-nodpi.jpg"
+  },
+  "title": null
+}
