@@ -1,7 +1,7 @@
 # 0258: Zeittests von Paket H messen die Fremdlast und prüfen die Zeit nur bis 50 % CPU
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0293](0293-mcp-zeittest-mit-fremdlast-wie-0258.md) (gilt auch für J04)
 
 ## Kontext
 
