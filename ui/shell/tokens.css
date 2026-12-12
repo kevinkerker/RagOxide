@@ -29,11 +29,17 @@
   /* Rule of round 2: controls on the side surface take a border in --color-text-muted,
      because --color-field reaches only 2.95:1 there. */
   --color-field-on-side: var(--color-text-muted);
+  /* Border of the buttons on the tray of the document view (draft "Dokumentansicht",
+     W5): 6.30:1 light, 3.83:1 dark on --color-side. */
+  --color-tray-border: light-dark(#57534b, #7d776d);
 
   /* Ink (accent, ADR 0029) */
   --color-accent: light-dark(#1f4e8c, #2f5fa8); /* filled controls, selected marker */
   --color-on-accent: #ffffff;
   --color-accent-text: light-dark(#1f4e8c, #9dbdf0); /* accent as text or line on any surface */
+  /* Frame of the mark on paper in the document view (draft "Dokumentansicht", W5). Paper
+     stays light, so the light half applies there; dark like --color-accent-text. */
+  --color-ink-frame: light-dark(#1f4e8c, #9dbdf0);
   /* Selection bar of the navigation; dark uses #9DBDF0 (round 2), ink reaches 2.69:1. */
   --color-selection: light-dark(#1f4e8c, #9dbdf0);
   /* Addition of the shell: background of the selected or hovered navigation entry. Light
@@ -68,6 +74,10 @@
     "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue",
     sans-serif;
   --font-read: "Literata", Georgia, serif;
+  /* Addition of the shell (ADR 0148): fixed width for technical text (the error text
+     behind "Details", code in answers). System fonts only, nothing embedded or loaded;
+     sizes still come from the steps below. */
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   /* Control sizes of Lesepult variant 4: 24/32 (titles), 17/24, 15/22, 13/18 */
   --text-ui-xl: 24px;
   --leading-ui-xl: 32px;

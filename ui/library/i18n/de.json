@@ -1,6 +1,149 @@
 {
   "title": "Bibliothek",
-  "open": "Im Dokument zeigen",
-  "exclusionRemoved": "Ausschluss entfernt, den Pfad gibt es nicht mehr: {path}",
-  "acknowledge": "Verstanden"
+  "loading": "Bibliothek wird geladen …",
+  "loadFailed": "Die Bibliothek ließ sich nicht laden.",
+  "reload": "Erneut laden",
+  "details": "Details",
+  "addFolder": "Ordner anmelden",
+  "addFailed": "Der Ordner ließ sich nicht anmelden.",
+  "empty": {
+    "heading": "Noch keine Dokumente",
+    "text": "Melde einen Ordner an. RagOxide liest alle Dokumente darin ein und hält sie aktuell; die Dateien bleiben, wo sie sind."
+  },
+  "documentCount": {
+    "one": "{count} Dokument",
+    "other": "{count} Dokumente"
+  },
+  "folders": {
+    "heading": "Ordner",
+    "unknown": "Noch nicht geprüft",
+    "available": "Aktuell",
+    "unavailable": "Nicht erreichbar",
+    "reading": "Liest ein: {completed} von {total} Dateien",
+    "readingLabel": "Einlesen von {folder}",
+    "excludeSubfolder": "Unterordner ausschließen …",
+    "excludeFailed": "Der Unterordner ließ sich nicht ausschließen.",
+    "remove": "Abmelden",
+    "keep": "Angemeldet lassen",
+    "removeQuestion": "„{folder}“ abmelden?",
+    "removeCount": {
+      "one": "{count} Dokument verschwindet aus der Bibliothek. Die Dateien auf der Platte bleiben, wo sie sind.",
+      "other": "{count} Dokumente verschwinden aus der Bibliothek. Die Dateien auf der Platte bleiben, wo sie sind."
+    },
+    "removeUnavailable": "Der Ordner ist gerade nicht erreichbar. Lass ihn besser angemeldet: Seine Dokumente bleiben durchsuchbar, und die App nimmt ihn wieder auf, sobald er da ist.",
+    "removeFailed": "Der Ordner ließ sich nicht abmelden.",
+    "unavailableKeep": {
+      "one": "Sein {count} Dokument bleibt durchsuchbar. Die App prüft jede Minute, ob er wieder da ist.",
+      "other": "Seine {count} Dokumente bleiben durchsuchbar. Die App prüft jede Minute, ob er wieder da ist."
+    },
+    "check": "Erneut prüfen",
+    "checkFailed": "Die Prüfung ließ sich nicht starten.",
+    "error": {
+      "not_found": "Den Ordner gibt es nicht (mehr). Vielleicht wurde er umbenannt, verschoben oder gelöscht.",
+      "unsupported_format": "Der Ordner lässt sich nicht lesen.",
+      "invalid_input": "Der Pfad ist eine Datei, kein Ordner.",
+      "parse": "Der Ordner lässt sich nicht lesen.",
+      "chunk": "Interner Fehler beim Prüfen des Ordners.",
+      "model": "Interner Fehler beim Prüfen des Ordners.",
+      "embedding_mismatch": "Interner Fehler beim Prüfen des Ordners.",
+      "index": "Interner Fehler beim Prüfen des Ordners.",
+      "network": "Der Ordner ist über das Netz nicht erreichbar.",
+      "storage_full": "Auf dem Laufwerk ist kein Platz mehr.",
+      "checksum_mismatch": "Interner Fehler beim Prüfen des Ordners.",
+      "model_missing": "Interner Fehler beim Prüfen des Ordners.",
+      "generator": "Interner Fehler beim Prüfen des Ordners.",
+      "store": "Interner Fehler beim Prüfen des Ordners.",
+      "config": "Interner Fehler beim Prüfen des Ordners.",
+      "io": "Nicht erreichbar oder kein Zugriff: Das Laufwerk ist getrennt, der Rechner nicht im Netz, oder dir fehlt die Berechtigung."
+    }
+  },
+  "failed": {
+    "heading": "Fehlgeschlagen ({count})",
+    "retry": "Erneut versuchen",
+    "retryFailed": "Der neue Versuch ließ sich nicht starten.",
+    "folder": "Ordner: {folder}",
+    "exclude": "Ausschließen"
+  },
+  "fileError": {
+    "not_found": "Die Datei ist während des Einlesens verschwunden.",
+    "unsupported_format": "Dieses Dateiformat wird nicht unterstützt.",
+    "invalid_input": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "parse": "Die Datei lässt sich nicht lesen: Sie ist beschädigt, mit einem Kennwort geschützt, oder ihr Inhalt passt nicht zur Dateiendung.",
+    "chunk": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "model": "Ein Modell fehlt oder ist beschädigt. Öffne die Einrichtung und stelle die Modelle bereit.",
+    "embedding_mismatch": "Der Suchindex passt nicht zum Suchmodell, oder sein Format ist veraltet. Die Datei muss neu eingelesen werden; „Erneut versuchen“ tut das.",
+    "index": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "network": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "storage_full": "Auf dem Laufwerk ist kein Platz mehr. Schaffe Platz und versuche es erneut.",
+    "checksum_mismatch": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "model_missing": "Ein Modell fehlt. Öffne die Einrichtung und stelle die Modelle bereit.",
+    "generator": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "store": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "config": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "io": "Die Datei ließ sich nicht lesen; die App versucht es bei jedem Abgleich von selbst erneut. Mögliche Ursachen: Die Datei ist geöffnet oder gesperrt, dir fehlt der Zugriff, oder ihr Inhalt liegt nur online. Dann hilft im Explorer „Immer auf diesem Gerät behalten“."
+  },
+  "excluded": {
+    "heading": "Ausgeschlossen ({count})",
+    "none": "Nichts ausgeschlossen.",
+    "include": "Wieder aufnehmen",
+    "includeFailed": "Der Eintrag ließ sich nicht wieder aufnehmen.",
+    "removedNote": "Ausschluss entfernt, den Pfad gibt es nicht mehr: {path}",
+    "acknowledge": "Verstanden"
+  },
+  "list": {
+    "heading": "Dokumente",
+    "search": "Dokumente durchsuchen",
+    "searchPlaceholder": "Dateiname oder Pfad",
+    "filterLabel": "Nach Zustand filtern",
+    "filter": {
+      "all": "Alle {count}",
+      "indexed": "Eingelesen {count}",
+      "working": "In Arbeit {count}",
+      "failed": "Fehler {count}"
+    },
+    "noHits": "Kein Dokument passt zu Suche und Filter.",
+    "outside": "Außerhalb der angemeldeten Ordner",
+    "rootGroup": "Im Ordner selbst",
+    "healthy": {
+      "one": "{count} Dokument, eingelesen",
+      "other": "{count} Dokumente, alle eingelesen"
+    },
+    "more": {
+      "one": "{count} weiteres Dokument zeigen",
+      "other": "{count} weitere Dokumente zeigen"
+    },
+    "state": {
+      "indexed": "Eingelesen",
+      "queued": "Wartet",
+      "parsing": "Liest ein: wird gelesen",
+      "chunking": "Liest ein: wird zerlegt",
+      "embedding": "Liest ein: Suchmodell rechnet",
+      "indexing": "Liest ein: wird gespeichert",
+      "failed": "Fehler"
+    },
+    "menu": "Aktionen für {name}",
+    "show": "Im Dokument zeigen",
+    "open": "Datei öffnen",
+    "reveal": "Im Ordner zeigen",
+    "excludeFile": "Diese Datei ausschließen",
+    "excludeSubfolder": {
+      "one": "Unterordner „{name}“ ausschließen ({count} Dokument)",
+      "other": "Unterordner „{name}“ ausschließen ({count} Dokumente)"
+    },
+    "openFailed": "Die Datei ließ sich nicht öffnen.",
+    "revealFailed": "Die Datei ließ sich nicht im Ordner zeigen.",
+    "excludeFailed": "Das ließ sich nicht ausschließen.",
+    "missing": "Das Dokument steht nicht mehr in der Bibliothek.",
+    "none": "Noch keine Dokumente. Sie erscheinen, sobald die angemeldeten Ordner eingelesen sind."
+  },
+  "undo": {
+    "file": "„{name}“ ausgeschlossen. Die Datei bleibt im Ordner.",
+    "folder": {
+      "one": "Unterordner „{name}“ ausgeschlossen, {count} Dokument. Die Dateien bleiben im Ordner.",
+      "other": "Unterordner „{name}“ ausgeschlossen, {count} Dokumente. Die Dateien bleiben im Ordner."
+    },
+    "button": "Rückgängig",
+    "failed": "Das ließ sich nicht rückgängig machen.",
+    "label": "Ausschluss rückgängig machen"
+  }
 }

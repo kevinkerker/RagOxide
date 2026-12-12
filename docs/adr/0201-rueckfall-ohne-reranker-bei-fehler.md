@@ -1,7 +1,7 @@
 # 0201: Scheitert der Reranker in einer Frage, gilt für sie die Reihenfolge der Suche
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0183](0183-ausweich-reranker-gte-multilingual.md)
+- **Status:** angenommen, ergänzt [0183](0183-ausweich-reranker-gte-multilingual.md); ergänzt durch [0278](0278-mock-answerer-faellt-zurueck.md)
 
 ## Kontext
 

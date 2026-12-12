@@ -1,7 +1,7 @@
 # 0153: Die Änderung an `kb-core` nach Welle 1 baut A, E und G im selben Paket nach
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen, ergänzt [0147](0147-aenderungsantraege-kb-core-nach-welle-1.md) und [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
+- **Status:** angenommen, ergänzt [0147](0147-aenderungsantraege-kb-core-nach-welle-1.md) und [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md); ergänzt durch [0282](0282-fassung-13-nach-dem-merge-der-welle-2.md)
 
 ## Kontext
 

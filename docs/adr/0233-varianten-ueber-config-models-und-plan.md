@@ -1,7 +1,7 @@
 # 0233: Varianten laufen über `--config`, `--models` und `--plan`, alles andere als eigener Bau
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0283](0283-min-relevance-nur-aus-dem-reranker-eintrag.md)
 
 ## Kontext
 

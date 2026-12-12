@@ -1,0 +1,48 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /OpenAction 8 0 R /AcroForm << /Fields [7 0 R] /NeedAppearances true /DR << /Font << /Helv 3 0 R >> >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R /Annots [6 0 R 7 0 R] >>
+endobj
+5 0 obj
+<<  /Length 178 >>
+stream
+BT /F1 16 Tf 72 760 Td (PDF mit Skript, Verweis und Formularfeld) Tj ET
+BT /F1 12 Tf 72 705 Td (Verweis: https://example.org/) Tj ET
+BT /F1 12 Tf 72 650 Td (Formularfeld:) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 700 260 720] /Border [0 0 1] /A << /S /URI /URI (https://example.org/) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Wert) /Rect [160 640 400 665] /F 4 /P 4 0 R /DA (/Helv 12 Tf 0 g) /AA << /F << /S /JavaScript /JS (app.alert\('field'\);) >> >> >>
+endobj
+8 0 obj
+<< /S /JavaScript /JS (app.alert\('opened'\); this.getURL\('https://example.org/js'\);) >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000170 00000 n 
+0000000227 00000 n 
+0000000324 00000 n 
+0000000472 00000 n 
+0000000702 00000 n 
+0000000835 00000 n 
+0000001036 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+1142
+%%EOF

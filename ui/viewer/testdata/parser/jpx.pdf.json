@@ -1,0 +1,80 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 41.1099853515625,
+            "left": 29.059999465942383,
+            "right": 105.79000091552734,
+            "top": 31.239990234375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 103.5999755859375,
+            "left": 54.63999938964844,
+            "right": 404.54998779296875,
+            "top": 77.28997802734375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Wartungsprotokoll Kältemaschine"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 200.6099853515625,
+            "left": 55.79999923706055,
+            "right": 458.0299987792969,
+            "top": 131.54998779296875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Die Anlage wurde am 3. März 2026 geprüft. Alle Werte lagen innerhalb der Grenzen, der Filter wurde gewechselt. Nächste Prüfung: März 2027."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 809.0299682617188,
+            "left": 413.8500061035156,
+            "right": 512.6599731445312,
+            "top": 799.1699829101562
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "pdf",
+  "language": "de",
+  "pages": [
+    { "from_ocr": true, "height": 841.9199829101562, "page": 1, "width": 595.2000122070312 }
+  ],
+  "source": {
+    "content_hash": "9f5eeb23af779a6e8fbd4b8b4444f9c2950c194cf2a0df55cb68f7500aecc17f",
+    "document_id": "dump",
+    "name": "jpx.pdf",
+    "path": "ui/viewer/testdata/jpx.pdf"
+  },
+  "title": null
+}

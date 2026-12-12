@@ -24,3 +24,6 @@ export { libraryStatus, openStatusDetail } from "./status.svelte";
 export { removedExclusions, sourceState, type SourceState } from "./library.svelte";
 export { viewport, type LayoutMode } from "./viewport.svelte";
 export { default as Icon, type IconName } from "./Icon.svelte";
+// For tests only (ADR 0148): reset the shell, start its listening without the frame.
+export { resetShell } from "./reset";
+export { startStatus } from "./status.svelte";

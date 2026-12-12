@@ -1,6 +1,149 @@
 {
   "title": "Library",
-  "open": "Show in document",
-  "exclusionRemoved": "Exclusion removed, the path no longer exists: {path}",
-  "acknowledge": "Got it"
+  "loading": "Loading the library …",
+  "loadFailed": "The library could not be loaded.",
+  "reload": "Load again",
+  "details": "Details",
+  "addFolder": "Register folder",
+  "addFailed": "The folder could not be registered.",
+  "empty": {
+    "heading": "No documents yet",
+    "text": "Register a folder. RagOxide reads every document in it and keeps them up to date; the files stay where they are."
+  },
+  "documentCount": {
+    "one": "{count} document",
+    "other": "{count} documents"
+  },
+  "folders": {
+    "heading": "Folders",
+    "unknown": "Not checked yet",
+    "available": "Up to date",
+    "unavailable": "Unreachable",
+    "reading": "Reading: {completed} of {total} files",
+    "readingLabel": "Reading {folder}",
+    "excludeSubfolder": "Exclude subfolder …",
+    "excludeFailed": "The subfolder could not be excluded.",
+    "remove": "Deregister",
+    "keep": "Keep registered",
+    "removeQuestion": "Deregister “{folder}”?",
+    "removeCount": {
+      "one": "{count} document disappears from the library. The files on the disk stay where they are.",
+      "other": "{count} documents disappear from the library. The files on the disk stay where they are."
+    },
+    "removeUnavailable": "The folder is unreachable right now. Better keep it registered: its documents stay searchable, and the app takes it up again as soon as it is back.",
+    "removeFailed": "The folder could not be deregistered.",
+    "unavailableKeep": {
+      "one": "Its {count} document stays searchable. The app checks every minute whether it is back.",
+      "other": "Its {count} documents stay searchable. The app checks every minute whether it is back."
+    },
+    "check": "Check again",
+    "checkFailed": "The check could not be started.",
+    "error": {
+      "not_found": "The folder does not exist (any more). Perhaps it was renamed, moved or deleted.",
+      "unsupported_format": "The folder cannot be read.",
+      "invalid_input": "The path is a file, not a folder.",
+      "parse": "The folder cannot be read.",
+      "chunk": "Internal error while checking the folder.",
+      "model": "Internal error while checking the folder.",
+      "embedding_mismatch": "Internal error while checking the folder.",
+      "index": "Internal error while checking the folder.",
+      "network": "The folder cannot be reached over the network.",
+      "storage_full": "There is no space left on the drive.",
+      "checksum_mismatch": "Internal error while checking the folder.",
+      "model_missing": "Internal error while checking the folder.",
+      "generator": "Internal error while checking the folder.",
+      "store": "Internal error while checking the folder.",
+      "config": "Internal error while checking the folder.",
+      "io": "Unreachable or no access: the drive is disconnected, the computer is not on the network, or you lack the permission."
+    }
+  },
+  "failed": {
+    "heading": "Failed ({count})",
+    "retry": "Try again",
+    "retryFailed": "The new attempt could not be started.",
+    "folder": "Folder: {folder}",
+    "exclude": "Exclude"
+  },
+  "fileError": {
+    "not_found": "The file disappeared while it was being read.",
+    "unsupported_format": "This file format is not supported.",
+    "invalid_input": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "parse": "The file cannot be read: it is damaged, protected with a password, or its content does not match the file extension.",
+    "chunk": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "model": "A model is missing or damaged. Open the setup and provide the models.",
+    "embedding_mismatch": "The search index does not match the search model, or its format is outdated. The file must be read again; “Try again” does that.",
+    "index": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "network": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "storage_full": "There is no space left on the drive. Free up space and try again.",
+    "checksum_mismatch": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "model_missing": "A model is missing. Open the setup and provide the models.",
+    "generator": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "store": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "config": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "io": "The file could not be read; the app tries again by itself at every synchronisation. Possible causes: the file is open or locked, you lack access, or its content is only available online. Then “Always keep on this device” in Explorer helps."
+  },
+  "excluded": {
+    "heading": "Excluded ({count})",
+    "none": "Nothing excluded.",
+    "include": "Include again",
+    "includeFailed": "The entry could not be included again.",
+    "removedNote": "Exclusion removed, the path no longer exists: {path}",
+    "acknowledge": "Got it"
+  },
+  "list": {
+    "heading": "Documents",
+    "search": "Search documents",
+    "searchPlaceholder": "File name or path",
+    "filterLabel": "Filter by state",
+    "filter": {
+      "all": "All {count}",
+      "indexed": "Read {count}",
+      "working": "In progress {count}",
+      "failed": "Errors {count}"
+    },
+    "noHits": "No document matches the search and filter.",
+    "outside": "Outside the registered folders",
+    "rootGroup": "In the folder itself",
+    "healthy": {
+      "one": "{count} document, read",
+      "other": "{count} documents, all read"
+    },
+    "more": {
+      "one": "Show {count} more document",
+      "other": "Show {count} more documents"
+    },
+    "state": {
+      "indexed": "Read",
+      "queued": "Waiting",
+      "parsing": "Reading: opening the file",
+      "chunking": "Reading: splitting",
+      "embedding": "Reading: search model at work",
+      "indexing": "Reading: saving",
+      "failed": "Error"
+    },
+    "menu": "Actions for {name}",
+    "show": "Show in document",
+    "open": "Open file",
+    "reveal": "Show in folder",
+    "excludeFile": "Exclude this file",
+    "excludeSubfolder": {
+      "one": "Exclude subfolder “{name}” ({count} document)",
+      "other": "Exclude subfolder “{name}” ({count} documents)"
+    },
+    "openFailed": "The file could not be opened.",
+    "revealFailed": "The file could not be shown in its folder.",
+    "excludeFailed": "This could not be excluded.",
+    "missing": "The document is no longer in the library.",
+    "none": "No documents yet. They appear once the registered folders have been read."
+  },
+  "undo": {
+    "file": "“{name}” excluded. The file stays in its folder.",
+    "folder": {
+      "one": "Subfolder “{name}” excluded, {count} document. The files stay in the folder.",
+      "other": "Subfolder “{name}” excluded, {count} documents. The files stay in the folder."
+    },
+    "button": "Undo",
+    "failed": "This could not be undone.",
+    "label": "Undo the exclusion"
+  }
 }

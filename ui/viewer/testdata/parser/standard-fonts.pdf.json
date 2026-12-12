@@ -1,0 +1,62 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 87.15997314453125,
+            "left": 72.05000305175781,
+            "right": 349.7900085449219,
+            "top": 67.42999267578125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Standardschriften ohne Einbettung"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 124.97998046875,
+            "left": 72.05000305175781,
+            "right": 283.54998779296875,
+            "top": 113.469970703125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Times-Roman: Die Prüfung erfolgt jährlich."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 154.59002685546875,
+            "left": 72.05000305175781,
+            "right": 396.2799987792969,
+            "top": 143.07000732421875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 2, "type": "heading" },
+      "text": "Courier-Bold: Gerät 4711, Ergebnis bestanden."
+    }
+  ],
+  "format": "pdf",
+  "language": "de",
+  "pages": [{ "from_ocr": false, "height": 842.0, "page": 1, "width": 595.0 }],
+  "source": {
+    "content_hash": "029d83a2bba60d2f413c85dc54d87374cd0f2b11dd3f6f9c1bafcd36b2a24b95",
+    "document_id": "dump",
+    "name": "standard-fonts.pdf",
+    "path": "ui/viewer/testdata/standard-fonts.pdf"
+  },
+  "title": null
+}

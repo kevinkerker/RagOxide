@@ -1,0 +1,62 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 123.33336639404297,
+            "left": 65.39582824707031,
+            "right": 377.8125,
+            "top": 78.79168701171875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 863.2916870117188,
+            "left": 94.45832824707031,
+            "right": 639.3749389648438,
+            "top": 787.9375610351562
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Erste Seite der Datei. Er steht zwischen den beiden Markierungen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1664.9376220703125,
+            "left": 762.8958129882812,
+            "right": 1174.6041259765625,
+            "top": 1623.8126220703125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "image",
+  "language": "de",
+  "pages": [{ "from_ocr": true, "height": 1754.0, "page": 1, "width": 1240.0 }],
+  "source": {
+    "content_hash": "8b92c800f5bee1fd2367b78c3f334503b33ab190932186923942a219d5d1a6fb",
+    "document_id": "dump",
+    "name": "single.tif",
+    "path": "kb-parse/testdata/single.tif"
+  },
+  "title": null
+}
