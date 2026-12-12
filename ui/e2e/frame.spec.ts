@@ -359,10 +359,15 @@ test("rendered states for the review: rail, setup in three widths, library", asy
   await shot(page, "rail-medium");
   // The library takes the full width of the main area.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/library");
-  const main = (await page.locator("main").boundingBox())!;
-  const content = (await page.locator(".page-content").boundingBox())!;
-  expect(content.width).toBeCloseTo(main.width, 0);
+  // The address is unchanged since the rail step, so a goto would not reload the page;
+  // the frame switches to the sidebar only on the resize event that follows. Wait for
+  // the wide layout, then read both widths in the same frame.
+  await expect(page.locator(".frame")).toHaveAttribute("data-layout", "wide");
+  const { main, content } = await page.evaluate(() => ({
+    main: document.querySelector("main")!.getBoundingClientRect().width,
+    content: document.querySelector(".page-content")!.getBoundingClientRect().width,
+  }));
+  expect(content).toBeCloseTo(main, 0);
   await shot(page, "library-full-width");
 });
 
