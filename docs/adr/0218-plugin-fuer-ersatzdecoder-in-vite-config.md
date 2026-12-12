@@ -1,7 +1,7 @@
 # 0218: Paket M darf `ui/vite.config.ts` um ein Plugin für die Ersatzdecoder von pdf.js erweitern
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
+- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md); ergänzt durch [0272](0272-lizenztexte-gesammelt-in-der-hinweisdatei.md) (Lizenzen der Decoder in der Hinweisdatei, nicht unter `assets/pdfjs/`)
 
 ## Kontext
 

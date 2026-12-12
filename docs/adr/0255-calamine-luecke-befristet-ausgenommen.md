@@ -1,7 +1,7 @@
 # 0255: RUSTSEC-2026-0628 in calamine befristet ausgenommen, Fork wird auf 0.39 gehoben
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0104](0104-unmaintained-nur-bei-direkten-abhaengigkeiten.md)
+- **Status:** angenommen, ergänzt [0104](0104-unmaintained-nur-bei-direkten-abhaengigkeiten.md); ergänzt durch [0265](0265-calamine-patch-0007-jetzt-uebernehmen.md)
 
 ## Kontext
 

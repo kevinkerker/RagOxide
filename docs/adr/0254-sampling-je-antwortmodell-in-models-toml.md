@@ -1,7 +1,7 @@
 # 0254: Temperatur, `top_p` und `top_k` stehen je Antwortmodell in `models.toml`
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0196](0196-sampling-als-startschalter-in-paket-f.md)
+- **Status:** angenommen, ergänzt [0196](0196-sampling-als-startschalter-in-paket-f.md); ergänzt durch [0276](0276-sampling-als-drei-flache-felder.md)
 
 ## Kontext
 

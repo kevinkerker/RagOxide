@@ -1,7 +1,7 @@
 # 0202: Paket I testet mit echten Modellen über `kb-models` und `kb-llm` als Entwicklungsabhängigkeiten
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
+- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md); ergänzt durch [0263](0263-welle-2-ohne-warten-auf-models-1.md) (I wartet nicht mehr auf `models-1`) und [0282](0282-fassung-13-nach-dem-merge-der-welle-2.md) (I startet nach `kb-core` Fassung 13 und der Nacharbeit von F)
 
 ## Kontext
 

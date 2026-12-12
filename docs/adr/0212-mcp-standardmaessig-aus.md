@@ -1,7 +1,7 @@
 # 0212: MCP ist standardmäßig aus und wird vom Nutzer eingeschaltet
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0015](0015-kein-externer-endpunkt.md)
+- **Status:** angenommen, ergänzt [0015](0015-kein-externer-endpunkt.md); ergänzt durch [0279](0279-mcp-schalter-in-eigener-datei-der-app.md) (Ort des Schalters, abweichend vom Weg über den Bericht von J) und [0284](0284-mcp-schalter-in-phase-2-mit-eigenem-befehl.md)
 
 ## Kontext
 
