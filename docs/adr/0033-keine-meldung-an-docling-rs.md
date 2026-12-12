@@ -1,7 +1,7 @@
 # 0033: Keine Meldung der Korrekturen an docling.rs
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen; ergänzt durch [0291](0291-rmcp-patches-im-eigenen-fork-ohne-meldung.md) (gilt auch für den Fork von `rmcp`)
+- **Status:** angenommen; die Ergänzung durch [0291](0291-rmcp-patches-im-eigenen-fork-ohne-meldung.md) für einen Fork von `rmcp` ist mit [0296](0296-mcp-server-mit-eigenem-kern.md) entfallen
 
 ## Kontext
 

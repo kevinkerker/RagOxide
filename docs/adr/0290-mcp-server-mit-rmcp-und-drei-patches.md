@@ -1,7 +1,7 @@
 # 0290: Der MCP-Server nutzt `rmcp` als Bibliothek, drei Fehler werden gepatcht
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen
+- **Status:** ersetzt durch [0296](0296-mcp-server-mit-eigenem-kern.md)
 
 ## Kontext
 

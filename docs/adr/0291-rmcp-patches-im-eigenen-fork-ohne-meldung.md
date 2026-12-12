@@ -1,7 +1,7 @@
 # 0291: Die Patches an `rmcp` liegen im eigenen Fork, ohne Meldung an das Original
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ergänzt [0032](0032-gepatchtes-docling-rs-im-eigenen-fork.md) und [0033](0033-keine-meldung-an-docling-rs.md)
+- **Status:** ersetzt durch [0296](0296-mcp-server-mit-eigenem-kern.md)
 
 ## Kontext
 
