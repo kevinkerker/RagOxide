@@ -1,7 +1,7 @@
 # 0223: Paket M ändert die gemeinsamen Tests nicht und behält `mark` und die Namen des Platzhalters
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md) und [0178](0178-ausnahme-fuer-gemeinsame-tests-in-paket-l.md)
+- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md) und [0178](0178-ausnahme-fuer-gemeinsame-tests-in-paket-l.md); ergänzt durch [0270](0270-freigaben-ausserhalb-des-umfangs-von-paket-m.md) (Korrektur eines Tests in `ui/e2e/frame.spec.ts`)
 
 ## Kontext
 

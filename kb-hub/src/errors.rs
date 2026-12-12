@@ -1,0 +1,112 @@
+//! Mapping of failures onto the categories of the contract (F-D7).
+
+use std::io;
+
+use kb_core::{Error, ErrorKind};
+
+/// Windows: `ERROR_DISK_FULL`.
+const ERROR_DISK_FULL: i32 = 112;
+/// Windows: `ERROR_HANDLE_DISK_FULL`.
+const ERROR_HANDLE_DISK_FULL: i32 = 39;
+/// Windows: `ERROR_SHARING_VIOLATION`.
+pub(crate) const ERROR_SHARING_VIOLATION: i32 = 32;
+/// Windows: `ERROR_LOCK_VIOLATION`.
+pub(crate) const ERROR_LOCK_VIOLATION: i32 = 33;
+/// Windows: `ERROR_ACCESS_DENIED`, also reported for a file pending deletion.
+pub(crate) const ERROR_ACCESS_DENIED: i32 = 5;
+
+/// Whether `error` means that the disk (or the quota of the user) is full.
+pub(crate) fn is_disk_full(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL)
+    ) || matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
+}
+
+/// Whether another handle holds the file (another program, a scanner, a second process).
+pub(crate) fn is_in_use(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION | ERROR_ACCESS_DENIED)
+    )
+}
+
+/// A failed read or write about `what`: `StorageFull` for a full disk, else `Io` with
+/// `what` in the message.
+pub(crate) fn io_error(what: &str, error: io::Error) -> Error {
+    if is_disk_full(&error) {
+        Error::StorageFull(format!("{what}: {error}"))
+    } else {
+        Error::Io(io::Error::new(error.kind(), format!("{what}: {error}")))
+    }
+}
+
+/// An error that several calls waiting for the same file receive (`Error` is not
+/// `Clone`).
+#[derive(Debug, Clone)]
+pub(crate) struct SharedError {
+    kind: ErrorKind,
+    message: String,
+    io_kind: io::ErrorKind,
+}
+
+impl From<Error> for SharedError {
+    fn from(error: Error) -> Self {
+        let io_kind = match &error {
+            Error::Io(e) => e.kind(),
+            _ => io::ErrorKind::Other,
+        };
+        let message = match &error {
+            Error::Cancelled => String::new(),
+            Error::NotFound(m)
+            | Error::UnsupportedFormat(m)
+            | Error::InvalidInput(m)
+            | Error::Parse(m)
+            | Error::Chunk(m)
+            | Error::Model(m)
+            | Error::EmbeddingMismatch(m)
+            | Error::Index(m)
+            | Error::Network(m)
+            | Error::StorageFull(m)
+            | Error::ChecksumMismatch(m)
+            | Error::ModelMissing(m)
+            | Error::Generator(m)
+            | Error::Store(m)
+            | Error::Config(m) => m.clone(),
+            Error::Io(e) => e.to_string(),
+        };
+        Self {
+            kind: error.kind(),
+            message,
+            io_kind,
+        }
+    }
+}
+
+impl From<SharedError> for Error {
+    fn from(shared: SharedError) -> Self {
+        let m = shared.message;
+        match shared.kind {
+            ErrorKind::Cancelled => Error::Cancelled,
+            ErrorKind::NotFound => Error::NotFound(m),
+            ErrorKind::UnsupportedFormat => Error::UnsupportedFormat(m),
+            ErrorKind::InvalidInput => Error::InvalidInput(m),
+            ErrorKind::Parse => Error::Parse(m),
+            ErrorKind::Chunk => Error::Chunk(m),
+            ErrorKind::Model => Error::Model(m),
+            ErrorKind::EmbeddingMismatch => Error::EmbeddingMismatch(m),
+            ErrorKind::Index => Error::Index(m),
+            ErrorKind::Network => Error::Network(m),
+            ErrorKind::StorageFull => Error::StorageFull(m),
+            ErrorKind::ChecksumMismatch => Error::ChecksumMismatch(m),
+            ErrorKind::ModelMissing => Error::ModelMissing(m),
+            ErrorKind::Generator => Error::Generator(m),
+            ErrorKind::Store => Error::Store(m),
+            ErrorKind::Config => Error::Config(m),
+            ErrorKind::Io => Error::Io(io::Error::new(shared.io_kind, m)),
+        }
+    }
+}

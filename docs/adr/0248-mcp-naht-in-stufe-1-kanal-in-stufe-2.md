@@ -1,7 +1,7 @@
 # 0248: Paket O baut in Stufe 1 nur die Naht für MCP, den Kanal bindet Stufe 2 ein
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0284](0284-mcp-schalter-in-phase-2-mit-eigenem-befehl.md)
 
 ## Kontext
 

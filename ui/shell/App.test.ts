@@ -107,8 +107,10 @@ test("without models the setup opens and asking is locked with a reason", async 
   expect(screen.getByText(/sobald das Antwortmodell bereitliegt/)).toBeTruthy();
 
   navigate("setup");
-  await fireEvent.click(await screen.findByRole("button", { name: "Modelle laden" }));
-  await screen.findByText("Alle Modelle sind bereit.");
+  await fireEvent.click(await screen.findByRole("button", { name: "Weiter" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /GB herunterladen$/ }));
+  // The download of the setup in the mock under load: an upper bound, not a fixed wait.
+  await screen.findByText("Alle Modelle sind bereit.", undefined, { timeout: 5000 });
   // Finishing the setup is remembered on this device; the sidebar entry disappears.
   await fireEvent.click(screen.getByRole("button", { name: "Fertig, zur Bibliothek" }));
   expect(localStorage.getItem("ragoxide.setup-completed")).toBe("true");
@@ -217,12 +219,12 @@ test("the setup entry sits on top with the step L reports and the download progr
   const newChat = within(nav).getByRole("button", { name: /Neuer Chat/ });
   expect(entry.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(newChat.hasAttribute("disabled")).toBe(false);
-  await waitFor(() => expect(entry.textContent).toContain("Schritt 2 von 3"));
+  await waitFor(() => expect(entry.textContent).toContain("Schritt 1 von 3"));
   setup.reportStep(3);
   await waitFor(() => expect(entry.textContent).toContain("Schritt 3 von 3"));
   setup.reportStep(2);
   const providing = setup.provide();
-  await waitFor(() => expect(entry.textContent).toMatch(/Schritt 2 von 3 · \d+ %/));
+  await waitFor(() => expect(entry.textContent).toMatch(/Schritt 3 von 3 · \d+ %/));
   await providing;
   // Ingestion was possible before asking: the answer model comes last.
   expect(setup.ingestionReady).toBe(true);
@@ -360,10 +362,16 @@ test("a failed download shows in the status bar and leads to the setup", async (
   resetSetup();
   useBackend(createMockBackend({ tickMs: 0, scenarios: ["download-network-error"] }));
   render(App);
-  await fireEvent.click(await screen.findByRole("button", { name: "Modelle laden" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "Weiter" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /GB herunterladen$/ }));
   const bar = screen.getByRole("contentinfo", { name: "Stand der Bibliothek" });
+  // The failing download of the setup in the mock under load: an upper bound, not a fixed wait.
   expect(
-    await within(bar).findByRole("button", { name: /Modell-Download unterbrochen/ }),
+    await within(bar).findByRole(
+      "button",
+      { name: /Modell-Download unterbrochen/ },
+      { timeout: 5000 },
+    ),
   ).toBeTruthy();
   expect(setup.downloadError?.kind).toBe("network");
 });

@@ -68,6 +68,10 @@
     "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "SF Pro Text", "Helvetica Neue",
     sans-serif;
   --font-read: "Literata", Georgia, serif;
+  /* Addition of the shell (ADR 0148): fixed width for technical text (the error text
+     behind "Details", code in answers). System fonts only, nothing embedded or loaded;
+     sizes still come from the steps below. */
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   /* Control sizes of Lesepult variant 4: 24/32 (titles), 17/24, 15/22, 13/18 */
   --text-ui-xl: 24px;
   --leading-ui-xl: 32px;

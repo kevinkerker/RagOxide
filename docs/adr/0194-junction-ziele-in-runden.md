@@ -1,7 +1,7 @@
 # 0194: Über Junction-Ziele wird in Runden nach der Zahl der Junctions auf dem Pfad entschieden
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ersetzt teilweise [0175](0175-junctions-folgen-symbolischen-links-nicht.md)
+- **Status:** angenommen, ersetzt teilweise [0175](0175-junctions-folgen-symbolischen-links-nicht.md); ergänzt durch [0259](0259-unbekannte-junction-sperrt-ihr-ziel.md) (Junction unbekannter Art sperrt ihr Ziel)
 
 ## Kontext
 

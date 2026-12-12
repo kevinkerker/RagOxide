@@ -1,7 +1,7 @@
 # 0133: Passt der Inhalt einer Datei nicht zu ihrer Endung, ist das ein Fehler
 
 - **Datum:** 2026-11-19
-- **Status:** angenommen, ergänzt [0010](0010-zitat-anker-je-format.md)
+- **Status:** angenommen, ergänzt [0010](0010-zitat-anker-je-format.md); teilweise ersetzt durch [0264](0264-xlsb-wird-unterstuetzt.md) (Excel-Binärmappe mit der Endung `.xlsx`)
 
 ## Kontext
 

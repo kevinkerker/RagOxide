@@ -128,6 +128,12 @@ let transferred: Record<string, true> = {};
  * by then: an answer requested later that names the file missing is believed.
  */
 let readyAt: Record<string, number> = {};
+/**
+ * Per level the progress at the moment `cancelProvide` ended its download ("angehalten bei
+ * n %", ADR 0148); cleared by a new `provide`, an error, a ready level and `resetSetup`.
+ * This session only: after a restart the shell knows no partial files.
+ */
+let paused = $state.raw<Partial<Record<AnswerLevel, DownloadProgress>>>({});
 /** Read from the device in `refresh`, after the app start had its say (mock in the browser). */
 let completed = $state(false);
 let step = $state(1);
@@ -314,6 +320,13 @@ export interface LevelStatus extends LevelState {
   progress: DownloadProgress | null;
   /** Error of the last `provide` of this level, `null` if none or after a new start. */
   error: ApiError | null;
+  /**
+   * Progress of this level's download at the moment `cancelProvide` ended it, also at 0 %
+   * (`{ doneBytes: 0, totalBytes: 0, fraction: 0 }` when there was no progress yet);
+   * `null` once a `provide` starts again, the level is ready, an error stands at it, or
+   * the shell is reset. This session only; a resumed download continues anyway.
+   */
+  paused: DownloadProgress | null;
 }
 
 export const setup = {
@@ -360,6 +373,7 @@ export const setup = {
       downloading: running(level),
       progress: progressOf(level),
       error: downloads[level]?.error ?? null,
+      paused: paused[level] ?? null,
     };
   },
   /** Step of the setup L shows, 1 to `SETUP_STEPS`, for the setup entry of the navigation. */
@@ -422,6 +436,13 @@ export const setup = {
         ...Object.fromEntries(settled.map(([level, d]) => [level, { ...d!, error: null }])),
       };
     }
+    // A level that is ready is not paused any more.
+    const readyPaused = next.levels.filter((l) => l.ready && paused[l.level]);
+    if (readyPaused.length > 0) {
+      paused = Object.fromEntries(
+        Object.entries(paused).filter(([level]) => !readyPaused.some((l) => l.level === level)),
+      );
+    }
     // A level chosen while this answer was on its way stays.
     if (changes === levelChanges) chosenLevel = next.answer_level;
     return next;
@@ -464,6 +485,8 @@ export const setup = {
         endMember(op, "stopped");
         if (!isCancelled(caught)) {
           error = isApiError(caught) ? caught : { kind: "io", message: String(caught) };
+          // An error stands at the level: it is not paused.
+          paused = { ...paused, [level]: undefined };
           // The file with the wrong checksum was deleted: it counts from 0 again.
           const deleted = lastFile[op];
           if (error.kind === "checksum_mismatch" && deleted) startAnew(deleted);
@@ -479,17 +502,27 @@ export const setup = {
       ...downloads,
       [level]: { op: null, error: null, files: [], done, cancelRequested: false },
     };
+    // A new download of the level starts: it is not paused any more.
+    paused = { ...paused, [level]: undefined };
     return done;
   },
   /**
-   * L ("Offline-Paket wählen", ADR 0049, 0076): takes over an offline package. The base
-   * equipment comes from the package (what is missing there is downloaded, as in the
-   * setup); a higher level only if all its files lie in the package
-   * (`offline_package_levels`), so an incomplete package starts no download nobody asked
-   * for. Resolves with the levels provided; rejects like `provide`.
+   * L ("Offline-Paket wählen", ADR 0049, 0076, 0184): takes over an offline package and
+   * only copies. It provides the levels whose files all lie in the package
+   * (`offline_package_levels`), the base equipment included; if the base equipment is not
+   * complete there, it is not provided and nothing is downloaded. With `downloadMissing`,
+   * which L sets only after the user agreed (ADR 0181), the base equipment comes from the
+   * package and what is missing there is downloaded; a higher level still only if it is
+   * complete in the package. Resolves with the levels provided, also `[]`; rejects like
+   * `provide`. Known gap (ADR 0184): a file that disappears between the check and the
+   * copy (drive removed) is downloaded, because `ModelHub::provide` has no copy-only mode.
    */
-  async provideFromPackage(folder: string): Promise<AnswerLevel[]> {
+  async provideFromPackage(
+    folder: string,
+    options: { downloadMissing?: boolean } = {},
+  ): Promise<AnswerLevel[]> {
     const complete = await backend.api.offline_package_levels({ path: folder });
+    if (!complete.includes("fast") && options.downloadMissing !== true) return [];
     await setup.provide(folder, "fast");
     const higher = complete.filter((level) => level !== "fast");
     for (const level of higher) await setup.provide(folder, level);
@@ -502,9 +535,16 @@ export const setup = {
   async cancelProvide(level: AnswerLevel = "fast"): Promise<void> {
     const download = downloads[level];
     if (!download?.done) return;
+    // Where the download stands now; 0 % if there is no progress yet (ADR 0148).
+    const at = progressOf(level) ?? { doneBytes: 0, totalBytes: 0, fraction: 0 };
     downloads = { ...downloads, [level]: { ...download, cancelRequested: true } };
     if (download.op) await backend.api.cancel({ op: download.op });
     await download.done.catch(() => {});
+    // Paused only if the cancel ended it: not after an error, a ready level or a restart.
+    const ended = !running(level) && !downloads[level]?.error;
+    if (ended && !state?.levels.find((l) => l.level === level)?.ready) {
+      paused = { ...paused, [level]: at };
+    }
   },
   /** L: the user finished the setup ("Fertig"); remembered on this device. */
   complete(): void {
@@ -606,4 +646,5 @@ export function resetSetup(): void {
   completed = false;
   step = 1;
   chosenLevel = "fast";
+  paused = {};
 }

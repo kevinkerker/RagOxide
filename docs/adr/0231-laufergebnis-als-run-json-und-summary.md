@@ -1,7 +1,7 @@
 # 0231: Jeder Messlauf schreibt `run.json` und `summary.md` in einen Ordner außerhalb des Repos
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0271](0271-fragetext-in-run-json-und-atomare-ausgabe.md)
 
 ## Kontext
 
