@@ -7,8 +7,36 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Hooks for the tests of this crate (document id scheme, paused notifications, hash
+# counter). Never enabled in shipped builds.
+test-support = []
+
 [dependencies]
 kb-core = { workspace = true }
+# Shared futures of the queue, channels, select (pinned like every foreign dependency).
+futures = "=0.3.34"
+# Blocking thread pool for file access, timers of `watch`, the limit of two files at
+# a time (same pinned version as kb-store, F10).
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync", "time"] }
+# File system notifications (ReadDirectoryChangesW on Windows).
+notify = { version = "=9.0.0", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# Tells a junction from a symbolic link by the reparse tag and reads its target,
+# without unsafe code in this crate. Without default features it never asks for the
+# backup privilege.
+junction = { version = "=2.1.0", default-features = false }
+
+[dev-dependencies]
+kb-core = { workspace = true, features = ["mock"] }
+kb-ingest = { path = ".", features = ["test-support"] }
+tempfile = "=3.27.0"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# Creates the junctions of the tests.
+junction = { version = "=2.1.0", default-features = false }
 
 [lints]
 workspace = true
