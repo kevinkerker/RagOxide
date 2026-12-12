@@ -1,7 +1,7 @@
 # 0268: Der Chat setzt die Quellen am Ende einer Antwort nur auf der Route `chat`
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
+- **Status:** ersetzt durch [0289](0289-chat-oeffnet-dokument-aus-der-bibliothek-wieder.md); ergänzte [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
 
 ## Kontext
 
