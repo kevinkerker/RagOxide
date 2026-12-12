@@ -1,7 +1,7 @@
 # 0164: ONNX Runtime wird wie gemessen statisch eingebunden, über `load-dynamic` entscheidet Paket O
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen)
+- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen); ergänzt durch [0243](0243-onnx-runtime-statisch-vc-laufzeit-ueber-installationsprogramm.md)
 
 ## Kontext
 

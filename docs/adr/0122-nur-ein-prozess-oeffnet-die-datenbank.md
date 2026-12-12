@@ -1,7 +1,7 @@
 # 0122: Nur ein Prozess öffnet die Datenbank
 
 - **Datum:** 2026-11-17
-- **Status:** angenommen, ergänzt [0062](0062-gleichzeitige-antworten-in-warteschlange.md)
+- **Status:** angenommen, ergänzt [0062](0062-gleichzeitige-antworten-in-warteschlange.md); ergänzt durch [0229](0229-eigener-datenordner-kein-installer-fuer-kb-cli.md) und [0246](0246-einzelinstanz-schliessen-beendet-die-app.md); teilweise ersetzt durch [0280](0280-allgemeine-fehlerart-resource-busy.md) (`ResourceBusy` statt `Error::Store`)
 
 ## Kontext
 

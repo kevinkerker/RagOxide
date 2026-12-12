@@ -1,7 +1,7 @@
 # 0183: Ausweich-Reranker ist gte-multilingual-reranker-base als unveränderte INT8-Datei von onnx-community
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Inhaber, 2026-11-23, gegen die Empfehlung), ergänzt [0161](0161-ausweich-reranker-als-onnx.md)
+- **Status:** angenommen (Inhaber, 2026-11-23, gegen die Empfehlung), ergänzt [0161](0161-ausweich-reranker-als-onnx.md); ergänzt durch [0197](0197-min-relevance-je-reranker-in-models-toml.md) und [0201](0201-rueckfall-ohne-reranker-bei-fehler.md)
 
 ## Kontext
 

@@ -1,7 +1,7 @@
 # 0012: Privates Projekt, kommerzielle Nutzung möglich
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen; ergänzt durch [0104](0104-unmaintained-nur-bei-direkten-abhaengigkeiten.md)
+- **Status:** angenommen; ergänzt durch [0104](0104-unmaintained-nur-bei-direkten-abhaengigkeiten.md) und [0219](0219-zeichentabellen-und-standardschriften-mitliefern.md)
 
 ## Kontext
 

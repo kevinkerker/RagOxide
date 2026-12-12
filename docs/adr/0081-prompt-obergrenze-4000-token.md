@@ -1,7 +1,7 @@
 # 0081: Prompt-Obergrenze 4.000 Token
 
 - **Datum:** 2026-11-16
-- **Status:** angenommen, ersetzt [0073](0073-prompt-obergrenze-vorlaeufig-2400.md) und die Prompt-Obergrenze aus [0057](0057-zielzeiten-quellen-und-erstes-wort.md); die Folge „Die Zahl der Quellen im Prompt bleibt fünf“ ist ersetzt durch [0082](0082-acht-quellen-im-prompt.md), der dort genannte Zielwert für das erste Wort durch [0083](0083-erstes-wort-nach-60-sekunden.md); die dort offene Frage zum Chatverlauf beantwortet [0100](0100-chatverlauf-nur-zum-umformulieren.md)
+- **Status:** angenommen, ersetzt [0073](0073-prompt-obergrenze-vorlaeufig-2400.md) und die Prompt-Obergrenze aus [0057](0057-zielzeiten-quellen-und-erstes-wort.md); die Folge „Die Zahl der Quellen im Prompt bleibt fünf“ ist ersetzt durch [0082](0082-acht-quellen-im-prompt.md), der dort genannte Zielwert für das erste Wort durch [0083](0083-erstes-wort-nach-60-sekunden.md); die dort offene Frage zum Chatverlauf beantwortet [0100](0100-chatverlauf-nur-zum-umformulieren.md); ergänzt durch [0195](0195-prompt-nach-zitat-engines-mit-beispiel.md), [0198](0198-erste-quelle-kuerzen-wenn-keine-passt.md) und [0204](0204-reserve-fuer-chat-vorlage-128-token.md)
 
 ## Kontext
 

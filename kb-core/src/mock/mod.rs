@@ -26,8 +26,8 @@
 //! | [`MockStore`] | in memory |
 //! | [`MockClock`] | time set by the test |
 //! | [`MockModelHub`] | fixed hardware, provides per level, reports every file as ready, touches no files |
-//! | [`MockIngestor`] | synchronisation over a [`MockFiles`] file system, one file after the other |
-//! | [`MockFiles`] | in-memory files, folders that can be made unreachable |
+//! | [`MockIngestor`] | synchronisation over a [`MockFiles`] file system, one file after the other; skips entries, follows junctions in rounds, leaves files only online unhashed in a full run |
+//! | [`MockFiles`] | in-memory files, folders that can be made unreachable, attributes (hidden, system, only online), symbolic links, junctions, volume roots and mount points |
 //! | [`MockAnswerer`] | search, optional rerank, numbered prompt, generation, citation check |
 //! | [`GatedEmbedder`], [`GatedGenerator`] | wait for a [`Gate`] the test opens |
 //!

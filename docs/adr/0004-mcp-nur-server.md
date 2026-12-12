@@ -1,7 +1,7 @@
 # 0004: Die App ist nur MCP-Server
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0210](0210-dokumente-als-mcp-ressourcen.md)
 
 ## Kontext
 

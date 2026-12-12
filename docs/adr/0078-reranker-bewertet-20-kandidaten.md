@@ -1,7 +1,7 @@
 # 0078: Der Reranker bewertet 20 Kandidaten, Quellenliste nach höchstens 10 Sekunden
 
 - **Datum:** 2026-11-16
-- **Status:** angenommen, ersetzt den Zielwert für die Quellenliste aus [0057](0057-zielzeiten-quellen-und-erstes-wort.md); der in den Folgen genannte Zielwert für das erste Wort ist ersetzt durch [0083](0083-erstes-wort-nach-60-sekunden.md)
+- **Status:** angenommen, ersetzt den Zielwert für die Quellenliste aus [0057](0057-zielzeiten-quellen-und-erstes-wort.md); der in den Folgen genannte Zielwert für das erste Wort ist ersetzt durch [0083](0083-erstes-wort-nach-60-sekunden.md); ergänzt durch [0200](0200-zwanzig-kandidaten-mit-messung.md) und [0245](0245-embedder-und-reranker-nach-fuenf-minuten-entladen.md) (nach einer Pause gilt der Zielwert von 10 Sekunden bewusst nicht)
 
 ## Kontext
 

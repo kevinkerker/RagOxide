@@ -402,6 +402,66 @@ pub trait Store: Send + Sync {
 /// the exclusions ([`Settings::in_scope`]). A running `watch` keeps the scope it started
 /// with; after the user changes folders or exclusions, the caller restarts it.
 ///
+/// Skipped entries (ADR 0173 to 0175): below a watched folder a run neither reads nor
+/// enters (1) a file or folder with the attribute hidden or system; (2) a file whose
+/// name starts with `~$` (lock files of Office programs); (3) a symbolic link; (4) a
+/// file or folder whose name is not valid Unicode (its [`path_key`](crate::path_key) is
+/// lossy, so two such names can share one key); (5) a junction that is not followed;
+/// (6) a folder below a followed junction target that is not entered (its resolved path
+/// is or lies in a watched folder or an exclusion, or it is a target entered in an
+/// earlier round). A skipped entry is handled like a file with an unsupported
+/// extension: no record, no event and no result, except the removal of a record from
+/// before (step 3), and nothing below a skipped folder is read. Skipped files do not
+/// belong to the library even if their format is supported; wherever this contract
+/// speaks of supported files ([`DocumentRecord`], [`Store::upsert_document`],
+/// [`Settings`]), they do not count. Only entries below a watched folder are skipped:
+/// the watched folder itself and the folders above it are never looked at for these
+/// rules; a watched folder is checked in step 1 and read like any other, even if it is
+/// hidden or system (a drive root such as `E:\` is both), lies below a hidden folder,
+/// or is a junction or a symbolic link. A watched folder whose path is not valid Unicode
+/// is checked in step 1 like any other, but nothing below it is read.
+///
+/// Junctions below a watched folder are followed. The files behind one keep the path
+/// through the junction; [`Settings::in_scope`], the exclusions and the document id
+/// apply to that path. Junctions and symbolic links are told apart by the kind of
+/// reparse point; other reparse points (cloud placeholders, for example) are ordinary
+/// files and folders. A folder a volume is mounted in counts as a junction to the root
+/// of that volume. The resolved path of a folder is its final target with every
+/// junction and link resolved; resolved paths are compared by their
+/// [`path_key`](crate::path_key), by whole components.
+///
+/// Only junctions that are in scope and not skipped for another reason take part (not
+/// one with the attribute hidden or system, nor one below an excluded or skipped
+/// folder); the attributes of the junction itself count, not those of its target. A
+/// junction whose resolved target cannot be determined (the target is missing) takes
+/// part in no comparison; it counts as followed, and its target as a directory that
+/// could not be read. A target that exists but cannot be read is compared by its
+/// resolved path; if its junction is followed, it counts as a directory that could not
+/// be read (step 3): the documents below it stay, and there is no `FolderUnavailable`
+/// for it.
+///
+/// The run decides in rounds: round 1 holds the junctions reached without passing a
+/// junction, round n + 1 those found below a target entered in round n. Decisions of an
+/// earlier round are never taken back. A junction is not followed if its resolved
+/// target (1) is or lies in a watched folder, compared with the resolved paths of the
+/// watched folders (the direct way takes precedence); (2) is or lies in an exclusion,
+/// compared with the resolved paths of the exclusions; (3) is or contains the resolved
+/// path of the folder that holds the junction (a loop); (4) is or lies in a folder that
+/// is entered through a junction followed in an earlier round; (5) is the root of a
+/// volume. Of the remaining junctions of a round, one whose target is or lies in a
+/// folder entered through another of them is not followed (the outer target takes
+/// precedence), and of junctions with the same target only the one with the smallest
+/// `path_key` is followed, compared byte-wise. Below a followed target, a file or folder
+/// whose resolved path is or lies in a watched folder or an exclusion, or that is a
+/// target entered in an earlier round, is not entered (skipped); all other rules apply
+/// there as well.
+///
+/// Content that can be reached only through a junction that is not followed because of
+/// a loop (rule 3) or a volume root (rule 5) is not read. Otherwise every folder that
+/// is reached is read once, under one path: the earliest round decides, then the outer
+/// target, then the smallest `path_key`. The order in which the run lists folders does
+/// not matter.
+///
 /// A synchronisation run does, in this order:
 ///
 /// 1. Checks every watched folder (duplicates by [`path_key`](crate::path_key) once).
@@ -414,26 +474,42 @@ pub trait Store: Send + Sync {
 /// 2. Drops exclusions from the settings (with [`Store::update_settings`], reported as
 ///    `ExclusionRemoved`) that lie in no watched folder or whose file or subfolder no
 ///    longer exists. Absence counts only if it was seen: a watched folder holding the
-///    path was listed and the directory that should hold it could be read.
+///    path was listed and the directory that should hold it could be read. Whether a
+///    path still exists is a fact of the file system; the rules for skipped entries do
+///    not apply here.
 /// 3. Removes every document (chunks, stored content and record, whatever its status,
 ///    including `Failed`) whose path is out of scope (folder deregistered or path
 ///    excluded) or whose file is gone. Gone means: a watched folder holding the file
 ///    was listed, the directory that should hold the file could be read, and the file
 ///    is not there. Documents below a directory that could not be read stay, unless
-///    they are out of scope. Each removal is a file event with status `Removed`.
-/// 4. Processes every supported file in scope, each once even if it lies in nested
-///    watched folders. Files with unsupported extensions are skipped without an event.
-///    A file is `Unchanged` only if its record is `Indexed` and its content is the
-///    indexed one; otherwise it is processed again. Shortcut: if size and modification
-///    time of the file equal `size_bytes` and `modified_at` of the `Indexed` record,
-///    the file counts as unchanged without hashing. If either differs (or is unknown),
-///    the content hash decides; if the hash matches, the file is `Unchanged` and the
-///    record takes the new size and modification time. Residual risk: a file whose
-///    content changed while its size stayed the same and its modification time was
-///    set back (copy tools that keep timestamps, clock changes) is not re-indexed. A
-///    complete comparison by content is a full run ([`SyncMode::Full`]). A
-///    changed file replaces its old chunks. Records left in `Queued` by an earlier run
-///    (crash, restart) are processed as part of this run.
+///    they are out of scope. A file that is now skipped counts as gone if the
+///    directory that holds the skipped entry (the file itself, or a folder, link or
+///    junction above it) could be read. A skip takes precedence over a target or
+///    directory that cannot be read: once the skip could be seen, the documents below
+///    the skipped entry are gone. Documents below a followed junction whose target
+///    cannot be read stay. Each removal is a file event with status `Removed`.
+/// 4. Processes every supported file in scope that is not skipped, each once even if
+///    it lies in nested watched folders. Files with unsupported extensions and skipped
+///    entries are passed over without an event. A new file gets an id that no other
+///    record holds; it never takes over or replaces the record of another path. If the
+///    ingestor cannot assign such an id (for example because it derives the id from the
+///    path, as `kb-ingest` does after ADR 0172, and a record with another `path_key`
+///    holds it), the file is `Failed` with `InvalidInput`, reported as event and result,
+///    without a record of its own, and the other record stays unchanged. Such a file
+///    does not count as a supported file in the sense of [`DocumentRecord`] and
+///    [`Store::upsert_document`]: it has an event and a result but no record, and it
+///    takes part in every run. A file is `Unchanged` only if its record is `Indexed`
+///    and its content is the indexed one; otherwise it is processed again. Shortcut:
+///    if size and modification time of the file equal `size_bytes` and `modified_at`
+///    of the `Indexed` record, the file counts as unchanged without hashing. If either
+///    differs (or is unknown), the content hash decides; if the hash matches, the file
+///    is `Unchanged` and the record takes the new size and modification time. Residual
+///    risk: a file whose content changed while its size stayed the same and its
+///    modification time was set back (copy tools that keep timestamps, clock changes)
+///    is not re-indexed. A complete comparison by content is a full run
+///    ([`SyncMode::Full`]; except files only available online, see
+///    [`Ingestor::sync`]). A changed file replaces its old chunks. Records left in
+///    `Queued` by an earlier run (crash, restart) are processed as part of this run.
 /// 5. A failing file is `Failed` (with [`ErrorKind`](crate::ErrorKind)), and the run
 ///    continues. Its record keeps size and modification time of the failed attempt but
 ///    no content hash, and its chunks and stored content are removed, so a citation of
@@ -464,7 +540,12 @@ pub trait Ingestor: Send + Sync {
     /// leaves the state described at the trait.
     ///
     /// `mode` decides which files are processed again (see [`SyncMode`]). In a full run
-    /// every file is compared by its content hash (ADR 0053); only files whose
+    /// every file is compared by its content hash (ADR 0053), except a file whose
+    /// content is only available online (a placeholder of a cloud storage; on Windows
+    /// the attribute recall on data access, recall on open or offline) whose record is
+    /// `Indexed` with equal size and modification time: it is not hashed, because that
+    /// would download it, and stays `Unchanged` (ADR 0174, 0191). If size or
+    /// modification time differ, the rule of a normal run applies. Only files whose
     /// content changed are processed again, the others stay `Unchanged`.
     async fn sync(
         &self,
@@ -477,7 +558,10 @@ pub trait Ingestor: Send + Sync {
     /// Runs one synchronisation and then keeps the library in step: new, changed,
     /// deleted, excluded and re-included files are handled as they appear. Folders that
     /// were unavailable are checked again at least once a minute and synchronised when
-    /// readable. Runs until `cancel` is cancelled and then returns `Ok(())`.
+    /// readable. Changes behind a followed junction are handled as well, under the path
+    /// through the junction: its target is watched in addition, and what the watcher
+    /// reports there is mapped back to that path. Runs until `cancel` is cancelled and
+    /// then returns `Ok(())`.
     async fn watch(
         &self,
         progress: ProgressCallback,

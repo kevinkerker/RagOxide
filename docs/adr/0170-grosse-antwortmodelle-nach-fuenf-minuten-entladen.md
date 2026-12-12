@@ -1,7 +1,7 @@
 # 0170: Ausgewogen und Gründlich werden nach fünf Minuten ohne Aufruf entladen, Schnell bleibt geladen
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen), ergänzt [0055](0055-antwortmodelle-in-drei-stufen.md)
+- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen), ergänzt [0055](0055-antwortmodelle-in-drei-stufen.md); ergänzt durch [0245](0245-embedder-und-reranker-nach-fuenf-minuten-entladen.md); die Folge „auch für den MCP-Server“ gilt nach [0208](0208-mcp-stufe-als-parameter-standard-schnell.md) nur für den Standard (`level` wählt die Stufe)
 
 ## Kontext
 

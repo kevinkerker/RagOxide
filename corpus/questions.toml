@@ -43,6 +43,7 @@
 #   quote          verbatim excerpt of the original as it is displayed (scans transcribed from the page
 #                  image, line-break hyphenation undone, table cells separated by " | ")
 #   parallel       optional, true: same passage in the other-language edition of a parallel text
+#   in_notes       optional, true, pptx only: the quote is in the speaker notes of the slide
 #
 # [[questions.near_miss]]  unanswerable questions only, at least one
 #   document, anchor, quote as above, reason: a passage the search is likely to return although it
@@ -51,7 +52,7 @@
 # Matching rules for a measurement
 #   A search hit matches an evidence entry if the document is the same and
 #     pdf, jpeg: the hit's page (or one of its pages) equals page;
-#     pptx: the hit's slide equals slide;
+#     pptx: the hit's slide equals slide (and, if in_notes is given, the hit is in the notes);
 #     xlsx: same sheet and the hit's cell range overlaps cells;
 #     docx, html, markdown: every heading_path element, in order, is contained in an element of the
 #       hit's heading path after normalisation; extra elements (document title, numbering such as
@@ -1037,6 +1038,7 @@ notes = "Synthetic test file. The Markdown output of the parser test contains no
 part = 1
 document = "en-docling-powerpoint-sample"
 slide = 3
+in_notes = true
 quote = "Final notes on the third slide. Second line of notes."
 
 [[questions]]

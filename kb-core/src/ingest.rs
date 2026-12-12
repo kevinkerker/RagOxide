@@ -151,8 +151,10 @@ pub enum SyncMode {
     /// Like `Normal`, but every `Failed` file in scope is tried again ("try again" in
     /// the list of failed files). No other file is compared by its content.
     RetryFailed,
-    /// No shortcut: every file is compared by its content hash, and every `Failed`
-    /// file is tried again. In the user interface "Integrität prüfen" (ADR 0072).
+    /// No shortcut: every file is compared by its content hash, except one whose
+    /// content is only available online (see [`crate::Ingestor::sync`]), and every
+    /// `Failed` file is tried again. In the user interface "Integrität prüfen" (ADR
+    /// 0072).
     Full,
 }
 

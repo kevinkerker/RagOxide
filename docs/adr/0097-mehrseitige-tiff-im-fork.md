@@ -1,7 +1,7 @@
 # 0097: Mehrseitige TIFF-Dateien liest der Fork von docling.rs vollständig
 
 - **Datum:** 2026-11-16
-- **Status:** angenommen, ergänzt [0018](0018-docling-rs-behalten-zwei-fehler-beheben.md) und [0032](0032-gepatchtes-docling-rs-im-eigenen-fork.md)
+- **Status:** angenommen, ergänzt [0018](0018-docling-rs-behalten-zwei-fehler-beheben.md) und [0032](0032-gepatchtes-docling-rs-im-eigenen-fork.md); ergänzt durch [0220](0220-tiff-mit-utif2.md)
 
 ## Kontext
 

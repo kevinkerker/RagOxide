@@ -1,7 +1,7 @@
 # 0108: In einer Welle arbeiten höchstens zwei Agenten gleichzeitig
 
 - **Datum:** 2026-11-17
-- **Status:** angenommen, ersetzt die Annahme „fünf Pakete gleichzeitig“ aus [0008](0008-phase-1-in-drei-wellen.md)
+- **Status:** angenommen, ersetzt die Annahme „fünf Pakete gleichzeitig“ aus [0008](0008-phase-1-in-drei-wellen.md); teilweise ersetzt durch [0187](0187-drei-agenten-gleichzeitig.md)
 
 ## Kontext
 

@@ -1,7 +1,7 @@
 # 0015: Kein externer Endpunkt für das Antwortmodell
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen; ergänzt durch [0099](0099-externe-verbindungen-der-webview-laufzeit.md)
+- **Status:** angenommen; ergänzt durch [0099](0099-externe-verbindungen-der-webview-laufzeit.md), [0212](0212-mcp-standardmaessig-aus.md) und [0217](0217-pdfjs-innerhalb-der-heutigen-csp.md)
 
 ## Kontext
 

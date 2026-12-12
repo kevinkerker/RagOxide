@@ -1,7 +1,7 @@
 # 0047: Die Zitatmarke zeigt eine geänderte oder entfernte Quelle
 
 - **Datum:** 2026-11-15
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0222](0222-veraltete-quelle-jetzt-an-dieser-stelle.md)
 
 ## Kontext
 

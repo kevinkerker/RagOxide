@@ -1,7 +1,7 @@
 # 0178: Paket L darf die gemeinsamen Tests anpassen, die den Platzhalter von Einrichtung und Bibliothek bedienen
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen), ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md)
+- **Status:** angenommen (Empfehlung des Projektmanagers, in der Nachtsession am 2026-11-23 auf Anweisung des Inhabers übernommen; der Inhaber kann widersprechen), ergänzt [0114](0114-enge-ausnahmen-vom-eigenen-verzeichnis.md); die letzte Folge („Paket M ändert in Welle 3 dieselben Dateien“) gilt nach [0223](0223-keine-ausnahme-fuer-gemeinsame-tests-in-paket-m.md) nicht
 
 ## Kontext
 

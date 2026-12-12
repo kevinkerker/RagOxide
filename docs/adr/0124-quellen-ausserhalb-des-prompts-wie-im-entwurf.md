@@ -1,7 +1,7 @@
 # 0124: Quellen außerhalb des Prompts werden wie im Entwurf gezeigt
 
 - **Datum:** 2026-11-17
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0205](0205-fortlaufende-zitatnummern-nur-in-der-anzeige.md)
 
 ## Kontext
 
