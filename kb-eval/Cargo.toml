@@ -7,8 +7,42 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Wires the program to the mocks of kb-core (Phase 1, ADR 0226). Never in a shipped build;
+# the library does not use the mocks with or without this feature.
+mock = ["kb-core/mock"]
+
+[[bin]]
+name = "kb-eval"
+path = "src/main.rs"
+required-features = ["mock"]
+
 [dependencies]
 kb-core = { workspace = true }
+# Command line parsing; exit code 2 for usage errors. No colours, no suggestions.
+clap = { version = "=4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# One-shot channels from helper threads, stream handling.
+futures = { workspace = true }
+# run.json, the data folder marker and the serde forms of kb-core.
+serde = { workspace = true }
+serde_json = { workspace = true }
+# SHA-256 of each catalogue question (the hash function of kb-core, without its 64 KiB
+# read buffer per call).
+sha2 = { workspace = true }
+# Catalogue, manifest, --config and --plan.
+toml = { workspace = true }
+# NFC for the text comparison of heading paths (questions.toml, matching rules).
+unicode-normalization = { workspace = true }
+# Processor, memory and load before a run (run data, ADR 0187).
+sysinfo = { version = "=0.40.4", default-features = false, features = ["system"] }
+# Runtime and Ctrl+C of the program; the library itself needs no runtime.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "signal"] }
+
+[dev-dependencies]
+# Mocks and fixtures of the contract, for tests only (never in shipped builds).
+kb-core = { workspace = true, features = ["mock"] }
+tempfile = "=3.27.0"
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
 
 [lints]
 workspace = true
