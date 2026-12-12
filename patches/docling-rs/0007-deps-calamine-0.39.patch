@@ -1,0 +1,209 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index e339d762..e9b474cc 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -586,12 +586,13 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
+ 
+ [[package]]
+ name = "calamine"
+-version = "0.38.0"
++version = "0.39.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f431b67cba6122a1f7d26b7adafc71bbdf07026095fe811f5efc025d8748e1d8"
++checksum = "9398389a38765d5f346e2c6fff6515d2b222b3d1578c1177bc2222e9e5f17710"
+ dependencies = [
+  "atoi_simd",
+  "byteorder",
++ "cfb",
+  "chrono",
+  "codepage",
+  "encoding_rs",
+@@ -636,6 +637,17 @@ dependencies = [
+  "shlex",
+ ]
+ 
++[[package]]
++name = "cfb"
++version = "0.16.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fef29b910ef2b9dbecc60168d1568d643c633b0518af970c17e83bd5f6e2c94f"
++dependencies = [
++ "fnv",
++ "uuid",
++ "web-time",
++]
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+diff --git a/crates/docling/Cargo.toml b/crates/docling/Cargo.toml
+index 938c5d85..d44d018d 100644
+--- a/crates/docling/Cargo.toml
++++ b/crates/docling/Cargo.toml
+@@ -90,7 +90,7 @@ xnnpack = ["pdf", "docling-pdf/xnnpack", "docling-asr?/xnnpack"]
+ ort-load-dynamic = ["pdf", "docling-pdf/ort-load-dynamic", "docling-asr?/ort-load-dynamic"]
+ 
+ [dependencies]
+-calamine = { version = "0.38", features = ["dates"] }
++calamine = { version = "0.39", features = ["dates"] }
+ csv = "1.4.0"
+ # DjVu input (#434): pure-Rust decoder — hidden text layer + JB2/IW44 raster —
+ # MIT, no GPL deps (written from the public spec), so no DjVuLibre binary or
+diff --git a/crates/docling/src/backend/cfb.rs b/crates/docling/src/backend/cfb.rs
+index 0c341e8f..38f75fbf 100644
+--- a/crates/docling/src/backend/cfb.rs
++++ b/crates/docling/src/backend/cfb.rs
+@@ -758,6 +758,21 @@ mod tests {
+                     all_streams(&cfb) == want_streams,
+                     "{name} v4 (difat {difat}): streams differ"
+                 );
++                // calamine (0.39+, via the `cfb` crate) reads the DIFAT in
++                // order and rejects a FAT sector that sits in a DIFAT sector
++                // while the header's slots are free; [MS-CFB] 2.5 fills the
++                // header first, so only this synthetic layout has it. The
++                // .xls streams above still read through our own reader; the
++                // conversion must fail with exactly that error.
++                if difat && name.ends_with(".xls") {
++                    let err = DocumentConverter::new()
++                        .convert(SourceDocument::from_bytes(name, InputFormat::Xls, v4))
++                        .err()
++                        .unwrap_or_else(|| panic!("{name} v4 (difat): calamine read it"))
++                        .to_string();
++                    assert!(err.contains("DIFAT refers to sector"), "{name}: {err}");
++                    continue;
++                }
+                 assert_eq!(md(name, v4), want_md, "{name} v4 (difat {difat})");
+             }
+         }
+diff --git a/crates/docling/src/backend/xlsx.rs b/crates/docling/src/backend/xlsx.rs
+index b81b8510..b6e927f9 100644
+--- a/crates/docling/src/backend/xlsx.rs
++++ b/crates/docling/src/backend/xlsx.rs
+@@ -80,7 +80,15 @@ fn bounded_worksheet_range<RS: std::io::Read + std::io::Seek>(
+     }
+     // `from_sparse` wants row order; a sheet's XML may list rows out of order.
+     cells.sort_by_key(|c| c.get_position());
+-    Some(Range::from_sparse(cells))
++    // calamine (0.39+) has a cap of its own; it bites only when
++    // `DOCLING_RS_SHEET_MAX_CELLS` is raised above it.
++    match Range::from_sparse(cells) {
++        Ok(range) => Some(range),
++        Err(e) => {
++            eprintln!("docling: sheet {name:?}: {e}; sheet skipped");
++            None
++        }
++    }
+ }
+ use docling_core::{DoclingDocument, Node, PictureDescription, Table, TableCell};
+ use quick_xml::events::Event;
+@@ -1551,22 +1559,32 @@ mod tests {
+         zw.finish().unwrap().into_inner()
+     }
+ 
++    /// The two tests that depend on `DOCLING_RS_SHEET_MAX_CELLS` run one
++    /// after the other: one raises it for the whole process.
++    static SHEET_CAP_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
++
+     /// A 4 KB workbook with a value in `A1` and one in `XFD1048576` spans 17
+-    /// billion cells: calamine's dense grid for it is a 512 GB allocation
++    /// billion cells: calamine's dense grid for it was a 512 GB allocation
+     /// that aborted the process. The used area is checked first and the
+-    /// sheet skipped; a compact sheet still converts.
++    /// sheet skipped; a compact sheet still converts. `A1` and `J1048576`
++    /// (10.5 million cells) lie between the fork's default cap (10 million)
++    /// and calamine's own (100 million, since 0.39), so only the fork's cap
++    /// skips that sheet.
+     #[test]
+     fn oversized_used_area_skips_the_sheet_instead_of_allocating() {
+-        let src = SourceDocument::from_bytes("x.xlsx", InputFormat::Xlsx, tiny_xlsx("XFD1048576"));
+-        let doc = XlsxBackend::default().convert(&src).expect("converts");
+-        // (Items sit inside the sheet group — look through it.)
+-        assert!(
+-            !flatten(&doc.nodes)
+-                .iter()
+-                .any(|n| matches!(n, Node::Table(_))),
+-            "{:?}",
+-            doc.nodes
+-        );
++        let _env = SHEET_CAP_ENV.lock().unwrap_or_else(|e| e.into_inner());
++        for far in ["J1048576", "XFD1048576"] {
++            let src = SourceDocument::from_bytes("x.xlsx", InputFormat::Xlsx, tiny_xlsx(far));
++            let doc = XlsxBackend::default().convert(&src).expect("converts");
++            // (Items sit inside the sheet group — look through it.)
++            assert!(
++                !flatten(&doc.nodes)
++                    .iter()
++                    .any(|n| matches!(n, Node::Table(_))),
++                "{far}: {:?}",
++                doc.nodes
++            );
++        }
+         // (`A2`, not `B2`: diagonal cells are two regions under docling's
+         // 4-neighbour flood fill.)
+         let src = SourceDocument::from_bytes("x.xlsx", InputFormat::Xlsx, tiny_xlsx("A2"));
+@@ -1578,6 +1596,65 @@ mod tests {
+         assert_eq!(table.map(|t| t.rows.len()), Some(2), "{:?}", doc.nodes);
+     }
+ 
++    /// With `DOCLING_RS_SHEET_MAX_CELLS` raised past calamine's own cap
++    /// (100 million cells since 0.39), the same sheet is still skipped:
++    /// calamine refuses the dense grid, and the conversion goes on.
++    #[test]
++    fn raised_cell_cap_still_skips_the_sheet_at_calamines_limit() {
++        let _env = SHEET_CAP_ENV.lock().unwrap_or_else(|e| e.into_inner());
++        std::env::set_var("DOCLING_RS_SHEET_MAX_CELLS", "100000000000");
++        let src = SourceDocument::from_bytes("x.xlsx", InputFormat::Xlsx, tiny_xlsx("XFD1048576"));
++        let doc = XlsxBackend::default().convert(&src);
++        std::env::remove_var("DOCLING_RS_SHEET_MAX_CELLS");
++        let doc = doc.expect("converts");
++        assert!(
++            !flatten(&doc.nodes)
++                .iter()
++                .any(|n| matches!(n, Node::Table(_))),
++            "{:?}",
++            doc.nodes
++        );
++    }
++
++    /// A minimal workbook whose only cell, `A1`, holds `value` in the number
++    /// format `code`.
++    fn styled_xlsx(code: &str, value: &str) -> Vec<u8> {
++        use std::io::Write;
++        let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
++        let opts = zip::write::SimpleFileOptions::default()
++            .compression_method(zip::CompressionMethod::Stored);
++        let code = code.replace('&', "&amp;").replace('"', "&quot;");
++        let parts: [(&str, String); 6] = [
++            ("[Content_Types].xml", r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"#.into()),
++            ("_rels/.rels", r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#.into()),
++            ("xl/workbook.xml", r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet" sheetId="1" r:id="rId1"/></sheets></workbook>"#.into()),
++            ("xl/_rels/workbook.xml.rels", r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#.into()),
++            ("xl/styles.xml", format!(r#"<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="{code}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>"#)),
++            ("xl/worksheets/sheet1.xml", format!(r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="1"><v>{value}</v></c></row></sheetData></worksheet>"#)),
++        ];
++        for (name, body) in parts {
++            zw.start_file(name, opts).unwrap();
++            zw.write_all(body.as_bytes()).unwrap();
++        }
++        zw.finish().unwrap().into_inner()
++    }
++
++    /// calamine 0.39 (PR #828): an `_`, `\` or `*` inside quoted text no
++    /// longer flips the quoting of the rest of the format, so
++    /// `#,#00"*"" ms"` is a number format, not a time — 0.25 reads as Excel
++    /// shows it, not as `06:00:00`.
++    #[test]
++    fn quoted_star_in_a_number_format_is_no_time() {
++        let bytes = styled_xlsx(r#"#,#00"*"" ms""#, "0.25");
++        let src = SourceDocument::from_bytes("x.xlsx", InputFormat::Xlsx, bytes);
++        let md = XlsxBackend::default()
++            .convert(&src)
++            .expect("converts")
++            .export_to_markdown();
++        assert!(md.contains("00* ms"), "{md}");
++        assert!(!md.contains("06:00"), "{md}");
++    }
++
+     /// docling's sheet groups and cell comments: each worksheet becomes a
+     /// `sheet` group named after it, and every cell note becomes a
+     /// `comment-{sheet}-{cell}` section that the item covering the cell points
