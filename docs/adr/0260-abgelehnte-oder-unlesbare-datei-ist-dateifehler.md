@@ -1,7 +1,7 @@
 # 0260: Lehnt der Speicher eine einzelne Datei ab oder ist sie nicht lesbar, ist das ein Fehler der Datei
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0295](0295-abgelehnter-erster-datensatz-laesst-alte-fassung-stehen.md) (alte Fassung bleibt, wenn schon der erste Datensatz abgelehnt wird)
 
 ## Kontext
 
