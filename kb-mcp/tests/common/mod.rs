@@ -71,7 +71,9 @@ pub fn error_of(kind: ErrorKind, message: &str) -> Error {
     }
 }
 
-/// All 17 error kinds.
+/// All 17 error kinds of `kb-core` Fassung 12. With Fassung 13 (ADR 0280) the match in
+/// [`error_of`] no longer compiles: add `ResourceBusy` there and here; J28 then checks
+/// `resource_busy` like every other kind (ADR 0288, N3).
 pub const ALL_KINDS: [ErrorKind; 17] = [
     ErrorKind::Cancelled,
     ErrorKind::NotFound,

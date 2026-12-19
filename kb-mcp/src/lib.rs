@@ -53,20 +53,35 @@ impl McpServer {
 
     /// Serves one connection until the peer ends it or a read or write fails. When it
     /// ends, every running request of the connection is cancelled and its answer stream
-    /// dropped (F-J8). Several connections may run at the same time.
+    /// dropped (F-J8). Several connections may run at the same time. A write that fails
+    /// because the client closed the connection is a normal end and returns `Ok`
+    /// (ADR 0292).
     pub async fn serve_connection<R, W>(&self, reader: R, writer: W) -> io::Result<()>
     where
         R: AsyncRead + Unpin,
         W: AsyncWrite + Unpin,
     {
-        connection::serve(self.kb.clone(), reader, writer, CancellationToken::new()).await
+        connection::serve(self.kb.clone(), reader, writer, CancellationToken::new())
+            .await
+            .map(|_| ())
     }
 
     /// Serves stdin and stdout of the process until stdin ends (for the example server
-    /// and tests; the app uses the channel).
+    /// and tests; the app uses the channel). If the client closes the connection while
+    /// answers are still due, this writes one line without content to stderr and
+    /// returns `Ok` (F-J8, ADR 0292).
     pub async fn serve_stdio(&self) -> io::Result<()> {
-        self.serve_connection(tokio::io::stdin(), tokio::io::stdout())
-            .await
+        let ending = connection::serve(
+            self.kb.clone(),
+            tokio::io::stdin(),
+            tokio::io::stdout(),
+            CancellationToken::new(),
+        )
+        .await?;
+        if ending == connection::Ending::ClientGone {
+            diag::client_gone_notice();
+        }
+        Ok(())
     }
 
     /// The channel of the app (ADR 0206): opens the named pipe [`pipe_name`] as its first

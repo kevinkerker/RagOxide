@@ -481,11 +481,11 @@ async fn j24_late_unknown_and_malformed_cancels() {
     assert!(answer.get("result").is_some());
 }
 
-/// End of a connection whose client closed both directions: `serve_connection` ends
-/// cleanly or, if it still had lines to write, with the failed write (`BrokenPipe`).
+/// End of a connection whose client closed both directions: a normal end, also when a
+/// line was still due and its write failed (F-J8, ADR 0292).
 fn gone(result: std::io::Result<()>) {
     if let Err(error) = result {
-        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
+        panic!("a closed client is a normal end, got {error:?}");
     }
 }
 
@@ -564,6 +564,7 @@ async fn j41_no_leaks_in_memory() {
     let answerer_count = Arc::strong_count(&kit.answerer);
     let store_count = Arc::strong_count(&kit.store);
     let index_count = Arc::strong_count(&kit.index);
+    let started = Instant::now();
     {
         let (mut client, task) = connect(&kit.server);
         for _ in 0..200 {
@@ -605,6 +606,17 @@ async fn j41_no_leaks_in_memory() {
     assert_eq!(Arc::strong_count(&kit.answerer), answerer_count);
     assert_eq!(Arc::strong_count(&kit.store), store_count);
     assert_eq!(Arc::strong_count(&kit.index), index_count);
+    eprintln!(
+        "J41 in memory: 200 ask, 200 cancelled, 200 resources/read, 50 connections in {:?}",
+        started.elapsed()
+    );
+    eprintln!(
+        "J41 in memory: tasks {tasks_before} -> {}, answerer {answerer_count} -> {}, store {store_count} -> {}, index {index_count} -> {}",
+        metrics.num_alive_tasks(),
+        Arc::strong_count(&kit.answerer),
+        Arc::strong_count(&kit.store),
+        Arc::strong_count(&kit.index)
+    );
 }
 
 #[tokio::test]

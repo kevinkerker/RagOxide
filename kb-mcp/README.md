@@ -45,7 +45,7 @@ Das Programm startet die App nie, hat keine Mock-Komponenten und kein `unsafe`. 
 
 Die Pipe hat eine geschützte DACL mit genau zwei Einträgen: der aktuelle Benutzer (SID aus dem Token des Prozesses) und System (`S-1-5-18`); keine geerbten Einträge, keine Administratoren, kein „Jeder“, anonym oder Netzwerk. Verbindungen von anderen Rechnern lehnt sie ab (`reject_remote_clients`). Existiert eine Pipe des Namens schon, endet `serve_pipe` mit einem Fehler der Art `AddrInUse`, statt eine weitere Instanz anzulegen. Das Programm prüft über `GetNamedPipeServerProcessId` und das Token des Serverprozesses, dass der Server dem eigenen Benutzer gehört, sonst verhält es sich wie ohne App und schreibt eine Diagnose ohne Inhalte auf stderr.
 
-Dafür braucht es Aufrufe der Windows-API. Der Workspace verbietet `unsafe` (`unsafe_code = "deny"`); einzige Ausnahme ist `src/pipe_security.rs` mit `#![allow(unsafe_code)]` und `#![deny(clippy::undocumented_unsafe_blocks)]`, nur unter Windows übersetzt. Das Modul hat genau zwei Aufgaben und gibt nur sichere Funktionen heraus: `create_pipe_instance` (Rechte) und `check_server_owner` (Besitzer), dazu `current_user_sid`. Jeder `unsafe`-Block trägt einen `// SAFETY:`-Kommentar; Handles und Speicher der API geben Wächter mit `Drop` frei, auch auf Fehlerpfaden.
+Dafür braucht es Aufrufe der Windows-API. Der Workspace verbietet `unsafe` über seine Lints im Wurzel-`Cargo.toml`; einzige Ausnahme ist `src/pipe_security.rs`, nur unter Windows übersetzt: Die erste Attributzeile des Moduls erlaubt dort `unsafe`, die zweite macht die Clippy-Regel für Blöcke ohne `// SAFETY:`-Kommentar zum Fehler. Der Test `tests/source.rs` hält das fest (J48). Das Modul hat genau zwei Aufgaben und gibt nur sichere Funktionen heraus: `create_pipe_instance` (Rechte) und `check_server_owner` (Besitzer), dazu `current_user_sid`. Jeder `unsafe`-Block trägt einen `// SAFETY:`-Kommentar; Handles und Speicher der API geben Wächter mit `Drop` frei, auch auf Fehlerpfaden.
 
 ## Werkzeuge
 
@@ -108,7 +108,7 @@ Je Verbindung läuft höchstens eine `ask`-Anfrage und höchstens 8 andere Anfra
 
 ## Abbruch und Verbindungsende (F-J8)
 
-`notifications/cancelled` bricht eine laufende Anfrage ab: `ask` und `search` über ihr Token, die übrigen durch Fallenlassen des Futures. Danach kommt für diese Kennung nichts mehr. Ist das Ergebnis schon fertig, wird der Abbruch übergangen; unbekannte und fehlerhafte Abbrüche ebenso. Endet die Verbindung, werden alle ihre Anfragen abgebrochen und ihre Ströme fallen gelassen; die Schlange der App ist sofort frei. Über stdio endet der Prozess danach mit Code 0. Wird der Kanal beim Beenden der App geschlossen, antworten laufende Fragen noch kurz mit `cancelled` (`isError: true`), höchstens 1 s später sind alle Verbindungen zu.
+`notifications/cancelled` bricht eine laufende Anfrage ab: `ask` und `search` über ihr Token, die übrigen durch Fallenlassen des Futures. Danach kommt für diese Kennung nichts mehr. Ist das Ergebnis schon fertig, wird der Abbruch übergangen; unbekannte und fehlerhafte Abbrüche ebenso. Endet die Verbindung, werden alle ihre Anfragen abgebrochen und ihre Ströme fallen gelassen; die Schlange der App ist sofort frei. Über stdio endet der Prozess danach mit Code 0. Schließt der Client stdin und stdout zugleich, während noch Antworten oder Fortschrittsmeldungen ausstehen, scheitert deren Schreiben; das ist ein normales Verbindungsende (ADR 0292): Beispielserver (`serve_stdio`) und Programm (`run_bridge`) schreiben dann genau eine Zeile ohne Inhalte auf stderr (`ragoxide-mcp: the client closed the connection before all answers were written`) und enden mit Code 0. Als geschlossen gilt der Client bei den Fehlern `BrokenPipe`, `ConnectionReset`, `ConnectionAborted` beim Schreiben (unter Windows liefert ein geschlossenes stdout `ERROR_NO_DATA`, das die Standardbibliothek als `BrokenPipe` meldet). Wird der Kanal beim Beenden der App geschlossen, antworten laufende Fragen noch kurz mit `cancelled` (`isError: true`), höchstens 1 s später sind alle Verbindungen zu.
 
 ## Fortschritt und Zeitlimit (F-J9, ADR 0215)
 
@@ -176,7 +176,7 @@ Nur für Tests liest das Beispiel zwei Umgebungsvariablen: `RAGOXIDE_MCP_EXAMPLE
 ## Was die App in Phase 2 einbinden und Paket O ausliefern muss
 
 - Die App ruft `McpServer::new(kb.clone()).serve_pipe(token)` auf ihrer `tokio`-Laufzeit auf, nur wenn MCP in den Einstellungen eingeschaltet ist, und löst das Token beim Ausschalten und Beenden aus.
-- Ein Schalter in den Einstellungen, standardmäßig aus, mit Hinweis zum Datenschutz (ADR 0212). Wo er gespeichert wird, ist ein Änderungsantrag (BERICHT).
+- Ein Schalter in den Einstellungen, standardmäßig aus, mit Hinweis zum Datenschutz (ADR 0212). Die App speichert ihn in einer eigenen Datei in ihrem Datenordner, atomar geschrieben; fehlt die Datei oder ist sie nicht lesbar, ist MCP aus (ADR 0279). Er ist kein Feld von `Settings`, `kb-core` bleibt dafür unverändert. Geschrieben wird er in Phase 2 über den eigenen Befehl `set_mcp_enabled`, der die Datei schreibt, den Kanal öffnet oder schließt und einen Fehler beim Öffnen meldet (ADR 0284, O Stufe 2).
 - Endet `serve_pipe` mit `AddrInUse`, zeigt die App, dass der Kanal belegt ist.
 - Paket O nimmt `ragoxide-mcp.exe` in den Installer und in den Weg zum Signieren auf (ADR 0248). Programm und App kommen aus demselben Installer, damit Werkzeugliste und Serverangaben übereinstimmen.
 
@@ -191,7 +191,7 @@ Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wis
 | `kb-core` | Workspace | normal | Vertrag und Fassade `KnowledgeBase` (ohne Feature `mock`) | Workspace |
 | `tokio` | `=1.54.1` | normal (`io-util`, `io-std`, `macros`, `rt`, `time`; unter Windows `net`) | Ein- und Ausgabe, Zeit, Named Pipe | MIT |
 | `futures` | Workspace (0.3.34) | normal | Ströme, `FuturesUnordered`, Abbruch | MIT OR Apache-2.0 |
-| `serde_json` | Workspace (1.0.154) | normal | JSON-RPC-Nachrichten | MIT OR Apache-2.0 |
+| `serde_json` | Workspace (1.0.157) | normal; dev zusätzlich mit `raw_value` und `preserve_order` (J56) | JSON-RPC-Nachrichten | MIT OR Apache-2.0 |
 | `sha2` | Workspace (0.10.9) | normal | Name der Pipe aus dem Benutzernamen | MIT OR Apache-2.0 |
 | `windows-sys` | `=0.61.2` | nur `cfg(windows)` (`Win32_Foundation`, `Win32_Security`, `Win32_Security_Authorization`, `Win32_System_Pipes`, `Win32_System_Threading`) | Rechte der Pipe, Besitzerprüfung (F-J17) | MIT OR Apache-2.0 |
 | `kb-core` mit `mock` | Workspace | dev | Mock-Wissensbasis für Tests und Beispiel | Workspace |
@@ -201,17 +201,27 @@ Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wis
 
 `rmcp` dient nur als Client in Tests; der Server ist eine eigene schmale Schicht (Begründung im BERICHT unter „Abweichungen“). Unter den normalen Abhängigkeiten steht kein HTTP-Stack.
 
+## Zeittest unter Last (J04, ADR 0293)
+
+`j04_no_call_blocks_the_executor` misst während seiner Messung die Auslastung des Rechners durch andere Prozesse (`tests/common/load.rs`, übernommen aus den Tests von `kb-ingest` nach ADR 0258): Leerlauf des Rechners und Prozessorzeit des Testprozesses aus den Leistungszählern, vorher und nachher über PowerShell. Bis 50 % Fremdlast gilt die Grenze von 50 ms zwischen zwei Ticks. Darüber prüft der Test nur, dass alle drei Antworten vollständig und richtig sind, und schreibt in seine Ausgabe `J04: time check left out, load of other processes <Wert> % > 50 %` mit den gemessenen Zeiten. Die Ausgabe sieht man mit `cargo test -p kb-mcp --test load -- --nocapture`. Gemessen wird im Test-Profil ohne Debug-Informationen; ein Lauf im Release-Profil ist in Phase 1 nicht verlangt.
+
+## Regressionstest RUSTSEC-2026-0650 (J56)
+
+Die Nutzlast aus Befund B1 der Prüfung, gebaut wie in der Meldung: fünf Schichten aus dem privaten Schlüssel `$serde_json::private::RawValue`, je mit 120 verschachtelten Listen als Text um die nächste Schicht, als `params` einer Anfrage. `serde_json` unter 1.0.157 umgeht damit seine Tiefengrenze, und der Prozess stirbt am Stapelüberlauf, wenn die Features `raw_value` und `preserve_order` an sind. Im Workspace-Lauf schalten andere Pakete beide ein; damit der Test auch mit `cargo test -p kb-mcp` greift, schaltet `kb-mcp` sie in seinen Dev-Abhängigkeiten selbst ein. Die Tests schicken die Zeile an den Beispielserver und an das Programm und verlangen eine Fehlerantwort (gemessen: `-32700`) und danach eine Antwort auf `tools/list`.
+
+Gegenprobe (2026-12-12): Mit `serde_json` 1.0.154 im Lock (dafür vorübergehend auch die Pinnung in `kb-models/Cargo.toml` gelockert) enden beide Kindprozesse ohne Antwort, beide Tests sind rot. Danach sind `Cargo.lock` und `kb-models/Cargo.toml` wiederhergestellt (Prüfsummen gleich).
+
 ## Kriterien und Tests
 
 | Kriterium | Test |
 |---|---|
 | J01, J02, J03, J05 | Aufbau: `Cargo.toml`, `cargo tree`, `git diff -- kb-core` (Prüfer) |
-| J04 | `tests/load.rs` `j04_no_call_blocks_the_executor` |
+| J04 | `tests/load.rs` `j04_no_call_blocks_the_executor`, Fremdlast über `tests/common/load.rs` (ADR 0293) |
 | J06, J07 | `tests/server.rs` `j06_…`, `j07_tool_list_is_fixed` |
 | J08 bis J10 | `tests/search.rs` |
 | J11, J12, J14, J15 | `tests/ask.rs` `j11_…`, `j12_…`, `j14_…`, `j15_…` |
 | J13, J16 bis J18 | `tests/documents.rs` |
-| J19, J20, J24, J25, J42 | `tests/queue.rs`; J25 über einen Kindprozess in `tests/stdio.rs` `j25_…` |
+| J19, J20, J24, J25, J42 | `tests/queue.rs`; J25 über einen Kindprozess in `tests/stdio.rs` `j25_end_of_stdin_while_a_question_runs`, Schließen beider Richtungen in `j25_example_ends_with_code_0_when_the_client_closes_both` und `j25_program_ends_with_code_0_when_the_client_closes_both` (je 10 Runden) |
 | J21 | `tests/pipe.rs` `j21_…` (Rechte, vier Verbindungen, belegter Name, Besitzer, fremder Server) |
 | J22 | `tests/pipe.rs` `j22_…`; Programm als Kindprozess in `tests/stdio.rs` `j33_both_versions_over_the_program` |
 | J23 | `tests/pipe.rs` `j23_…` |
@@ -227,8 +237,10 @@ Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wis
 | J38, J39 | Phase 2 |
 | J40 | `tests/server.rs` `j40_robust_against_hostile_input`, Speicher in `tests/stdio.rs` `j40_…` |
 | J41 | `tests/queue.rs` `j41_no_leaks_in_memory`, `tests/pipe.rs` `j41_no_leaks_over_the_pipe` |
-| J43 bis J48 | Bericht, README, Prüfer |
+| J43 bis J47 | Bericht, README, Prüfer |
+| J48 | `tests/source.rs` (Codesuche aus J48 a, `// SAFETY:` vor jedem Block, Modul nur unter Windows), dazu Gegenproben und Zeilenprüfung (Prüfer) |
 | J49 bis J51 | `tests/resources.rs` |
+| J56 | `tests/stdio.rs` `j56_raw_value_payload_over_stdio`, `j56_raw_value_payload_over_the_program` |
 
 ## Bekannte Grenzen
 

@@ -109,6 +109,50 @@ pub(crate) fn lines<R: AsyncRead + Unpin>(
     )
 }
 
+/// How a connection ended without an error of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// The input ended, the channel was shut down, or the output was closed in order.
+    Closed,
+    /// A write failed because the client closed the connection (ADR 0292): a normal
+    /// end, not an error.
+    ClientGone,
+}
+
+/// Whether a failed write means that the client closed its end: a closed pipe or
+/// stdout (`BrokenPipe`, on Windows also for `ERROR_NO_DATA`, "the pipe is being
+/// closed") or a reset connection (F-J8, ADR 0292).
+pub(crate) fn client_gone(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::BrokenPipe
+            | io::ErrorKind::ConnectionReset
+            | io::ErrorKind::ConnectionAborted
+    )
+}
+
+/// The result of the writer after the input ended: a write that failed because the
+/// client is gone is a normal end (ADR 0292).
+pub(crate) fn after_drain(
+    drained: Result<io::Result<()>, tokio::time::error::Elapsed>,
+    ended: io::Result<()>,
+) -> io::Result<Ending> {
+    match (drained, ended) {
+        (Ok(Err(error)), Ok(())) if client_gone(&error) => Ok(Ending::ClientGone),
+        (Ok(Err(error)), Ok(())) => Err(error),
+        (_, ended) => ended.map(|()| Ending::Closed),
+    }
+}
+
+/// The result of a writer that ended while the input was still open.
+pub(crate) fn writer_ended(result: io::Result<()>) -> io::Result<Ending> {
+    match result {
+        Ok(()) => Ok(Ending::Closed),
+        Err(error) if client_gone(&error) => Ok(Ending::ClientGone),
+        Err(error) => Err(error),
+    }
+}
+
 /// Writes every queued line with `\n` and flushes when the queue is empty. Ends when
 /// all senders are gone or a write fails.
 pub(crate) async fn write_lines<W, L>(writer: W, mut queue: UnboundedReceiver<L>) -> io::Result<()>
@@ -598,13 +642,14 @@ enum Event {
 
 /// Serves one connection until the peer ends it, a read or write fails, or `shutdown`
 /// is cancelled. On shutdown, running requests are cancelled through their tokens and
-/// may answer for a short grace period.
+/// may answer for a short grace period. A write that fails because the client closed
+/// the connection is a normal end ([`Ending::ClientGone`], ADR 0292).
 pub(crate) async fn serve<R, W>(
     kb: KnowledgeBase,
     reader: R,
     writer: W,
     shutdown: CancellationToken,
-) -> io::Result<()>
+) -> io::Result<Ending>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -642,7 +687,7 @@ where
             Event::WriterEnded(result) => {
                 log(Level::Info, format_args!("connection ended: output closed"));
                 // Dropping the engine drops every running request (F-J8).
-                return result;
+                return writer_ended(result);
             }
             Event::Finished(finished) => engine.finish(finished),
             Event::Line(None) => {
@@ -666,8 +711,5 @@ where
     };
     // Drops every running request and its answer stream at once (F-J8).
     drop(engine);
-    match tokio::time::timeout(DRAIN_LIMIT, writing).await {
-        Ok(Err(error)) if ended.is_ok() => Err(error),
-        _ => ended,
-    }
+    after_drain(tokio::time::timeout(DRAIN_LIMIT, writing).await, ended)
 }

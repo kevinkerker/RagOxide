@@ -108,6 +108,92 @@ impl Child {
             stderr,
         }
     }
+
+    /// Closes stdin and stdout of the child at the same moment, without reading what is
+    /// still due, and waits for the process (at most 5 s).
+    async fn close_both(self) -> Exit {
+        let Child {
+            mut process,
+            client,
+            stderr,
+        } = self;
+        let started = Instant::now();
+        drop(client);
+        let status = tokio::time::timeout(Duration::from_secs(5), process.wait())
+            .await
+            .expect("the child ends after its client closed")
+            .unwrap();
+        let took = started.elapsed();
+        let stderr = String::from_utf8_lossy(&stderr.await.unwrap()).into_owned();
+        Exit {
+            code: status.code(),
+            took,
+            stderr,
+        }
+    }
+}
+
+/// The line on stderr when the client closed while answers were due (ADR 0292).
+const CLIENT_GONE_LINE: &str =
+    "ragoxide-mcp: the client closed the connection before all answers were written";
+
+/// J25, F-J8 (ADR 0292): the client sends `lines` and closes stdin and stdout at once,
+/// in ten rounds; every round ends with code 0 within 1 s and exactly the one line on
+/// stderr.
+async fn closes_both_ten_times(path: &Path, vars: &[(&str, &str)], lines: &[Value]) {
+    for round in 0..10 {
+        let mut child = spawn(path, vars);
+        for line in lines {
+            child.client.send(line).await;
+        }
+        let exit = child.close_both().await;
+        eprintln!(
+            "J25: round {round}: code {:?} after {:?}, stderr {:?}",
+            exit.code, exit.took, exit.stderr
+        );
+        assert_eq!(exit.code, Some(0), "round {round}: {}", exit.stderr);
+        assert!(exit.took < Duration::from_secs(1), "round {round}");
+        let stderr: Vec<&str> = exit.stderr.lines().collect();
+        assert_eq!(stderr, [CLIENT_GONE_LINE], "round {round}");
+    }
+}
+
+fn initialize_lines() -> Vec<Value> {
+    vec![
+        json!({"jsonrpc": "2.0", "id": "init", "method": "initialize",
+               "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                          "clientInfo": {"name": "test", "version": "1"}}}),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    ]
+}
+
+#[tokio::test]
+async fn j25_example_ends_with_code_0_when_the_client_closes_both() {
+    let mut lines = initialize_lines();
+    for i in 0..3 {
+        lines.push(
+            json!({"jsonrpc": "2.0", "id": format!("list{i}"), "method": "tools/call",
+                          "params": {"name": "list_documents", "arguments": {}}}),
+        );
+    }
+    lines.push(
+        json!({"jsonrpc": "2.0", "id": "ask", "method": "tools/call",
+                      "params": {"name": "ask",
+                                 "arguments": {"question": "Wie oft wird ein Gerät geprüft?"},
+                                 "_meta": {"progressToken": "p"}}}),
+    );
+    closes_both_ten_times(&example(), &[(DELAY, "20")], &lines).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn j25_program_ends_with_code_0_when_the_client_closes_both() {
+    let user = test_user("closes-both");
+    let mut lines = initialize_lines();
+    for i in 0..200 {
+        lines.push(json!({"jsonrpc": "2.0", "id": i, "method": "tools/list"}));
+    }
+    closes_both_ten_times(&program(), &[("USERNAME", &user)], &lines).await;
 }
 
 /// Checks that every line the client got is one JSON-RPC 2.0 message ending in `\n`.
@@ -362,6 +448,55 @@ async fn j36_example_answers_sensibly() {
         );
     }
     assert_eq!(child.end().await.code, Some(0));
+}
+
+/// J56: the payload of finding B1 in `docs/pruefung/kb-mcp.md` (RUSTSEC-2026-0650), built
+/// as in the advisory: five layers, each the private key of a raw JSON value whose text
+/// is 120 nested arrays around the next layer, as `params`. With `raw_value` and
+/// `preserve_order` on and `serde_json` below 1.0.157, parsing it as a `Value` bypasses
+/// the depth limit and overflows the stack of the process.
+fn raw_value_payload() -> Vec<u8> {
+    let mut nested = "1".to_owned();
+    for _ in 0..5 {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    format!(r#"{{"jsonrpc":"2.0","id":"b1","method":"tools/call","params":{nested}}}"#).into_bytes()
+}
+
+/// Sends the payload of J56 and checks: an error answer, no crash, `tools/list` after.
+async fn survives_raw_value_payload(mut child: Child) {
+    let client = &mut child.client;
+    client.initialize().await;
+    client.send_raw(&raw_value_payload()).await;
+    let answer = client
+        .next(WAIT)
+        .await
+        .expect("an answer instead of a crash");
+    eprintln!("J56: answer {answer}");
+    // A JSON-RPC error, or a tool result with `isError` (the program without the app).
+    assert!(
+        answer.get("error").is_some() || answer["result"]["isError"] == true,
+        "{answer}"
+    );
+    let tools = client.request("tools/list", json!({})).await;
+    assert_eq!(tools["result"]["tools"], expected_tools());
+    let exit = child.end().await;
+    assert_eq!(exit.code, Some(0), "{}", exit.stderr);
+}
+
+#[tokio::test]
+async fn j56_raw_value_payload_over_stdio() {
+    survives_raw_value_payload(spawn(&example(), &[])).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn j56_raw_value_payload_over_the_program() {
+    let user = test_user("raw-value");
+    survives_raw_value_payload(spawn(&program(), &[("USERNAME", &user)])).await;
 }
 
 #[tokio::test]

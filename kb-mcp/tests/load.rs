@@ -1,8 +1,15 @@
 //! No call blocks the executor (J04): the server runs on a runtime with one thread of
 //! its own, next to a task that takes a time stamp every millisecond; the client runs
 //! on another runtime and is connected in memory.
+//!
+//! The test measures the load of other processes meanwhile (ADR 0293, as ADR 0258): up
+//! to 50 % the limit of 50 ms holds; above, it checks only that all three answers are
+//! complete and right and says in its output that the time check was left out, with
+//! the measured load.
 
 mod common;
+#[path = "common/load.rs"]
+mod load_check;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -126,6 +133,7 @@ fn j04_no_call_blocks_the_executor() {
         .enable_all()
         .build()
         .unwrap();
+    let mut checks = load_check::TimeChecks::start("J04");
     let rounds = client_runtime.block_on(async {
         let (read, write) = tokio::io::split(client_end);
         let mut client = Client::new(read, write);
@@ -150,9 +158,9 @@ fn j04_no_call_blocks_the_executor() {
             );
         }
         // All three at once, up to three rounds: a round counts when no gap exceeds
-        // 50 ms. Other processes load the machine (other builds in parallel); a gap
-        // the scheduler of the system causes is not one of the executor, while a
-        // blocking call shows in every round.
+        // 50 ms. A gap the scheduler of the system causes under load of other
+        // processes is not one of the executor, while a blocking call shows in every
+        // round. Every round checks the answers.
         let mut rounds = Vec::new();
         for _ in 0..3 {
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -175,10 +183,12 @@ fn j04_no_call_blocks_the_executor() {
     }
     eprintln!("J04: {} ticks", ticks.load(Ordering::SeqCst));
     let best = rounds.iter().map(|(_, gap)| *gap).min().unwrap();
-    assert!(
-        best <= Duration::from_millis(50),
-        "the executor was blocked: {rounds:?}"
+    checks.record(
+        &format!("longest gap between ticks, best of {} rounds", rounds.len()),
+        best,
+        Duration::from_millis(50),
     );
+    checks.finish();
 }
 
 /// Starts `ask`, `get_document` and `list_documents` at once and checks their answers.

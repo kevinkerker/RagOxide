@@ -2,8 +2,8 @@
 //! (J21, J22, J23, J41 over the pipe; F-J1, F-J15, F-J17).
 //!
 //! Every test opens pipes with a name of its own; the pipes vanish with their handles,
-//! also after a panic. The rights are read with PowerShell (`Get-Acl`), without
-//! `unsafe` in the tests.
+//! also after a panic. The rights are read by a PowerShell child process through .NET;
+//! the tests themselves call no Windows API.
 #![cfg(windows)]
 
 mod common;
@@ -777,6 +777,7 @@ async fn j41_no_leaks_over_the_pipe() {
     let tasks_before = metrics.num_alive_tasks();
     let answerer_count = Arc::strong_count(&kit.answerer);
     let store_count = Arc::strong_count(&kit.store);
+    let started = Instant::now();
     for i in 0..50 {
         let mut client = pipe_client(&name).await;
         let result = client.tool("ask", json!({"question": "Wie oft?"})).await;
@@ -795,6 +796,16 @@ async fn j41_no_leaks_over_the_pipe() {
     wait_for(|| (metrics.num_alive_tasks() == tasks_before).then_some(())).await;
     wait_for(|| (Arc::strong_count(&kit.answerer) == answerer_count).then_some(())).await;
     assert_eq!(Arc::strong_count(&kit.store), store_count);
+    eprintln!(
+        "J41 pipe: 50 connections with ask and resources/read in {:?}",
+        started.elapsed()
+    );
+    eprintln!(
+        "J41 pipe: tasks {tasks_before} -> {}, answerer {answerer_count} -> {}, store {store_count} -> {}",
+        metrics.num_alive_tasks(),
+        Arc::strong_count(&kit.answerer),
+        Arc::strong_count(&kit.store)
+    );
     // The channel still takes connections.
     let mut client = pipe_client(&name).await;
     assert!(
@@ -811,14 +822,14 @@ async fn j41_no_leaks_over_the_pipe() {
 
 #[tokio::test]
 async fn j21_pipe_name_of_the_user() {
-    let name = kb_mcp::pipe_name_for("Kevin");
+    let name = kb_mcp::pipe_name_for("Testnutzer");
     let hex = name.strip_prefix(r"\\.\pipe\ragoxide-mcp-").unwrap();
     assert_eq!(hex.len(), 16);
     assert!(
         hex.chars()
             .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
     );
-    assert_ne!(name, kb_mcp::pipe_name_for("kevin2"));
+    assert_ne!(name, kb_mcp::pipe_name_for("testnutzer2"));
     let user = std::env::var("USERNAME").unwrap_or_default();
     assert_eq!(kb_mcp::pipe_name(), kb_mcp::pipe_name_for(&user));
 }

@@ -20,7 +20,7 @@ use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::connection::{LineRead, lines, write_lines};
+use crate::connection::{Ending, LineRead, after_drain, lines, write_lines, writer_ended};
 use crate::diag::{Level, log};
 use crate::protocol::{
     Era, Incoming, Local, MAX_LINE_BYTES, RpcError, answer_locally, classify, code, error_line,
@@ -313,7 +313,22 @@ enum Event {
 /// Runs the flow of the program `ragoxide-mcp` (F-J15) between the client on `input` and
 /// `output` and the channel described by `options`, until `input` ends. Opens no network
 /// connection and never starts the app (ADR 0209).
+///
+/// A write that fails because the client closed the connection is a normal end: the
+/// function writes one line without content to stderr and returns `Ok` (F-J8, ADR 0292).
 pub async fn run_bridge<R, W>(input: R, output: W, options: &BridgeOptions) -> io::Result<()>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let ending = run(input, output, options).await?;
+    if ending == Ending::ClientGone {
+        crate::diag::client_gone_notice();
+    }
+    Ok(())
+}
+
+async fn run<R, W>(input: R, output: W, options: &BridgeOptions) -> io::Result<Ending>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -342,7 +357,7 @@ where
             event = next_from_app(&mut bridge.link) => Event::App(event),
         };
         match event {
-            Event::WriterEnded(result) => return result,
+            Event::WriterEnded(result) => return writer_ended(result),
             Event::Client(None) => break Ok(()),
             Event::Client(Some(Err(error))) => break Err(error),
             Event::Client(Some(Ok(line))) => bridge.on_client(line).await,
@@ -353,8 +368,5 @@ where
     log(Level::Info, format_args!("input ended"));
     // Closes the channel; the app cancels the requests of this connection (F-J8).
     drop(bridge);
-    match tokio::time::timeout(DRAIN_LIMIT, writing).await {
-        Ok(Err(error)) if ended.is_ok() => Err(error),
-        _ => ended,
-    }
+    after_drain(tokio::time::timeout(DRAIN_LIMIT, writing).await, ended)
 }

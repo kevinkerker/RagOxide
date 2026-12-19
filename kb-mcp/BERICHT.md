@@ -1,6 +1,6 @@
 # Bericht Paket J – kb-mcp
 
-Stand: 2026-12-12. Grundlage: `docs/abnahme-kb-mcp.md` Fassung 2 (J01 bis J51, F-J1 bis F-J17, ADR 0206 bis ADR 0216), Vertrag `kb-core` Fassung 12 auf `main` (3d06d93). Kein Commit, kein Push.
+Stand: 2026-12-12. Grundlage: `docs/abnahme-kb-mcp.md` Fassung 4 (J01 bis J56, F-J1 bis F-J17, ADR 0206 bis ADR 0216, dazu ADR 0279, 0280, 0284, 0288, 0292, 0293, 0296), Vertrag `kb-core` Fassung 12. Durchgang 1 entstand nach Fassung 2; was die Nacharbeit nach Fassung 4 geändert hat, steht im Abschnitt „Nacharbeit nach Fassung 4“ am Ende. Kein Push; lokal liegen ein Zwischenstand und der Merge von `main` als Commits auf dem Paket-Branch.
 
 ## Umfang
 
@@ -20,7 +20,7 @@ Außerhalb von `kb-mcp/` geändert: nur `Cargo.lock` (neue Abhängigkeiten von `
 
 ## Tests und Ergebnisse
 
-Schlusslauf am 2026-12-12, 10:36 bis 10:45, Fremdlast laut `Win32_Processor.LoadPercentage` 10 bis 79 %, freier Platz auf C: 40 GB:
+Schlusslauf von Durchgang 1 am 2026-12-12, 10:36 bis 10:45 (Schlusslauf der Nacharbeit siehe „Nacharbeit nach Fassung 4“), Fremdlast laut `Win32_Processor.LoadPercentage` 10 bis 79 %, freier Platz auf C: 40 GB:
 
 | Prüfung | Ergebnis |
 |---|---|
@@ -32,7 +32,7 @@ Schlusslauf am 2026-12-12, 10:36 bis 10:45, Fremdlast laut `Win32_Processor.Load
 | `cargo build --locked` | sauber |
 | `cargo deny check` | siehe unten: `advisories` mit den bekannten Meldungen zu `serde`/`serde_json`, sonst ok |
 
-Tests von `kb-mcp` (74): Einheitentests in `src` 5, `tests/ask.rs` 10, `tests/documents.rs` 7, `tests/errors.rs` 3, `tests/load.rs` 1, `tests/pipe.rs` 13 (nur Windows), `tests/queue.rs` 12, `tests/resources.rs` 6, `tests/search.rs` 4, `tests/server.rs` 5, `tests/stdio.rs` 8. Die Zuordnung Kriterium → Test steht im README.
+Tests von `kb-mcp` nach der Nacharbeit (81): Einheitentests in `src` 5, `tests/ask.rs` 10, `tests/documents.rs` 7, `tests/errors.rs` 3, `tests/load.rs` 1, `tests/pipe.rs` 13 (nur Windows), `tests/queue.rs` 12, `tests/resources.rs` 6, `tests/search.rs` 4, `tests/server.rs` 5, `tests/source.rs` 3, `tests/stdio.rs` 12. Die Zuordnung Kriterium → Test steht im README.
 
 ## Abhängigkeiten
 
@@ -41,7 +41,7 @@ Tests von `kb-mcp` (74): Einheitentests in `src` 5, `tests/ask.rs` 10, `tests/do
 | `kb-core` | Workspace | normal | Vertrag, Fassade | Workspace |
 | `tokio` | `=1.54.1` | normal (`io-util`, `io-std`, `macros`, `rt`, `time`; Windows: `net`); dev: `process`, `rt-multi-thread`, `test-util` | Ein- und Ausgabe, Zeit, Named Pipe | MIT |
 | `futures` | Workspace, 0.3.34 | normal | Ströme, `FuturesUnordered`, `Abortable` | MIT OR Apache-2.0 |
-| `serde_json` | Workspace, 1.0.154 | normal | JSON-RPC | MIT OR Apache-2.0 |
+| `serde_json` | Workspace, 1.0.157 | normal; dev zusätzlich mit `raw_value` und `preserve_order` (J56) | JSON-RPC | MIT OR Apache-2.0 |
 | `sha2` | Workspace, 0.10.9 | normal | Name der Pipe | MIT OR Apache-2.0 |
 | `windows-sys` | `=0.61.2` | nur `[target.'cfg(windows)'.dependencies]`, fünf Features | F-J17 | MIT OR Apache-2.0 |
 | `kb-core` (`mock`) | Workspace | dev | Mocks | Workspace |
@@ -57,11 +57,11 @@ Quellen: docs.rs/crate/rmcp/3.12.0; github.com/modelcontextprotocol/rust-sdk, `C
 
 ### Änderungen an `Cargo.lock`
 
-285 Zeilen hinzu, 12 entfernt (`git diff --numstat Cargo.lock`). 23 neue Pakete, alle nur über die Dev-Abhängigkeiten `rmcp` und `jsonschema`: `borrow-or-share` 0.2.4, `data-encoding` 2.11.1, `email_address` 0.2.10, `fancy-regex` 0.20.2, `fluent-uri` 0.4.1, `fraction` 0.17.0, `jiff`/`jiff-core`/`jiff-static` 1.1.1, `jsonschema`/`jsonschema-regex`/`jsonschema-value`/`referencing` 0.63.2, `micromap` 0.3.0, `num` 0.4.3, `num-cmp` 0.1.0, `num-iter` 0.1.46, `outref` 0.5.2, `process-wrap` 10.0.2, `rmcp` 3.12.0, `unicode-general-category` 1.1.0, `uuid-simd` 0.8.0, `vsimd` 0.8.0. Drei bestehende Pakete sind gestiegen, weil `jsonschema` 0.63.2 `regex >= 1.13.2` verlangt: `regex` 1.13.1 → 1.13.2, `regex-automata` 0.4.18 → 0.4.19, `regex-syntax` 0.8.11 → 0.8.12 (alle vom 2026-11-18, MIT OR Apache-2.0, nur Patch-Stufe). Die übrigen entfernten Zeilen sind Abhängigkeitslisten bestehender Einträge (`kb-mcp` selbst, `jiff` 0.2.45/`jiff-static` 0.2.45 wegen der zweiten `jiff`-Linie, `getrandom` mit `js-sys`/`wasm-bindgen` nur für wasm-Ziele).
+Gegen `main` nach dem Merge: 278 Zeilen hinzu, 12 entfernt (`git diff --numstat main -- Cargo.lock`). 22 neue Pakete, alle nur über die Dev-Abhängigkeiten `rmcp` und `jsonschema` (`data-encoding` 2.11.1 liegt inzwischen schon auf `main`): `borrow-or-share` 0.2.4, `email_address` 0.2.10, `fancy-regex` 0.20.2, `fluent-uri` 0.4.1, `fraction` 0.17.0, `jiff`/`jiff-core`/`jiff-static` 1.1.1, `jsonschema`/`jsonschema-regex`/`jsonschema-value`/`referencing` 0.63.2, `micromap` 0.3.0, `num` 0.4.3, `num-cmp` 0.1.0, `num-iter` 0.1.46, `outref` 0.5.2, `process-wrap` 10.0.2, `rmcp` 3.12.0, `unicode-general-category` 1.1.0, `uuid-simd` 0.8.0, `vsimd` 0.8.0. Drei bestehende Pakete sind gestiegen, weil `jsonschema` 0.63.2 `regex >= 1.13.2` verlangt: `regex` 1.13.1 → 1.13.2, `regex-automata` 0.4.18 → 0.4.19, `regex-syntax` 0.8.11 → 0.8.12 (alle vom 2026-11-18, MIT OR Apache-2.0, nur Patch-Stufe). Die übrigen entfernten Zeilen sind Abhängigkeitslisten bestehender Einträge (`kb-mcp` selbst, `jiff` 0.2.45/`jiff-static` 0.2.45 wegen der zweiten `jiff`-Linie, `getrandom` mit `js-sys`/`wasm-bindgen` nur für wasm-Ziele).
 
 ### `cargo deny check`
 
-`cargo deny check` (Lauf vom 2026-12-12): `advisories FAILED, bans ok, licenses ok, sources ok`. Die Fehler unter `advisories` sind genau die bekannten des Workspace: RUSTSEC-2026-0649, RUSTSEC-2026-0650 und RUSTSEC-2026-0659 (`serde_json`) sowie die zurückgezogenen Fassungen von `serde`, `serde_derive` und `serde_core`. Auf `main` ergibt `cargo deny check` dieselben Meldungen; `kb-mcp` bringt keine neue. RUSTSEC-2026-0628 ist befristet ausgenommen (ADR 0255) und erscheint nicht. Zu RUSTSEC-2026-0659 siehe Offene Fragen. Die Warnungen `duplicate` (80 im Arbeitsbaum) sind Hinweise, keine Fehler; jede davon meldet `cargo deny check bans` auch auf dem heutigen `main` (6cc6a95, dort 87), `kb-mcp` bringt also keine neue doppelte Linie.
+Durchgang 1 (vor dem Merge, `serde_json` 1.0.154): `advisories FAILED, bans ok, licenses ok, sources ok`, mit den damals bekannten Meldungen des Workspace: RUSTSEC-2026-0649 (`RawValue` aus einer Map ohne Prüfung), RUSTSEC-2026-0650 (Stapelüberlauf beim Parsen nicht vertrauenswürdiger Eingaben) und RUSTSEC-2026-0659 (`bool` als Map-Schlüssel, Fehlermeldung nicht UTF-8), alle `serde_json`, dazu die zurückgezogenen Fassungen von `serde`, `serde_derive` und `serde_core`. Durchgang 1 hatte den Stapelüberlauf fälschlich RUSTSEC-2026-0659 zugeordnet; richtig ist RUSTSEC-2026-0650. Mit `main` kam `serde_json` 1.0.157, das alle drei behebt; den Stand nach dem Merge nennt „Nacharbeit nach Fassung 4“. RUSTSEC-2026-0628 ist befristet ausgenommen (ADR 0255) und erscheint nicht. Die Warnungen `duplicate` (80 im Arbeitsbaum) sind Hinweise, keine Fehler; jede davon meldet `cargo deny check bans` auch auf dem heutigen `main` (6cc6a95, dort 87), `kb-mcp` bringt also keine neue doppelte Linie.
 
 ## Protokollversionen (J33)
 
@@ -139,7 +139,7 @@ Jede Gegenprobe ändert genau eine Stelle im Quelltext, baut das Paket, führt d
 
 ## `unsafe`-Blöcke in `src/pipe_security.rs` (F-J17)
 
-Das Modul ist nur unter `cfg(windows)` eingebunden (`lib.rs`), beginnt mit `#![allow(unsafe_code)]` und `#![deny(clippy::undocumented_unsafe_blocks)]`, hat kein `unsafe fn` und kein `unsafe impl`. Die 13 Blöcke:
+Das Modul ist nur unter `cfg(windows)` eingebunden (`lib.rs`), beginnt mit den zwei Attributzeilen, die dort `unsafe` erlauben und Blöcke ohne `// SAFETY:` zum Fehler machen (Zeilen 17 und 18), hat kein `unsafe fn` und kein `unsafe impl`. Die 13 Blöcke:
 
 | Nr. | Stelle | Aufruf | Vorbedingungen, Zeiger, Freigabe |
 |---|---|---|---|
@@ -174,7 +174,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 
 ## Abweichungen
 
-1. **`rmcp` nur als Client (J03).** J03 verlangt `rmcp` mit den Features `server` und `transport-io`. Der Server ist stattdessen eine eigene schmale Schicht über `serde_json`; `rmcp` steht nur unter `[dev-dependencies]` als Client. Gründe aus dem Quelltext von `rmcp` 3.12.0:
+1. **Eigener Kern, `rmcp` nur als Client (J03).** Angenommen mit ADR 0296 (ersetzt ADR 0290 und 0291): Der eigene Kern bleibt, kein Umbau auf `rmcp`, kein Fork; `rmcp` steht nur unter `[dev-dependencies]` mit fester Version und `default-features = false`. Durchgang 1 hatte das als Abweichung von J03 in Fassung 2 begründet: Der Server ist eine eigene schmale Schicht über `serde_json`; `rmcp` steht nur unter `[dev-dependencies]` als Client. Gründe aus dem Quelltext von `rmcp` 3.12.0:
    1. Eine Nachricht vor `initialize`, die keine Anfrage ist, beendet die Verbindung (`ServerInitializeError::ExpectedInitializeRequest`); F-J12 und J28 verlangen, dass die Verbindung bleibt.
    2. Doppelte Kennungen überschreiben still den Eintrag (`local_ct_pool.insert`); F-J12 verlangt `-32600` und eine unberührte laufende Anfrage.
    3. Nach dem Ende der Eingabe wartet `rmcp` bis zu 5 s auf Antworten der Handler, bevor es sie abbricht; J25 verlangt Ende und freie Schlange in 1 s.
@@ -198,11 +198,11 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 11. **J41, Pipe.** Die 50 Verbindungen über die Pipe laufen über die Kanal-Funktion; `num_alive_tasks` und `strong_count` werden auf der Laufzeit des Tests gemessen, auf der auch der Kanal läuft.
 12. **Programmtests über `USERNAME`.** Siehe Abweichung 2; die Variable ändert nur den Namen der Pipe, nicht die Besitzerprüfung.
 13. **J07, feste Reihenfolge in `required`.** Die Listen `required` der Schemata entstehen aus den Schlüsseln von `properties` und werden sortiert. Ohne Sortierung hing ihre Reihenfolge davon ab, ob ein anderes Paket des Builds das Feature `preserve_order` von `serde_json` einschaltet: Im Workspace tut das ein anderes Paket, `cargo test -p kb-mcp` allein nicht. `j07_tool_list_is_fixed` und `j33_both_protocol_versions_in_memory` waren deshalb nur in `cargo test --workspace` rot. Gefunden beim Schlusslauf, behoben in `src/catalog.rs`; die App baut im Workspace und hätte eine andere Liste geliefert als `ragoxide-mcp` allein.
-14. **J25, Ende mit fehlgeschlagenem Schreiben.** `serve_connection` endet laut Rustdoc mit einem Fehler, wenn ein Schreiben fehlschlägt. Schließt ein Client beide Richtungen, während der Server noch Fortschrittsmeldungen für ihn hat, ist das Ende deshalb `Ok` oder `BrokenPipe`, je nachdem, was zuerst bemerkt wird. `j25_end_of_connection_drops_the_streams` nimmt beides an (Hilfsfunktion `gone`); vorher schlug er unter Last gelegentlich fehl.
+14. **J25, Ende mit fehlgeschlagenem Schreiben.** Durch F-J8 (ADR 0292) überholt: Ein Schreibfehler, weil der Client gegangen ist, ist ein normales Ende (siehe „Nacharbeit nach Fassung 4“). `j25_end_of_connection_drops_the_streams` nimmt deshalb nur noch `Ok` an; die Hilfsfunktion `gone` macht jeden Fehler rot.
 
 ## Änderungsanträge
 
-1. **F-J14 (1) Schalter für MCP in `Settings`.** Vorschlag: `Settings::mcp_enabled: bool`, Standard `false`, dazu `SettingsUpdate::mcp_enabled: Option<bool>`. Begründung: Die App speichert ihre Einstellungen über den `Store` der Wissensbasis mit Migrationen; ein eigener Speicher der App nur für diesen Schalter wäre ein zweiter Ort für Einstellungen. Die Bibliothek liest den Schalter nicht (sie hat keinen Weg, sich selbst einzuschalten, J35); die App entscheidet damit, ob sie `serve_pipe` aufruft.
+1. **F-J14 (1) Schalter für MCP in `Settings`.** Erledigt durch ADR 0279 und 0284: Der Schalter liegt in einer eigenen Datei im Datenordner der App, nicht in `Settings`; README beschreibt das. Ursprünglicher Vorschlag: `Settings::mcp_enabled: bool`, Standard `false`, dazu `SettingsUpdate::mcp_enabled: Option<bool>`. Begründung: Die App speichert ihre Einstellungen über den `Store` der Wissensbasis mit Migrationen; ein eigener Speicher der App nur für diesen Schalter wäre ein zweiter Ort für Einstellungen. Die Bibliothek liest den Schalter nicht (sie hat keinen Weg, sich selbst einzuschalten, J35); die App entscheidet damit, ob sie `serve_pipe` aufruft.
 2. **F-J14 (3) Rustdoc von `KnowledgeBase`.** Ein Satz an `KnowledgeBase::ask`: „MCP-Fragen (Paket J) laufen ohne Chat und in der Stufe aus dem Parameter `level` des Werkzeugs, Standard `Fast`; `Settings::answer_level` gilt für sie nicht (ADR 0208).“
 3. **Neu: Seitenweises Lesen der Bibliothek.** `KnowledgeBase::documents()` liefert immer alle Einträge; `list_documents` und `resources/list` brauchen je Aufruf nur eine Seite. Bei 100.000 Einträgen kopiert der `Store` jedes Mal die ganze Liste (in J04 der größte Posten von `list_documents`). Vorschlag: `KnowledgeBase::documents_page(offset, limit) -> Result<(usize, Vec<DocumentRecord>)>` in der Reihenfolge von `documents()`, für `resources/list` zusätzlich gefiltert auf `indexed`. Kein Kriterium hängt davon ab.
 
@@ -210,15 +210,16 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 
 - `McpServer::new(kb.clone()).serve_pipe(token)` auf der `tokio`-Laufzeit von Tauri starten, nur wenn MCP eingeschaltet ist; beim Ausschalten und Beenden das Token auslösen (Verbindungen sind dann in höchstens 1 s zu).
 - Fehler `AddrInUse` beim Start anzeigen (Kanal belegt, etwa zweite Instanz oder fremdes Programm).
-- Schalter in den Einstellungen, standardmäßig aus, mit Datenschutzhinweis (ADR 0212; Speicherort nach Änderungsantrag 1).
+- Schalter in den Einstellungen, standardmäßig aus, mit Datenschutzhinweis (ADR 0212); gespeichert in einer eigenen Datei im Datenordner der App, atomar geschrieben, fehlende Datei heißt aus (ADR 0279, 0284), gesetzt über `set_mcp_enabled` (Paket O, Stufe 2).
 - Paket O: `ragoxide-mcp.exe` in Installer und Signierweg (ADR 0248); Programm und App aus demselben Installer.
 
 ## Offene Fragen
 
-1. **J04 unter Volllast.** Die Messung beruht auf Wanduhr-Ticks; bei 100 % Fremdlast scheitert sie trotz drei Runden gelegentlich (siehe Messwerte). Soll J04 in CI und in der Prüfung auf einem ruhigen Rechner laufen, oder soll der Test bei hoher Systemlast als NICHT TESTBAR enden statt rot?
-2. **Ort des MCP-Schalters.** `Settings` der Wissensbasis (Änderungsantrag 1) oder eigener Speicher der App? Davon hängt ab, ob `kb-core` eine Migration bekommt.
-3. **Release-Profil.** J04 verlangt das Test-Profil; ob im Release-Profil eine strengere Grenze gelten soll, ist nicht festgelegt.
-4. **RUSTSEC-2026-0659 (`serde_json`, Stapelüberlauf beim Parsen nicht vertrauenswürdiger Eingaben).** `kb-mcp` liest JSON von einem Client. J40 mit 10.000 Ebenen besteht (Rekursionsgrenze von `serde_json` greift); die Meldung betrifft den ganzen Workspace und steht auf `main` genauso. Eine Entscheidung zur Aktualisierung von `serde_json` steht aus.
+1. **J04 unter Volllast.** Geklärt durch ADR 0293: Fremdlast als Testparameter, umgesetzt in der Nacharbeit.
+2. **Ort des MCP-Schalters.** Geklärt durch ADR 0279 und 0284: eigene Datei der App, keine Migration in `kb-core`.
+3. **Release-Profil.** Geklärt: J04 gilt im Test-Profil, ein Release-Lauf ist in Phase 1 nicht verlangt.
+4. **RUSTSEC-2026-0650 (`serde_json`, Stapelüberlauf beim Parsen nicht vertrauenswürdiger Eingaben; in Durchgang 1 fälschlich als RUSTSEC-2026-0659 geführt).** Geklärt: `main` hebt `serde_json` auf 1.0.157; J56 sichert das als Regressionstest ab.
+5. **`resource_busy` (J28, ADR 0288).** Offen bis `kb-core` Fassung 13, siehe „Nacharbeit nach Fassung 4“.
 
 ## Nicht geprüft
 
@@ -228,3 +229,113 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 - **macOS und Linux:** nicht gebaut und nicht getestet; dort gibt es keinen Kanal.
 - **CI auf `windows-latest`:** nicht ausgeführt (kein Push); alle Prüfungen liefen lokal.
 - **Release-Profil:** J04 nur im Test-Profil gemessen, wie J04 verlangt.
+
+## Nacharbeit nach Fassung 4
+
+Stand 2026-12-12, nach `docs/abnahme-kb-mcp.md` Fassung 4 und dem Prüfbericht `docs/pruefung/kb-mcp.md`. Geändert nur unter `kb-mcp/` und in `Cargo.lock`; `kb-core` unverändert.
+
+### Merge von `main`
+
+Zwischenstand lokal als Commit gesichert, dann `main` (mit 8a74fd1, Fassung 4) in den Paket-Branch gemergt. Einziger Konflikt war `Cargo.lock`: beide Seiten behalten, alphabetisch eingeordnet (`fancy-regex` 0.17.0 für `tokenizers` und 0.20.2 für `jsonschema`, Verweise in beiden mit Version), danach `cargo metadata --locked` sauber, kein `cargo update`, keine Nebenauflösungen. Delta zu `main` siehe „Änderungen an `Cargo.lock`“ (278/12 Zeilen, 22 Pakete). Im Lock steht `fancy-regex` jetzt doppelt (0.17.0 und 0.20.2); die zweite Fassung kommt nur über die Dev-Abhängigkeit `jsonschema`, `cargo deny check` meldet sie nicht. Nach dem Merge ist `main` um einen Commit weitergelaufen (nur `ui/e2e`); nicht nachgezogen.
+
+### N1, F-J8 (ADR 0292): Client geht, Server endet mit Code 0
+
+- `connection::serve` endet mit `Ending::Closed` oder `Ending::ClientGone`. Ein Schreibfehler der Art `BrokenPipe`, `ConnectionReset` oder `ConnectionAborted` ist ein normales Ende (`ClientGone`), beim Schreiben einer Antwort wie beim Leeren am Ende. Unter Windows liefert ein geschlossenes stdout `ERROR_NO_DATA` (232); die Standardbibliothek meldet das als `BrokenPipe` (mit Gegenprobe belegt, siehe unten).
+- `serve_stdio` und `run_bridge` (Programm `ragoxide-mcp`) geben bei `ClientGone` genau eine Zeile auf stderr aus (`ragoxide-mcp: the client closed the connection before all answers were written`) und enden mit `Ok`, also Code 0. `serve_connection` und die Pipe enden bei `ClientGone` ebenfalls mit `Ok`, ohne Zeile.
+- Eine zwischenzeitlich eingebaute Behandlung von Lesefehlern und der Windows-Codes 109/232 wurde wieder entfernt: Die Gegenproben `read_error_is_failure` und `no_windows_codes` blieben grün, der Code war also wirkungslos.
+- Neue Tests (J25, Schließen beider Richtungen zugleich, je 10 Runden, jede Runde Code 0, genau eine Zeile auf stderr, Ende in unter 1 s):
+  - `j25_example_ends_with_code_0_when_the_client_closes_both` (Beispielserver, `initialize`, drei `list_documents`, `ask` mit Fortschritt, Verzögerung 20 ms): 10 von 10, 8 bis 16 ms.
+  - `j25_program_ends_with_code_0_when_the_client_closes_both` (Programm ohne App, 200 `tools/list`): 10 von 10, etwa 11 ms bei geringer Last, 150 bis 350 ms bei 100 % CPU.
+- J32: Ein Panic in einem Werkzeug wird weiter gefangen; `j32_*` grün, 20 Zeilen auf stderr, keine mit Probe-Zeichenfolge.
+
+### N2, J45 und J46: README und Bericht
+
+README beschreibt den Schalter nach ADR 0279 und 0284 (eigene Datei im Datenordner der App, atomar geschrieben, fehlend heißt aus, nicht in `Settings`, `set_mcp_enabled` in Paket O Stufe 2). In diesem Bericht: Änderungsantrag 1 als erledigt markiert, die Kennung des Stapelüberlaufs auf RUSTSEC-2026-0650 berichtigt, der eigene Kern unter Abweichungen mit ADR 0296, Offene Fragen 1 bis 4 geklärt, J41 in den Messwerten unten.
+
+### N3, J28: `resource_busy`
+
+`kb_core::ErrorKind` hat in Fassung 12 keine Art `ResourceBusy`; Fassung 13 (ADR 0280) ist noch nicht gebaut. `kb-core` ist gesperrt und bleibt unverändert, `ALL_KINDS` in `tests/common/mod.rs` hat deshalb weiter 17 Einträge. **Offen.** Nach Fassung 13:
+
+1. In `error_of` (`tests/common/mod.rs`) den Zweig für `ErrorKind::ResourceBusy` mit der passenden Variante von `kb_core::Error` ergänzen; der `match` übersetzt sonst nicht mehr, das erzwingt den Schritt.
+2. `ResourceBusy` in `ALL_KINDS` aufnehmen (dann 18); `j28_every_kind_from_a_component` prüft `resource_busy` danach wie jede andere Art.
+3. In der Fehlertabelle des README eine Zeile `resource_busy` ergänzen.
+
+Die Bibliothek braucht keine Änderung: Der Name der Art kommt generisch über `serde`, die Zuordnungen in `src/tools.rs` haben einen Zweig für alle übrigen Arten.
+
+### N4, J48: Codesuche auch über Kommentare
+
+Die Codesuche aus J48 a erfasst jetzt auch Kommentare und Doku-Kommentare; die betroffenen Stellen sind umformuliert (Doku von `tests/pipe.rs`, README; dieser Bericht nennt die Lint-Namen nicht wörtlich). `tests/source.rs` hält das fest; die gesuchten Wörter entstehen erst zur Laufzeit, damit die Datei sich nicht selbst findet:
+
+- `j48_keyword_only_in_the_module`: das Schlüsselwort als ganzes Wort in keiner `.rs`-Datei außer `src/pipe_security.rs`, Kommentare eingeschlossen.
+- `j48_lint_lines_only_at_the_top_of_the_module`: die beiden Lint-Namen in allen Dateien des Pakets nur in den zwei Attributzeilen am Anfang des Moduls; der Workspace setzt die Lint-Stufe auf `deny`.
+- `j48_every_block_has_a_safety_comment_and_nothing_else_is_marked`: 13 Blöcke, jeder mit `// SAFETY:` im Kommentar direkt darüber, keine markierten Funktionen oder `impl`, Modul nur unter `cfg(windows)`.
+
+### J56: Regressionstest RUSTSEC-2026-0650
+
+Nutzlast aus Befund B1, gebaut wie in der Meldung (fünf Schichten `$serde_json::private::RawValue`, je 120 verschachtelte Listen). `j56_raw_value_payload_over_stdio` und `j56_raw_value_payload_over_the_program` verlangen eine Fehlerantwort (gemessen `-32700`), danach die vollständige Antwort auf `tools/list` und Code 0. Damit der Test auch bei `cargo test -p kb-mcp` greift, schaltet `kb-mcp` die Features `raw_value` und `preserve_order` von `serde_json` in seinen Dev-Abhängigkeiten ein (im Workspace tun das andere Pakete ohnehin; die Lücke braucht beide). Gegenprobe mit `serde_json` 1.0.154: beide Kindprozesse sterben ohne Antwort, beide Tests rot; dafür wurde die Pinnung in `kb-models/Cargo.toml` vorübergehend gelockert, danach `Cargo.lock` und `kb-models/Cargo.toml` wiederhergestellt (Prüfsummen gleich). Im README dokumentiert.
+
+### J04 (ADR 0293): Fremdlast als Testparameter
+
+`tests/common/load.rs` ist aus den Tests von `kb-ingest` (Paket H) übernommen, ohne deren Warte-Hilfen. Der Test misst die Last anderer Prozesse über die Leistungszähler (`Win32_PerfRawData_PerfOS_Processor`, `_Total`, Leerlauf und Zeitstempel, dazu die Prozessorzeit des Testprozesses, vorher und nachher über PowerShell): Fremdlast = Gesamtlast − eigene Last / Kerne. Bis 50 % gilt die Grenze von 50 ms; darüber prüft er nur die Antworten und schreibt `J04: time check left out, load of other processes <Wert> % > 50 %` mit den Zeiten.
+
+Nachweis mit erzeugter Last (Python-Prozesse, je mit eigener Frist, ohne gemeinsame Sperre, 22 Kerne):
+
+| Last | gemessene Fremdlast | Ergebnis |
+|---|---|---|
+| keine erzeugte | 6 bis 8 % | Zeitprüfung angewandt, 15,9 und 17,8 ms, grün |
+| 8 Lastprozesse (CPU 59–85 %) | 43 % | Zeitprüfung angewandt, 31,5 ms, grün |
+| 22 Lastprozesse (CPU 100 %) | 89 % | „time check left out“, bestes von drei Runden 57,9 ms, Antworten geprüft, grün |
+
+Gegenprobe `blocking_call` (`get_document` blockiert 120 ms) bei 6 % Fremdlast: rot mit 130,6 ms.
+
+### Messwerte der Nacharbeit
+
+Lauf `cargo test -p kb-mcp -- --nocapture`, Fremdlast 12 % bis 0 %, 81 bestanden, 0 fehlgeschlagen:
+
+| Kriterium | Messung | Ergebnis | Grenze |
+|---|---|---|---|
+| J04 | längster Tick-Abstand `ask` / `get_document` / `list_documents` allein | 28 / 3,9 / 8,2 ms | nur Information |
+| J04 | alle drei gleichzeitig, bestes von höchstens drei Runden (2.167 Ticks) | 17,8 ms, Fremdlast unter 50 % | 50 ms |
+| J41 | Pipe: 50 Verbindungen nacheinander | 102–152 ms; Tasks 1 → 1, Referenzen Answerer 5 → 5, Store 5 → 5 | keine Zunahme |
+| J41 | In-Memory: 200 `ask`, 200 abgebrochen, 200 `resources/read`, 50 Verbindungen | 455–473 ms; Tasks 0 → 0, Answerer 3 → 3, Store 3 → 3, Index 2 → 2 | keine Zunahme |
+| J25 | Ende der Eingabe bis Ende der Verbindung (In-Memory) / Kindprozess nach stdin | 1,39 ms / 2,8 ms | 1 s |
+| J25 | beide Richtungen zu, Beispiel / Programm, je 10 Runden | 10/10 Code 0, 8–16 ms / 10/10 Code 0, 11–350 ms | 1 s |
+| J21 | Beenden mit vier Verbindungen | 763 µs | 1 s |
+| J22 | Ende von stdin bis Ende der Verbindung zur App / des Programms | 280 µs / 3,8 ms | 1 s |
+| J24 | Abbruch je Phase | 187–336 µs | sofort |
+| J37 | Ende Beispiel / Programm | 2,1–2,5 ms / 75 µs | 1 s |
+| J40 | Spitzen-Arbeitsspeicher nach einer Zeile über 16 MiB | 24.715.264 Bytes | erreichbar |
+| J34 | Netzverbindungen der drei Prozesse | tcp=0 udp=0 | 0 |
+| J56 | Antwort auf die Nutzlast, Beispiel / Programm | `-32700` / `-32700` | Fehlerantwort |
+
+### Gegenproben der Nacharbeit
+
+Wie oben: eine Stelle ändern, bauen (Beispiele und Programm ausdrücklich mitbauen, `--test` baut sie nicht neu), Tests laufen lassen, Datei wiederherstellen, Prüfsummen vergleichen (alle gleich).
+
+| Gegenprobe | Änderung | Rot wird |
+|---|---|---|
+| `client_gone_never` | Schreibfehler nie als „Client gegangen“ | `j25_end_of_connection_drops_the_streams`, beide `j25_*_closes_both` |
+| `no_line_stdio` | `serve_stdio` ohne Zeile auf stderr | `j25_example_ends_with_code_0_when_the_client_closes_both` |
+| `no_line_program` | `run_bridge` ohne Zeile auf stderr | `j25_program_ends_with_code_0_when_the_client_closes_both` |
+| `streams_kept` | Ende wartet auf laufende Anfragen | `j25_end_of_connection_drops_the_streams`, `j25_end_of_stdin_while_a_question_runs` |
+| `keyword_in_test_comment` | Schlüsselwort in einem Doku-Kommentar von `tests/pipe.rs` | `j48_keyword_only_in_the_module` |
+| `lint_name_in_readme` | Lint-Name wörtlich im README | `j48_lint_lines_only_at_the_top_of_the_module` |
+| `safety_comment_missing` | ein `// SAFETY:` entfernt | `j48_every_block_has_a_safety_comment_and_nothing_else_is_marked` |
+| `blocking_call` | `get_document` blockiert 120 ms | `j04_no_call_blocks_the_executor` (130,6 ms bei 6 % Fremdlast) |
+| `serde_json` 1.0.154 | ältere Fassung im Lock | `j56_raw_value_payload_over_stdio`, `j56_raw_value_payload_over_the_program` |
+| `read_error_is_failure`, `no_windows_codes` | Lesefehler-Zweig bzw. Codes 109/232 aus | bleiben grün; der Code ist deshalb entfernt |
+
+### Schlusslauf der Nacharbeit
+
+Am 2026-12-12, 14:24 bis 14:53, CPU-Last laut `Win32_Processor.LoadPercentage` 7 bis 13 %, freier Platz auf C: 51 bis 100 GB, Build-Verzeichnis vorher geleert:
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | sauber, 0 Warnungen |
+| `cargo test --workspace --no-fail-fast` | 813 bestanden, 0 fehlgeschlagen, 3 ignoriert (nicht `kb-mcp`), 100 Testziele; `kb-mcp` 81 bestanden |
+| `RUSTDOCFLAGS=-D warnings cargo doc -p kb-mcp --no-deps` | sauber |
+| `cargo build --locked` | sauber |
+| `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok`; mit `serde_json` 1.0.157 keine Meldung mehr. 87 Hinweise `duplicate` (keine Fehler), `fancy-regex` nicht darunter |
+
+Nach jedem Lauf: kein Prozess `mock_server` oder `ragoxide-mcp` und keine Pipe des Pakets offen.

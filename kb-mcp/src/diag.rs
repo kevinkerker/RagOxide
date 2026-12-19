@@ -38,6 +38,16 @@ pub(crate) fn log(level: Level, message: std::fmt::Arguments<'_>) {
     let _ = writeln!(stderr, "ragoxide-mcp: {message}");
 }
 
+/// The one line on stderr, whatever the level, when a connection over stdio ended
+/// because the client closed it while answers were still due (F-J8, ADR 0292).
+pub(crate) fn client_gone_notice() {
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(
+        stderr,
+        "ragoxide-mcp: the client closed the connection before all answers were written"
+    );
+}
+
 /// `method` if it is a method of the protocol, otherwise a placeholder: an unknown
 /// method name comes from the client and may carry content (J31).
 pub(crate) fn method_label(method: &str) -> &str {
