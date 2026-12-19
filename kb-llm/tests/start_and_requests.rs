@@ -49,8 +49,9 @@ async fn construction_checks_its_parameters() {
         Err(Error::Config(_))
     ));
     // Any absolute form of the folder works.
+    let sep = std::path::MAIN_SEPARATOR;
     let other_form = GeneratorConfig {
-        model_dir: format!("{}\\.\\", setup.model_dir.display()).into(),
+        model_dir: format!("{}{sep}.{sep}", setup.model_dir.display()).into(),
         ..config
     };
     let generator = LlamaGenerator::new(other_form).unwrap();
@@ -473,6 +474,12 @@ async fn a_foreign_server_on_the_port_is_not_used() {
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .find_map(|v| v["pid"].as_u64())
         .unwrap() as u32;
+    // Without a job object (not Windows) nothing ends the grandchild; end it here so it
+    // does not outlive the test.
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new("kill")
+        .arg(foreign_pid.to_string())
+        .status();
     let begin = Instant::now();
     while pid_alive(foreign_pid) {
         assert!(

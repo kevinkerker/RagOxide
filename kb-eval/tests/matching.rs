@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::path::Path;
 use std::time::Instant;
 
 use common::*;
@@ -292,7 +291,7 @@ fn only_files_below_the_corpus_folder_belong_to_it() {
     let elsewhere = chunk_in(&testdata(), "pruefordnung.pdf", 0, vec![page(2)], &[]);
     assert_eq!(check(&docs, &elsewhere, &location), None);
     let other_tree = chunk_in(
-        Path::new(r"C:\Ablage"),
+        &kb_core::mock::fixtures::fixture_path(r"C:\Ablage"),
         "pruefordnung.pdf",
         0,
         vec![page(2)],

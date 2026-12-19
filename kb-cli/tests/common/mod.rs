@@ -107,7 +107,7 @@ impl Setup {
         Self {
             terminal: false,
             cancel: CancellationToken::new(),
-            current_dir: PathBuf::from(r"C:\"),
+            current_dir: kb_core::mock::fixtures::fixture_path(r"C:\"),
             stdout: Box::new(stdout.clone()),
             stderr: Box::new(stderr.clone()),
         }
@@ -137,6 +137,13 @@ pub async fn run(args: &[&str], factory: &dyn Factory) -> Ran {
         stdout: stdout.text(),
         stderr: stderr.text(),
     }
+}
+
+/// A test path, written for Windows, as text of the current platform.
+pub fn w(path: &str) -> String {
+    kb_core::mock::fixtures::fixture_path(path)
+        .display()
+        .to_string()
 }
 
 /// Every stdout line as JSON; panics on a line that is not a JSON object.

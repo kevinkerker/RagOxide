@@ -241,6 +241,7 @@ fn file_path(model_dir: &Path, id: &str, relative: &str) -> PathBuf {
 }
 
 /// Process ids of all running processes (from `tasklist`).
+#[cfg(windows)]
 pub fn running_pids() -> Vec<u32> {
     let output = Command::new("tasklist")
         .args(["/FO", "CSV", "/NH"])
@@ -250,6 +251,25 @@ pub fn running_pids() -> Vec<u32> {
         .lines()
         .filter_map(|line| line.split("\",\"").nth(1))
         .filter_map(|pid| pid.trim_matches('"').parse().ok())
+        .collect()
+}
+
+/// Process ids of all running processes (from `ps`). Zombies (ended, not yet reaped by
+/// their parent) do not count as running.
+#[cfg(not(windows))]
+pub fn running_pids() -> Vec<u32> {
+    let output = Command::new("ps")
+        .args(["-A", "-o", "pid=,stat="])
+        .output()
+        .expect("ps");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let zombie = fields.next().is_some_and(|stat| stat.starts_with('Z'));
+            (!zombie).then_some(pid)
+        })
         .collect()
 }
 

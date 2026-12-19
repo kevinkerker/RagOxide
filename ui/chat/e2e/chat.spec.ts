@@ -1211,7 +1211,7 @@ for (const width of [960, 560]) {
 /** Opens Edge with real scroll bars (headless Edge hides them) and the chat. */
 async function withScrollBars(width: number, run: (page: Page) => Promise<void>) {
   const edge = await chromium.launch({
-    channel: "msedge",
+    channel: process.platform === "win32" ? "msedge" : undefined,
     ignoreDefaultArgs: ["--hide-scrollbars"],
   });
   try {
@@ -1246,6 +1246,8 @@ async function thumb(page: Page) {
 
 for (const width of [960, 560]) {
   test(`KC78 the thumb held still, then dragged up, stops following (${width} px)`, async () => {
+    // macOS has overlay scroll bars without a width: no thumb to drag.
+    test.skip(process.platform !== "win32", "overlay scroll bars outside Windows");
     test.setTimeout(60_000);
     await withScrollBars(width, async (page) => {
       await openChat(page, "Wie hoch ist das Budget?");
@@ -1376,10 +1378,12 @@ async function paragraphs(page: Page, ahead: number) {
 }
 
 test("KC78 a very short click on the scroll bar track stops following", async () => {
+  // macOS has overlay scroll bars without a width: no track to click.
+  test.skip(process.platform !== "win32", "overlay scroll bars outside Windows");
   test.setTimeout(60_000);
   // Headless Edge hides scroll bars (overlay); this context gets real ones.
   const edge = await chromium.launch({
-    channel: "msedge",
+    channel: process.platform === "win32" ? "msedge" : undefined,
     ignoreDefaultArgs: ["--hide-scrollbars"],
   });
   const page = await edge.newPage({ viewport: { width: 960, height: 800 } });

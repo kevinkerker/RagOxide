@@ -74,7 +74,8 @@ fn a_write_that_sqlite_refuses_is_a_store_error_with_the_text_of_sqlite() {
         );
         let error = store
             .update_settings(Box::new(|s| {
-                s.watched_folders.push(PathBuf::from(r"C:\Ablage"));
+                s.watched_folders
+                    .push(kb_core::mock::fixtures::fixture_path(r"C:\Ablage"));
                 Ok(())
             }))
             .await

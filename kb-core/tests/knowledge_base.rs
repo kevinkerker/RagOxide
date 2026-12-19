@@ -234,7 +234,7 @@ fn question_to_answer_with_citations_through_mocks() {
         assert_eq!(provenance.source.name, "pruefordnung.pdf");
         assert_eq!(
             provenance.source.path,
-            PathBuf::from(r"C:\Ablage\pruefordnung.pdf")
+            Path::new(MockFiles::FIXTURE_FOLDER).join("pruefordnung.pdf")
         );
         assert_eq!(provenance.heading_path.last().unwrap(), "§ 2 Prüffristen");
         let pages: Vec<u32> = provenance
@@ -756,7 +756,7 @@ fn every_generation_request_sets_the_answer_length() {
 
 // ---------------------------------------------------------------- library scope
 
-const FOLDER: &str = r"C:\Ablage";
+const FOLDER: &str = MockFiles::FIXTURE_FOLDER;
 
 fn file(name: &str) -> PathBuf {
     Path::new(FOLDER).join(name)
@@ -1014,7 +1014,7 @@ fn exclusions_outside_every_watched_folder_are_dropped_by_the_next_run() {
         s.store
             .save_settings(&Settings {
                 watched_folders: vec![PathBuf::from(FOLDER)],
-                excluded: vec![PathBuf::from(r"D:\Anderswo\x.pdf")],
+                excluded: vec![fixtures::fixture_path(r"D:\Anderswo\x.pdf")],
                 ..Settings::default()
             })
             .await

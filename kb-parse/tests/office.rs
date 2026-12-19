@@ -244,6 +244,9 @@ fn a16_the_dump_program_prints_the_document_as_json() {
     assert_eq!(doc.elements, own("structure.md").elements);
 }
 
+// Windows only: the dump links the release with `cmd /C mklink /J` and the spellings
+// are those of Windows paths.
+#[cfg(windows)]
 #[test]
 fn a16_the_dump_program_takes_the_model_release_in_any_spelling() {
     // The dump links the release copy named by RAGOXIDE_TEST_MODELS_DIR as junctions,

@@ -53,7 +53,10 @@ async fn provide_returns_every_model_in_order_with_verified_files_and_a_clean_wo
     for model in &resolved {
         assert_eq!(model.dir, canonical.join(&model.entry.id));
         for file in &model.entry.files {
-            let path = model.dir.join(file.path.replace('/', "\\"));
+            let path = file
+                .path
+                .split('/')
+                .fold(model.dir.clone(), |p, s| p.join(s));
             assert_eq!(
                 sha256_of_file(&path),
                 file.sha256.clone().unwrap(),

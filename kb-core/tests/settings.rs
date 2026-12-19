@@ -1,6 +1,9 @@
 //! Rules of the library scope in `Settings` (ADR 0025): registering folders and
 //! excluding files and subfolders.
 
+// The cases use Windows paths (drive letters, backslashes).
+#![cfg(windows)]
+
 use std::path::{Path, PathBuf};
 
 use kb_core::*;
@@ -17,7 +20,6 @@ fn watching(folders: &[&str]) -> Settings {
     settings
 }
 
-#[cfg(windows)]
 #[test]
 fn folders_are_stored_canonical_and_once() {
     let mut settings = Settings::default();
@@ -35,7 +37,6 @@ fn folders_are_stored_canonical_and_once() {
         .unwrap();
 }
 
-#[cfg(windows)]
 #[test]
 fn scope_is_folders_minus_exclusions() {
     let mut settings = watching(&[r"C:\Ablage"]);
@@ -53,7 +54,6 @@ fn scope_is_folders_minus_exclusions() {
     assert!(!settings.in_scope(Path::new(r"D:\Anderswo\a.pdf")));
 }
 
-#[cfg(windows)]
 #[test]
 fn exclusions_must_lie_strictly_inside_a_watched_folder() {
     let mut settings = watching(&[r"C:\Ablage"]);
@@ -64,7 +64,6 @@ fn exclusions_must_lie_strictly_inside_a_watched_folder() {
     assert!(settings.excluded.is_empty());
 }
 
-#[cfg(windows)]
 #[test]
 fn the_exclusion_list_stays_minimal() {
     let mut settings = watching(&[r"C:\Ablage"]);
@@ -88,7 +87,6 @@ fn the_exclusion_list_stays_minimal() {
     settings.include(Path::new(r"C:\Ablage\nie.pdf")).unwrap();
 }
 
-#[cfg(windows)]
 #[test]
 fn deregistering_a_folder_drops_its_exclusions_only() {
     let mut settings = watching(&[r"C:\Ablage", r"C:\Ablage\Archiv", r"D:\Projekte"]);
@@ -105,7 +103,6 @@ fn deregistering_a_folder_drops_its_exclusions_only() {
     );
 }
 
-#[cfg(windows)]
 #[test]
 fn registering_an_excluded_subfolder_brings_it_back_into_scope() {
     let mut settings = watching(&[r"C:\Ablage"]);
@@ -115,7 +112,6 @@ fn registering_an_excluded_subfolder_brings_it_back_into_scope() {
     assert!(settings.in_scope(Path::new(r"C:\Ablage\Archiv\a.pdf")));
 }
 
-#[cfg(windows)]
 #[test]
 fn a_folder_below_an_exclusion_is_rejected_until_the_exclusion_is_taken_off() {
     let mut settings = watching(&[r"C:\Ablage"]);
@@ -135,7 +131,6 @@ fn a_folder_below_an_exclusion_is_rejected_until_the_exclusion_is_taken_off() {
     assert_eq!(settings.watched_folders.len(), 2);
 }
 
-#[cfg(windows)]
 #[test]
 fn a_watched_folder_itself_is_not_in_scope() {
     let settings = watching(&[r"C:\Ablageaq.html"]);

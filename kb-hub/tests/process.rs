@@ -14,7 +14,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use kb_core::mock::Gate;
-use kb_core::{AnswerLevel, CancellationToken, Error, HardwareTier, ModelFileStatus, ModelHub};
+use kb_core::{AnswerLevel, CancellationToken, HardwareTier, ModelFileStatus, ModelHub};
 use kb_hub::{TestNetwork, TestProxy};
 use support::*;
 
@@ -254,23 +254,51 @@ async fn a_file_fetched_by_another_process_is_io_and_its_part_stays_untouched() 
     let server = Server::start();
     let models = models();
     serve_models(&server, &models);
-    let dir = temp();
-    let (mut child, gate) = paused_child(&server, dir.path()).await;
-    let part = partial(dir.path(), "layout-test", "layout.onnx");
-    let before = (
-        std::fs::metadata(&part).unwrap().len(),
-        std::fs::metadata(&part).unwrap().modified().unwrap(),
-    );
+    // Exclusive opening through share_mode exists only on Windows; elsewhere a second
+    // process may open the part as well.
+    #[cfg(windows)]
+    {
+        let dir = temp();
+        let (mut child, gate) = paused_child(&server, dir.path()).await;
+        let part = partial(dir.path(), "layout-test", "layout.onnx");
+        let before = (
+            std::fs::metadata(&part).unwrap().len(),
+            std::fs::metadata(&part).unwrap().modified().unwrap(),
+        );
 
-    let hub = hub_with(
-        manifest(&models),
-        dir.path(),
-        server.network(),
-        patient(),
-        None,
-    );
-    match hub
-        .provide(
+        let hub = hub_with(
+            manifest(&models),
+            dir.path(),
+            server.network(),
+            patient(),
+            None,
+        );
+        match hub
+            .provide(
+                SUPPORTED,
+                FAST,
+                None,
+                Arc::new(|_| {}),
+                CancellationToken::new(),
+            )
+            .await
+        {
+            Err(kb_core::Error::Io(error)) => {
+                assert!(error.to_string().contains("another process"), "{error}")
+            }
+            other => panic!("{other:?}"),
+        }
+        let after = (
+            std::fs::metadata(&part).unwrap().len(),
+            std::fs::metadata(&part).unwrap().modified().unwrap(),
+        );
+        assert_eq!(before, after, "the part of the other process is unchanged");
+        assert_eq!(server.count(&layout()), 1, "only the child's request");
+
+        // After a hard kill of the child the call succeeds.
+        child.kill().unwrap();
+        child.wait().unwrap();
+        hub.provide(
             SUPPORTED,
             FAST,
             None,
@@ -278,32 +306,9 @@ async fn a_file_fetched_by_another_process_is_io_and_its_part_stays_untouched() 
             CancellationToken::new(),
         )
         .await
-    {
-        Err(Error::Io(error)) => {
-            assert!(error.to_string().contains("another process"), "{error}")
-        }
-        other => panic!("{other:?}"),
+        .unwrap();
+        drop(gate);
     }
-    let after = (
-        std::fs::metadata(&part).unwrap().len(),
-        std::fs::metadata(&part).unwrap().modified().unwrap(),
-    );
-    assert_eq!(before, after, "the part of the other process is unchanged");
-    assert_eq!(server.count(&layout()), 1, "only the child's request");
-
-    // After a hard kill of the child the call succeeds.
-    child.kill().unwrap();
-    child.wait().unwrap();
-    hub.provide(
-        SUPPORTED,
-        FAST,
-        None,
-        Arc::new(|_| {}),
-        CancellationToken::new(),
-    )
-    .await
-    .unwrap();
-    drop(gate);
 
     // After a child that ends normally as well.
     let dir = temp();

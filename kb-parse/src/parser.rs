@@ -187,7 +187,11 @@ impl DoclingParser {
         let format = DocumentFormat::from_path(&source.path)
             .ok_or_else(|| Error::UnsupportedFormat(source.path.display().to_string()))?;
         // Unreadable (missing, locked) is an I/O error, so the ingestor tries again.
-        tokio::fs::File::open(&source.path).await?;
+        let file = tokio::fs::File::open(&source.path).await?;
+        // Opening a folder fails on Windows but succeeds on unix.
+        if file.metadata().await?.is_dir() {
+            return Err(Error::Io(std::io::ErrorKind::IsADirectory.into()));
+        }
         let paged = matches!(format, DocumentFormat::Pdf | DocumentFormat::Image);
         let models = if paged {
             self.model_files()?

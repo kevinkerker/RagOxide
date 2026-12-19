@@ -16,12 +16,18 @@ async fn json_lines_carry_the_serde_forms() {
     let parts = mock_kb(Options::default());
     parts
         .files
-        .add_file(std::path::Path::new(r"C:\Ablage\kaputt.pdf"))
+        .add_file(&kb_core::mock::fixtures::fixture_path(
+            r"C:\Ablage\kaputt.pdf",
+        ))
         .unwrap();
     let factory = SharedFactory::new(parts.knowledge_base.clone());
 
     // ingest: one line per event, a summary; scope events too.
-    let ran = run(&["ingest", r"C:\Ablage", r"C:\Fehlt", "--json"], &factory).await;
+    let ran = run(
+        &["ingest", &w(r"C:\Ablage"), &w(r"C:\Fehlt"), "--json"],
+        &factory,
+    )
+    .await;
     assert_eq!(ran.code, exit_code::PARTIAL);
     let lines = json_lines(&ran.stdout);
     let ingest: Vec<IngestEvent> = lines
@@ -159,7 +165,7 @@ async fn a_closed_pipe_ends_quietly() {
     let factory = SharedFactory::new(parts.knowledge_base.clone());
     for args in [
         vec!["search", "Prüfung", "--limit", "20"],
-        vec!["ingest", r"C:\Ablage", "--mode", "full"],
+        vec!["ingest", &w(r"C:\Ablage"), "--mode", "full"],
         vec!["ask", "Wie oft wird geprüft?", "--json"],
     ] {
         let writes = Arc::new(AtomicUsize::new(0));
@@ -193,7 +199,7 @@ async fn exit_codes() {
         exit_code::USAGE
     );
     assert_eq!(
-        run(&["ingest", r"C:\Fehlt"], &factory).await.code,
+        run(&["ingest", &w(r"C:\Fehlt")], &factory).await.code,
         exit_code::PARTIAL
     );
     let failed = mock_kb(Options {
@@ -236,7 +242,7 @@ async fn data_folder_and_build_errors() {
     assert_eq!(ran.code, exit_code::SUCCESS);
     assert_eq!(
         factory.requests.lock().unwrap()[0].data_dir.as_deref(),
-        Some(std::path::Path::new(r"C:\daten"))
+        Some(kb_core::mock::fixtures::fixture_path(r"C:\daten").as_path())
     );
     assert!(
         ran.stderr.contains("--data-dir is not used"),
@@ -286,7 +292,11 @@ async fn data_folder_and_build_errors() {
 async fn json_events_equal_the_sent_events() {
     let parts = mock_kb(Options::default());
     let factory = SharedFactory::new(parts.knowledge_base.clone());
-    let ran = run(&["ingest", r"C:\Ablage", r"C:\Fehlt", "--json"], &factory).await;
+    let ran = run(
+        &["ingest", &w(r"C:\Ablage"), &w(r"C:\Fehlt"), "--json"],
+        &factory,
+    )
+    .await;
     assert_eq!(ran.code, exit_code::PARTIAL);
     let scope: Vec<ScopeEvent> = json_lines(&ran.stdout)
         .iter()
@@ -406,12 +416,12 @@ async fn output_file_is_replaced_only_by_a_result() {
     let new = std::fs::read_to_string(&file).unwrap();
     assert!(new.starts_with("1. "), "{new}");
     assert_eq!(names(dir.path()), ["out.txt"]);
-    let ran = run(&["ingest", r"C:\Fehlt", "--output", &path], &factory).await;
+    let ran = run(&["ingest", &w(r"C:\Fehlt"), "--output", &path], &factory).await;
     assert_eq!(ran.code, exit_code::PARTIAL);
     assert!(
         std::fs::read_to_string(&file)
             .unwrap()
-            .contains(r"C:\Fehlt")
+            .contains(&w(r"C:\Fehlt"))
     );
     assert_eq!(names(dir.path()), ["out.txt"]);
 }
@@ -433,7 +443,7 @@ async fn a_closed_pipe_stops_the_work() {
     });
     let code = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        run_setup(&["ingest", r"C:\Ablage", "--json"], &factory, setup),
+        run_setup(&["ingest", &w(r"C:\Ablage"), "--json"], &factory, setup),
     )
     .await
     .expect("the closed pipe ends the ingest");

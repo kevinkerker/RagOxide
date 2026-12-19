@@ -257,8 +257,11 @@ fn chat(id: &str, text: &str, outcome: AnswerOutcome) -> Chat {
 
 fn settings() -> Settings {
     Settings {
-        watched_folders: vec![PathBuf::from(r"C:\Ablage"), PathBuf::from(r"\\nas\Prüfung")],
-        excluded: vec![PathBuf::from(r"C:\Ablage\Entwürfe")],
+        watched_folders: vec![
+            kb_core::mock::fixtures::fixture_path(r"C:\Ablage"),
+            PathBuf::from(r"\\nas\Prüfung"),
+        ],
+        excluded: vec![kb_core::mock::fixtures::fixture_path(r"C:\Ablage\Entwürfe")],
         answer_level: AnswerLevel::Thorough,
         ui_language: UiLanguage::English,
         color_scheme: ColorScheme::Dark,

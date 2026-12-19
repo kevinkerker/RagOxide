@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kb_chunk::DocumentChunker;
-use kb_core::mock::{MockTokenCounter, fixtures, placeholder_hash};
+use kb_core::mock::{MockFiles, MockTokenCounter, fixtures, placeholder_hash};
 use kb_core::{
     Anchor, BoundingBox, CellRange, Chunk, ChunkId, Chunker, Document, DocumentFormat, DocumentId,
     Element, ElementKind, Error, Result, SourceFile, Table, TableCell, TokenCounter, async_trait,
@@ -146,7 +146,7 @@ pub fn paths(chunks: &[Chunk]) -> Vec<Vec<String>> {
 // ----- Documents -----
 
 pub fn source(name: &str) -> SourceFile {
-    let path = Path::new(r"C:\Ablage").join(name);
+    let path = Path::new(MockFiles::FIXTURE_FOLDER).join(name);
     let hash = placeholder_hash(&path).expect("absolute path");
     SourceFile::new(DocumentId::new(format!("doc-{name}")), &path, hash).expect("valid source")
 }

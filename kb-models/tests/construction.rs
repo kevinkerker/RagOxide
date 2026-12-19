@@ -37,13 +37,13 @@ async fn the_folder_may_be_given_in_any_absolute_form() {
         chars[0] = chars[0].to_ascii_lowercase();
         chars.into_iter().collect::<String>()
     };
-    let forms = [
-        plain.clone(),
-        plain.replace('\\', "/"),
-        format!("{plain}\\"),
-        format!("\\\\?\\{plain}"),
-        lower,
-    ];
+    let mut forms = vec![plain.clone(), plain.replace('\\', "/"), lower];
+    // A trailing backslash and the verbatim prefix are Windows spellings; elsewhere
+    // they are part of a name or make the path relative.
+    if cfg!(windows) {
+        forms.push(format!("{plain}\\"));
+        forms.push(format!("\\\\?\\{plain}"));
+    }
     let reference = embedder_in(&dir)
         .unwrap()
         .embed_query("Würde")
