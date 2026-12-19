@@ -4,8 +4,8 @@
 mod common;
 
 use std::fs;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::*;
@@ -109,25 +109,76 @@ fn h35_changes_during_the_first_pass_are_not_lost() {
     result.unwrap();
 }
 
-/// H36: a running watch keeps its scope; after a restart excluded documents go and
-/// included ones come back.
+/// H36 (a), ADR 0261: a run of `watch` reads folders and exclusions anew. Changed while
+/// `watch` runs, a report is still handled in the old scope; the next run (here the
+/// regular comparison, F1) takes the new one without a restart: the excluded document
+/// goes, the included one comes back.
 #[test]
-fn h36_a_running_watch_keeps_its_scope_until_restarted() {
+fn h36_a_the_next_run_of_watch_takes_the_changed_exclusions() {
+    let lib = Lib::build(
+        |_| {},
+        |i| quick(i).with_rescan_interval(Duration::from_secs(5)),
+    );
+    for f in FIXTURES {
+        lib.file(&format!("W\\{f}"));
+    }
+    lib.set_watched(&["W"]);
+    lib.exclude("W\\notizen.md");
+    let mut checks = TimeChecks::start("H36 (a)");
+    let watching = lib.start_watch();
+    assert!(checks.wait_for("first run", LIMIT, || lib.library().len() == 6));
+    lib.rt
+        .block_on(lib.kb.exclude(&lib.p("W\\faq.html")))
+        .unwrap();
+    lib.rt
+        .block_on(lib.kb.include(&lib.p("W\\notizen.md")))
+        .unwrap();
+    lib.modify("W\\faq.html");
+    lib.modify("W\\notizen.md");
+    // The report is handled in the scope of the running run.
+    assert!(
+        checks.wait_for("report in the old scope", LIMIT, || has_hash(
+            &lib,
+            "W\\faq.html"
+        )),
+        "old scope"
+    );
+    // Had the next run come first, `faq.html` would be gone and the wait above fail.
+    assert!(lib.record("W\\notizen.md").is_none(), "still excluded");
+    // The next run reads the new scope.
+    assert!(
+        checks.wait_for("next run", LIMIT, || lib.record("W\\faq.html").is_none()
+            && lib.is_indexed("W\\notizen.md")),
+        "new scope"
+    );
+    let (result, _) = lib.stop_watch(watching);
+    result.unwrap();
+    checks.finish();
+}
+
+/// H36 (b): a running watch keeps its scope until its next run; after a restart the
+/// excluded document goes and the included one comes back at once.
+#[test]
+fn h36_b_after_a_restart_the_new_scope_holds_at_once() {
     let lib = Lib::build(|_| {}, quick);
     for f in FIXTURES {
         lib.file(&format!("W\\{f}"));
     }
     lib.file("Neu\\faq.html");
     lib.set_watched(&["W"]);
+    let mut checks = TimeChecks::start("H36 (b)");
     let watching = lib.start_watch();
-    assert!(lib.wait_for(LIMIT, |l| l.library().len() == 7));
+    assert!(checks.wait_for("first run", LIMIT, || lib.library().len() == 7));
     lib.rt
         .block_on(lib.kb.exclude(&lib.p("W\\faq.html")))
         .unwrap();
     lib.rt.block_on(lib.kb.add_folder(&lib.p("Neu"))).unwrap();
     lib.modify("W\\faq.html");
     assert!(
-        lib.wait_for(LIMIT, |l| has_hash(l, "W\\faq.html")),
+        checks.wait_for("report in the old scope", LIMIT, || has_hash(
+            &lib,
+            "W\\faq.html"
+        )),
         "old scope"
     );
     std::thread::sleep(Duration::from_millis(800));
@@ -137,17 +188,20 @@ fn h36_a_running_watch_keeps_its_scope_until_restarted() {
     result.unwrap();
 
     let watching = lib.start_watch();
-    assert!(lib.wait_for(LIMIT, |l| l.record("W\\faq.html").is_none()
-        && l.is_indexed("Neu\\faq.html")));
+    assert!(
+        checks.wait_for("restart", LIMIT, || lib.record("W\\faq.html").is_none()
+            && lib.is_indexed("Neu\\faq.html"))
+    );
     let (result, _) = lib.stop_watch(watching);
     result.unwrap();
     lib.rt
         .block_on(lib.kb.include(&lib.p("W\\faq.html")))
         .unwrap();
     let watching = lib.start_watch();
-    assert!(lib.wait_for(LIMIT, |l| l.is_indexed("W\\faq.html")));
+    assert!(checks.wait_for("second restart", LIMIT, || lib.is_indexed("W\\faq.html")));
     let (result, _) = lib.stop_watch(watching);
     result.unwrap();
+    checks.finish();
 }
 
 fn folder_event(lib: &Lib, rel: &str, available: bool) -> usize {
@@ -277,22 +331,50 @@ fn h37_a_folder_created_anew_with_a_file_is_compared_when_watched_again() {
     result.unwrap();
 }
 
-/// H38: 5,000 files copied into a watched folder at once are all read, none twice.
-/// Slow (creating and reading the files takes some seconds). Over a [`FastStore`]: the
-/// linear search of the `MockStore` would dominate.
+/// H38: 5,000 files copied into a watched folder at once are all read, none twice. The
+/// processing begins at most 2 s after the end of the quiet period (F8) of the file
+/// written first (ADR 0262, 0285): it is `Queued` by then. That limit is a time check
+/// like those of ADR 0258 and is left out above 50 % load of other processes. The output
+/// gives the throughput. Slow (creating and reading the files takes some seconds). Over a
+/// [`FastStore`]: the linear search of the `MockStore` would dominate.
 #[test]
 fn h38_five_thousand_files_at_once_are_all_read_slow() {
+    const QUIET_PERIOD: Duration = Duration::from_millis(300);
     let lib = Lib::build_fast(
         |p| p.parser = Arc::new(FormatParser::new()),
-        |i| i.with_quiet_period(Duration::from_millis(300)),
+        |i| i.with_quiet_period(QUIET_PERIOD),
     );
     lib.dir("W");
     lib.set_watched(&["W"]);
-    let watching = lib.start_watch();
+    // When the file written first is `Queued`.
+    let first = lib.p("W\\datei-0.md");
+    let queued: Arc<Mutex<Option<Instant>>> = Arc::default();
+    let (seen, events) = (Arc::clone(&queued), lib.progress());
+    let progress: ProgressCallback = Arc::new(move |e: IngestEvent| {
+        if e.path == first && matches!(e.status, FileStatus::Queued) {
+            seen.lock().unwrap().get_or_insert_with(Instant::now);
+        }
+        events(e);
+    });
+    let token = CancellationToken::new();
+    let (ingestor, scope, cancel) = (
+        Arc::clone(&lib.ingestor),
+        lib.scope_callback(),
+        token.clone(),
+    );
+    let handle = lib
+        .rt
+        .spawn(async move { ingestor.watch(progress, scope, cancel).await });
+    let watching = Watching { token, handle };
     std::thread::sleep(Duration::from_millis(300));
+    let mut checks = TimeChecks::start("H38");
     let start = Instant::now();
+    let mut written_first = start;
     for i in 0..5000 {
         fs::write(lib.p(&format!("W\\datei-{i}.md")), b"x").unwrap();
+        if i == 0 {
+            written_first = Instant::now();
+        }
     }
     println!("H38 5,000 files written in {:?}", start.elapsed());
     assert!(lib.wait_for(Duration::from_secs(180), |l| {
@@ -302,13 +384,26 @@ fn h38_five_thousand_files_at_once_are_all_read_slow() {
             .count()
             == 5000
     }));
-    println!("H38 5,000 files read after {:?}", start.elapsed());
+    let read = start.elapsed();
+    println!(
+        "H38 5,000 files read after {read:?}, {:.0} files/s",
+        5000.0 / read.as_secs_f64()
+    );
+    let began = queued.lock().unwrap().expect("first file queued");
+    let after_quiet = began.saturating_duration_since(written_first + QUIET_PERIOD);
+    println!("H38 first file queued {after_quiet:?} after the end of its quiet period");
+    checks.record(
+        "first file queued after its quiet period",
+        after_quiet,
+        Duration::from_secs(2),
+    );
     let keys = lib.library();
     let mut unique = keys.clone();
     unique.dedup();
     assert_eq!(unique.len(), 5000);
     let (result, _) = lib.stop_watch(watching);
     result.unwrap();
+    checks.finish();
 }
 
 /// H39: a cancel ends `watch` within a second, also inside a file, with the state after
@@ -322,18 +417,21 @@ fn h39_watch_ends_quickly_and_a_restart_does_not_overlap() {
         lib.file(&format!("W\\{f}"));
     }
     lib.set_watched(&["W"]);
+    let mut checks = TimeChecks::start("H39");
     let watching = lib.start_watch();
-    assert!(lib.wait_for(LIMIT, |l| l.library().len() == 7
-        && FIXTURES.iter().all(|f| l.is_indexed(&format!("W\\{f}")))));
+    assert!(
+        checks.wait_for("first run", LIMIT, || lib.library().len() == 7
+            && FIXTURES.iter().all(|f| lib.is_indexed(&format!("W\\{f}"))))
+    );
     tracker.close();
     lib.modify("W\\faq.html");
     assert!(
-        lib.wait_for(LIMIT, |_| tracker.active() > 0),
+        checks.wait_for("inside a file", LIMIT, || tracker.active() > 0),
         "inside a file"
     );
     let (result, took) = lib.stop_watch(watching);
     result.unwrap();
-    assert!(took <= Duration::from_secs(1), "{took:?}");
+    checks.record("end after the cancel", took, Duration::from_secs(1));
     println!("H39 watch ended {took:?} after the cancel");
     let record = lib.record("W\\faq.html").unwrap();
     assert_eq!(record.status, DocumentStatus::Queued);
@@ -348,14 +446,17 @@ fn h39_watch_ends_quickly_and_a_restart_does_not_overlap() {
     old.token.cancel();
     let new = lib.start_watch();
     lib.modify("W\\notizen.md");
-    assert!(lib.wait_for(LIMIT, |l| has_hash(l, "W\\faq.html")
-        && has_hash(l, "W\\notizen.md")));
+    assert!(
+        checks.wait_for("restart", LIMIT, || has_hash(&lib, "W\\faq.html")
+            && has_hash(&lib, "W\\notizen.md"))
+    );
     let (result, _) = lib.stop_watch(old);
     result.unwrap();
     let (result, _) = lib.stop_watch(new);
     result.unwrap();
     assert_eq!(tracker.overlaps.load(Ordering::SeqCst), 0);
     assert_eq!(lib.library().len(), 7);
+    checks.finish();
 }
 
 /// H40: a failing store ends `watch` with its error; failing files are events and the

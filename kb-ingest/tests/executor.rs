@@ -85,7 +85,8 @@ async fn run_for<T>(
 }
 
 /// H46: listing 10,000 files, hashing 512 MB and setting up `watch` leave a runtime with
-/// one thread free: a task ticking every 10 ms never waits more than 50 ms.
+/// one thread free: a task ticking every 10 ms never waits more than 50 ms. The limit
+/// holds while other processes load the machine by at most 50 % (ADR 0258).
 #[test]
 fn h46_the_executor_is_never_blocked() {
     let lib = Lib::new();
@@ -93,6 +94,7 @@ fn h46_the_executor_is_never_blocked() {
     big_file(&lib.p("Gross\\pruefordnung.pdf"), BIG);
     let noop: ProgressCallback = Arc::new(|_| {});
     let scope: ScopeCallback = Arc::new(|_| {});
+    let mut checks = TimeChecks::start("H46");
 
     lib.set_watched(&["Viele"]);
     let ingestor = Arc::clone(&lib.ingestor);
@@ -128,9 +130,14 @@ fn h46_the_executor_is_never_blocked() {
         "H46 longest tick gap: listing {listing:?}, hashing {hashing:?}, watch {watching:?}, \
          idle runtime {idle:?}"
     );
-    for gap in [listing, hashing, watching] {
-        assert!(gap <= Duration::from_millis(50), "{gap:?}");
+    for (what, gap) in [
+        ("listing", listing),
+        ("hashing", hashing),
+        ("watch", watching),
+    ] {
+        checks.record(what, gap, Duration::from_millis(50));
     }
+    checks.finish();
 }
 
 /// Working set of this process in bytes, read with `tasklist`.

@@ -160,6 +160,9 @@ struct Loop<'a> {
     rescan: bool,
     /// Path keys to compare at once (newly watched junctions, folders available again).
     urgent: Vec<String>,
+    /// A folder is available again: the pass that compares it is a run of its own and
+    /// reads the settings anew (ADR 0261).
+    reload: bool,
     cancel: &'a CancellationToken,
 }
 
@@ -182,6 +185,33 @@ impl Loop<'_> {
                 }
             }
         }
+    }
+
+    /// Reports the folders of `checked` whose state or spelling changed or that are new;
+    /// returns the path keys of those available now.
+    fn note_folders(&self, checked: &[FolderCheck]) -> Vec<String> {
+        let mut available = Vec::new();
+        for folder in checked {
+            let before = self.folders.iter().find(|f| f.key == folder.key);
+            if before.is_none_or(|b| b.state != folder.state || b.path != folder.path) {
+                (self.scope)(folder.event());
+                if folder.state == FolderState::Available {
+                    available.push(folder.key.clone());
+                }
+            }
+        }
+        available
+    }
+
+    /// The start of a run (ADR 0261): folders and exclusions are read anew from the
+    /// store and hold until the next run, also for single reports.
+    async fn reload(&mut self) -> Result<()> {
+        self.settings = self.ingestor.inner.store.settings().await?;
+        let checked = check_folders(&self.settings, self.cancel).await?;
+        self.note_folders(&checked);
+        self.folders = checked;
+        self.reload = false;
+        Ok(())
     }
 
     async fn run_pass(&mut self, filter: Option<Vec<String>>) -> Result<()> {
@@ -225,7 +255,7 @@ pub(crate) async fn watch(
     cancel: &CancellationToken,
 ) -> Result<()> {
     let ctx = RunCtx::new(progress);
-    // The scope this watch keeps until it is restarted.
+    // The scope of the first run; every later run reads it anew (ADR 0261).
     let settings = ingestor.inner.store.settings().await?;
     // Reports are collected from before the first synchronisation, so that nothing
     // changed meanwhile is lost (H35).
@@ -265,6 +295,7 @@ pub(crate) async fn watch(
         pending: HashMap::new(),
         rescan: false,
         urgent: Vec::new(),
+        reload: false,
         cancel,
     };
     let mut watches = watches;
@@ -298,25 +329,23 @@ pub(crate) async fn watch(
             state.rescan = false;
             next_rescan = now + timing.rescan;
             state.urgent.clear();
+            state.reload().await?;
             state.run_pass(None).await?;
             continue;
         }
         if now >= next_check {
             next_check = now + timing.folder_check;
             let checked = check_folders(&state.settings, cancel).await?;
-            for folder in &checked {
-                let before = state.folders.iter().find(|f| f.key == folder.key);
-                if before.is_none_or(|b| b.state != folder.state || b.path != folder.path) {
-                    (state.scope)(folder.event());
-                    if folder.state == FolderState::Available {
-                        state.urgent.push(folder.key.clone());
-                    }
-                }
-            }
+            let available = state.note_folders(&checked);
+            state.reload |= !available.is_empty();
+            state.urgent.extend(available);
             state.folders = checked;
             continue;
         }
         if !state.urgent.is_empty() {
+            if state.reload {
+                state.reload().await?;
+            }
             let urgent = std::mem::take(&mut state.urgent);
             state.run_pass(Some(urgent)).await?;
             continue;

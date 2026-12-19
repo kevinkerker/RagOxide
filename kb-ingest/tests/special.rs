@@ -961,6 +961,59 @@ fn h45_a_junction_that_cannot_be_opened_keeps_its_documents() {
     invariants(&lib, &[]).unwrap();
 }
 
+/// H45 (19), ADR 0256, 0259: a junction whose kind cannot be read (another handle holds
+/// it open through all six attempts, counted by the test hook) is `Unknown`: nothing
+/// below it is read, its documents stay, and it holds its target. Another junction to the
+/// same target, or into it, is not entered in this run. Case 1: `W\c` to the same
+/// target; case 2: `W\c` to a folder in it. Before the hold, `W\a` (the outer target or
+/// the smallest path key) is followed and `W\c` passed over.
+#[test]
+fn h45_19_a_junction_of_unknown_kind_holds_its_target() {
+    for other in ["D\\X", "D\\X\\Sub"] {
+        let lib = lib();
+        lib.files(&["D\\X\\notizen.md", "D\\X\\Sub\\faq.html"]);
+        lib.junction("W\\a", "D\\X");
+        lib.junction("W\\c", other);
+        lib.set_watched(&["W"]);
+        assert!(lib.sync().all_indexed());
+        let before = lib.library();
+        assert_eq!(
+            before,
+            lib_keys(&lib, &["W\\a\\Sub\\faq.html", "W\\a\\notizen.md"]),
+            "{other}"
+        );
+        lib.file("D\\X\\Sub\\budget.xlsx");
+        let held = hold_reparse_point(&lib.p("W\\a"));
+        let failed = Arc::new(AtomicU32::new(0));
+        let counted = Arc::clone(&failed);
+        kb_ingest::on_sharing_violation(&lib.p("W\\a"), move |attempt| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            attempt + 1 >= 6
+        });
+        for mode in [SyncMode::Normal, SyncMode::Full] {
+            let run = lib.sync_with(mode);
+            assert!(
+                run.removed().is_empty(),
+                "{other}, {mode:?}: {:?}",
+                run.results
+            );
+            assert_eq!(
+                lib.library(),
+                before,
+                "{other}, {mode:?}: {:?}",
+                run.results
+            );
+        }
+        drop(held);
+        assert_eq!(failed.load(Ordering::SeqCst), 6, "{other}: six attempts");
+        // Free again: the normal rules hold.
+        let run = lib.sync();
+        assert!(run.removed().is_empty(), "{other}: {:?}", run.results);
+        assert!(lib.is_indexed("W\\a\\Sub\\budget.xlsx"), "{other}");
+        invariants(&lib, &[]).unwrap();
+    }
+}
+
 /// H45, K53: passing over goes first. A hidden junction is passed over even while
 /// another handle holds it open (its kind is then unknown); its documents leave the
 /// library (R5 of the review).

@@ -1,6 +1,6 @@
 # Bericht Paket H, kb-ingest
 
-Stand 2026-12-12, nach der Nacharbeit zum ersten bis vierten Prüfdurchgang (Abschnitte „Nacharbeit nach dem … Prüfdurchgang“; Bau 2026-12-11). Zahlen in „Ergebnis der Prüfläufe“ gelten für den Stand nach der Nacharbeit zum vierten Prüfdurchgang (nur Tests). Gebaut nach `docs/abnahme-kb-ingest.md` Fassung 4 mit `docs/abnahme-kb-core.md` Fassung 12. Fassung 12 von `kb-core` (K49 bis K56, ADR 0188 bis 0194) ist auf `main` (f868d7f). Der Satz der Spezifikation, sie sei „noch nicht umgesetzt“, ist damit überholt. Worktree auf dem Branch `paket-h-kb-ingest`, ohne Commit.
+Stand 2026-12-12, nach der Nacharbeit zum ersten bis vierten Prüfdurchgang und nach der Nacharbeit zu `docs/abnahme-kb-ingest.md` Fassung 5 (Abschnitte „Nacharbeit nach …“; Bau 2026-12-11). Zahlen in „Ergebnis der Prüfläufe“ gelten für den Stand nach der Nacharbeit zum vierten Prüfdurchgang; die Zahlen nach Fassung 5 stehen im Abschnitt „Nacharbeit nach Fassung 5“. Gebaut nach `docs/abnahme-kb-ingest.md` Fassung 4 mit `docs/abnahme-kb-core.md` Fassung 12. Fassung 12 von `kb-core` (K49 bis K56, ADR 0188 bis 0194) ist auf `main` (f868d7f). Der Satz der Spezifikation, sie sei „noch nicht umgesetzt“, ist damit überholt. Worktree auf dem Branch `paket-h-kb-ingest`, ohne Commit.
 
 ## Was gebaut wurde
 
@@ -589,6 +589,158 @@ Grundlage: Prüfbericht `docs/pruefung/kb-ingest.md`, Abschnitt „Vierter Durch
 
 **Prüfläufe danach** (`CARGO_BUILD_JOBS=4`, bestehendes Target): `cargo fmt --all --check`, `clippy --workspace --all-targets --all-features -D warnings`, `clippy -p kb-ingest -D warnings` ohne Feature, `doc` mit `-D warnings` und `check --locked` sind sauber. `cargo test --workspace` endet mit Exit 0: 652 bestanden, 0 fehlgeschlagen, 4 ignoriert. `kb-ingest` allein: 119 bestanden, 1 ignoriert. Im Temp-Ordner liegt kein `kb-ingest-test-*`.
 
+## Nacharbeit nach Fassung 5
+
+Grundlage: `docs/abnahme-kb-ingest.md` Fassung 5 mit den Entscheidungen des Inhabers vom 2026-12-12 (ADR 0256 bis 0262, ADR 0285). Ausgangsstand ist der Branch `paket-h-kb-ingest` (cdb4850) mit `main` hineingemerged (e0ce09f); die Nacharbeit liegt uncommittet im Worktree. Geändert sind `src/process.rs`, `src/survey.rs` und `src/watch.rs`, dazu Tests, README und dieser Bericht. `Cargo.lock` und `kb-core` sind unverändert.
+
+### ADR 0256 (F13) und ADR 0257 (F2): keine Änderung am Code
+
+- **F13:** Der Rest bei gesperrten Junctions ist angenommen. Das README nennt ihn mit dem Wert der Prüfung (0,23 %) als bekannte Grenze.
+- **ADR 0257:** Ein Fehler von Speicher oder Index beendet nur den eigenen Aufruf; der Stand passt. Das README nennt jetzt den Rest: Dateien, die ein zweiter, am scheiternden Auftrag hängender Lauf schon begonnen hatte, stehen danach auf `Queued` ohne Hash. Belegt durch `h22_two_runs_on_one_failing_job_both_end_with_the_error` (NB1).
+
+### ADR 0258: Zeitprüfungen mit der Fremdlast als Parameter
+
+Neu ist `tests/common/load.rs` mit `TimeChecks`. Die Tests zu H46, H36 (a und b) und H39 nutzen es.
+
+- **Messung:** Gemessen wird über die Rohzähler des Prozessors (`Win32_PerfRawData_PerfOS_Processor`, `_Total`, über PowerShell und CIM, ohne übersetzte Zählernamen), einmal zu Beginn und einmal am Ende der Messung des Tests. Davon wird die Rechenzeit des eigenen Testprozesses abgezogen, geteilt durch die Zahl der logischen Prozessoren. Was bleibt, ist die Last anderer Prozesse.
+- **Bis 50 %** gelten die Grenzen: H46 50 ms; H36 und H39 15 s je Schritt; H39 1 s vom Abbruch bis zum Ende von `watch`.
+- **Darüber** prüft der Test nur das Verhalten. Er schreibt „time check left out, load of other processes … % > 50 %“ mit allen gemessenen Zeiten in die Ausgabe. Lässt sich die Last nicht messen, gelten die Grenzen.
+- **Obergrenze gegen Hängen:** Jede Wartestelle dieser Tests wartet höchstens 120 s (`common::HANG`) und wird dann rot.
+- **H38:** Auch die Grenze von 2 s für den Beginn der Verarbeitung läuft darüber, siehe ADR 0262 unten.
+
+### ADR 0259 (H45 (19)): Junction unbekannter Art belegt ihr Ziel
+
+In `src/survey.rs` kommt ein Eintrag der Art `Unknown` jetzt in die Runde seiner Tiefe, wie eine bekannte Junction.
+
+- **Ziel:** Es wird über `fs::junction_target` aufgelöst. Das folgt der Junction über `canonicalize` und öffnet den Analysepunkt selbst nicht, gelingt also auch, während er gesperrt ist.
+- **Gewinnt** der Eintrag die Runde (äußeres Ziel zuerst, sonst kleinster `path_key`), belegt er sein Ziel für den ganzen Lauf. Keine andere Junction auf dasselbe Ziel oder hinein wird betreten, auch nicht in späteren Runden (`held`).
+- **In jedem Fall** bleibt der Eintrag ein nicht lesbarer Ordner: Unter ihm wird nichts gelesen, und seine Dokumente bleiben.
+- **Ohne auflösbares Ziel** (fehlt, kein Ordner, Schleife) belegt er nichts.
+
+Neuer Test `special::h45_19_a_junction_of_unknown_kind_holds_its_target` mit zwei Fällen: `W\c` auf dasselbe Ziel wie `W\a`, und `W\c` auf einen Ordner im Ziel. `W\a` wird offen gehalten, und die Testhilfe zählt sechs gescheiterte Versuche.
+
+- **Während der Sperre:** Läufe mit `Normal` und `Full` entfernen nichts, und die Bibliothek bleibt gleich; neu ist sie nicht unter `W\c` doppelt.
+- **Nach der Freigabe:** Die neue Datei im Ziel kommt unter `W\a`.
+
+Damit entfällt die Dopplung auf Zeit (N1). Das README beschreibt die Regel, die Bestimmung des Ziels und den Fall ohne auflösbares Ziel.
+
+### ADR 0260 (F2, H22): Abgelehnter Datensatz ist ein Fehler der Datei
+
+In `src/process.rs` ist `Error::InvalidInput` aus jedem Schritt der Datei jetzt ein Fehler der Datei. Bisher galt das nur für `Index::add` und `Store::save_content`; jetzt auch für `Store::upsert_document`. Die Datei bekommt `Failed { kind: InvalidInput }` mit dem Text des Speichers, und der Lauf geht weiter.
+
+- **Datensatz `Queued` dieses Auftrags vorhanden:** `rejected` entfernt danach Chunks, dann Inhalt und Datensatz. Die Datei hat dann keinen eigenen Datensatz, wie bei einer vergebenen Kennung, und I1 und I2 gelten an jeder Stelle.
+- **Scheitert dabei** ein Schreibvorgang mit einem anderen Fehler, endet der Aufruf damit (wie bisher, mit `Halt`).
+- **Nicht lesbare Datei:** Sie war schon vorher `Failed { Io }` (H23); daran ändert sich nichts.
+
+Tests:
+
+- `process::h22_a_record_rejected_by_the_store_fails_only_that_file`, zwei Fälle mit je zwei Läufen:
+  - Eine neue Datei, deren erster Datensatz abgelehnt wird.
+  - Eine geänderte, eingelesene Datei, deren Datensatz `Indexed` am Ende abgelehnt wird, nachdem Index und Inhalt geschrieben waren.
+  - Geprüft wird jeweils: Ergebnis `Failed { InvalidInput }`, kein Datensatz, keine Treffer, kein Inhalt, die andere Datei eingelesen, I1 und I2 erfüllt.
+- **Grenze**, `process::h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version`:
+  - Lehnt der Speicher schon den ersten Datensatz `Queued` einer geänderten, eingelesenen Datei ab, bleibt deren alter Datensatz `Indexed` mit Chunks und Inhalt stehen. Das Ergebnis ist trotzdem `Failed { InvalidInput }`.
+  - Ihn ohne den Zwischenschritt `Queued` zu entfernen, hinterließe bei einem Schnitt Chunks ohne Datensatz oder einen Datensatz `Indexed` ohne Chunks (F3).
+  - Fassung 5 sagt „ohne eigenen Datensatz“. In diesem Fall weicht H davon ab, siehe „Offen“.
+
+### ADR 0261 (H36): Umfang je Durchlauf neu
+
+In `src/watch.rs` liest `watch` Ordner und Ausschlüsse zu Beginn jedes Durchlaufs neu (`Loop::reload`): vor dem Abgleich nach verlorenen Meldungen und vor dem stündlichen (beide ein Zweig), und vor dem Abgleich eines Ordners, der wieder verfügbar ist.
+
+- **Was neu gelesen wird:** Die Ordner werden dabei neu geprüft, und geänderte oder neue Ordner werden gemeldet.
+- **Meldungen dazwischen:** Durchgänge einzelner Meldungen behalten den Umfang des letzten Durchlaufs.
+- **Ausschlüsse:** Veraltete Ausschlüsse streicht weiter nur der erste Abgleich (Schritt 2).
+- **`sync`** liest die Einstellungen ohnehin bei jedem Aufruf.
+
+Tests:
+
+- **H36 (a), neu, `h36_a_the_next_run_of_watch_takes_the_changed_exclusions`:** Während `watch` läuft, wird `faq.html` ausgeschlossen und `notizen.md` wieder aufgenommen, und beide werden geändert.
+  - Die Meldung von `faq.html` wird noch im alten Umfang eingelesen; `notizen.md` bekommt keinen Datensatz.
+  - Nach dem nächsten Durchlauf (Abgleich nach F1, im Test alle 5 s) ist `faq.html` entfernt und `notizen.md` eingelesen, ohne Neustart.
+- **H36 (b), umbenannt aus dem bisherigen H36, `h36_b_after_a_restart_the_new_scope_holds_at_once`:** Nach einem Neustart gilt der neue Umfang sofort.
+
+**Abweichung vom Rustdoc:** Bis `kb-core` Fassung 13 (K66) auf `main` ist, steht in `Ingestor::watch` noch „A running `watch` keeps the scope it started with“. H folgt ADR 0261 und weicht damit bis dahin vom Wortlaut ab. README, Abschnitt `watch` und die Zuordnung der Zusagen nennen das.
+
+**Nicht eigens getestet:** das Neulesen vor dem Abgleich eines wieder verfügbaren Ordners. Es nutzt dieselbe Funktion `reload` wie der getestete Zweig.
+
+### ADR 0262 und 0285 (H38): Beginn der Verarbeitung
+
+`watch::h38_five_thousand_files_at_once_are_all_read_slow` startet `watch` jetzt mit eigenem Rückruf und nimmt den Zeitpunkt des ersten Ereignisses `Queued` der ersten geschriebenen Datei.
+
+- **Geprüft:** Dieser Zeitpunkt liegt höchstens 2 s nach dem Ende ihrer Ruhezeit (Schreibzeitpunkt plus Ruhezeit des Tests, 300 ms). Die übrigen Prüfungen (alle 5.000 eingelesen, keine doppelt) bleiben.
+- **Grenze unter Last (Entscheidung des Baus):** Die Grenze von 2 s ist eine Zeitprüfung wie die nach ADR 0258 und läuft über `TimeChecks`. Über 50 % Fremdlast entfällt sie mit Vermerk. Grund: Im ersten Lastnachweis mit echter Last (87 %) begann die Verarbeitung in einer von zehn Runden erst 2,6 s nach der Ruhezeit, und der Test war rot. ADR 0258 nennt H38 nicht; siehe „Offen“.
+- **Beginn vor dem Ende der Ruhezeit:** In manchen Runden steht 0 ns. Dann hat schon der erste Abgleich von `watch`, der unter Last länger läuft, die erste Datei beim Auflisten gefunden.
+- **Durchsatz:** Er wird ausgegeben, ohne Zielwert. Werte siehe „Zeitabhängige Tests unter Last nach Fassung 5“.
+
+### Gegenproben nach Fassung 5
+
+Gleiches Verfahren wie oben. Gebrochen wird jeweils eine Stelle; danach ist die Quelle wieder hergestellt.
+
+| Nr. | Bruch | Ergebnis |
+|---|---|---|
+| 33 | Zweig für `InvalidInput` in `process` greift nicht mehr | rot: `h22_a_record_rejected_…` (Aufruf endet mit dem Fehler) |
+| 34 | `rejected` entfernt nie | rot: derselbe Test (Datensatz bleibt) |
+| 35 | alter Stand: `Unknown` kommt nicht in die Runde | rot: `h45_19_…`, Fall „gleiches Ziel“ (`W\c` betreten, Dopplung) |
+| 36 | Gewinner unbekannter Art belegt sein Ziel nicht | rot: `h45_19_…`, Fall „Ziel darin“ (`W\c` betreten) |
+| 37 | kein `reload` im Zweig des Abgleichs nach F1 und F9 | rot: `h36_a_…` (nach 120 s, `faq.html` bleibt) |
+| 38 | Ruhezeit zehnfach | rot: `h38_five_thousand_…` (Beginn mehr als 2 s nach der Ruhezeit); erneut rot, nachdem die Grenze auf `TimeChecks` umgestellt war (Fremdlast unter 50 %) |
+| 38b | wie 38, dazu Schwelle 101 %, die Grenze gilt also immer | rot: derselbe Test |
+| 39 | Grenze von H46 1 ms statt 50 ms | grün, wie es sein soll: Die Fremdlast lag bei der Gegenprobe über 50 % (paralleler Lauf eines anderen Pakets), die Zeitprüfung entfiel mit Vermerk |
+| 39b | wie 39, dazu Schwelle 101 %, die Grenze gilt also immer | rot: `h46_…` (Lücke über 1 ms) |
+| 40 | `rejected` entfernt jeden Datensatz | rot: `h22_a_rejected_first_record_…` (Datensatz fehlt) |
+| 1 bis 32 | wie in den Tabellen oben | alle rot. Die Muster von 30 und 32 waren nicht mehr eindeutig (`halt.fail` steht jetzt auch im Zweig für `InvalidInput`) und zeigen jetzt auf die Stelle vor `after_cancel`; der Bruch ist derselbe |
+
+Die Gegenproben liefen vor `cargo fmt`; das Formatieren hat danach nur Zeilen umgebrochen (`survey.rs`, Tests).
+
+### Zeitabhängige Tests unter Last nach Fassung 5
+
+**Befund zu den bisherigen Lastläufen:** Die Hilfsskripte der früheren Lastläufe ließen jeden Lastprozess in jeder Schleife `multiprocessing.Event.is_set()` abfragen. Das nimmt eine Sperre, die alle Prozesse teilen. Die Prozesse warteten deshalb fast nur aufeinander.
+
+- **Gemessen:** 20 solche Prozesse verbrauchten in 3 s zusammen 2,8 s Rechenzeit, also etwa einen logischen Prozessor; die Auslastung lag bei 30 bis 40 %.
+- **Folge:** Die Angaben „22 bzw. 44 Prozesse lasten alle Prozessoren aus“ in den Abschnitten zur ersten bis vierten Nacharbeit stimmen nicht. Die Läufe dort waren grün, aber unter deutlich geringerer Last als angegeben.
+- **Korrektur:** Jetzt fragt jeder Lastprozess die Sperre nur alle 2 Millionen Schritte ab. 20 Prozesse lasten den Rechner (22 logische Prozessoren) damit zu 91 % aus, gemessen über dieselben Zähler wie die Tests.
+
+**Nachweis nach ADR 0258:** Ablauf am 2026-12-12, Debug-Bau, mit 20 Lastprozessen. Zehn Runden über `executor`, `watch` und `watch_pieces`, jeweils mit `--no-fail-fast --nocapture`.
+
+- **Ergebnis:** alle zehn Runden grün, 92 bis 126 s je Runde.
+- **Gemessene Fremdlast:** 83 bis 87 %. In allen 50 Zeitprüfungen (H46, H36 a, H36 b, H39, H38, je Runde) entfiel die Zeitgrenze, jeweils mit Vermerk und Wert in der Ausgabe.
+- **Vorlauf:** Ein erster Durchgang mit echter Last (vor der Umstellung von H38 auf `TimeChecks`) war in Runde 5 rot. Die Verarbeitung begann dort 2,6 s nach der Ruhezeit; die übrigen neun Runden waren grün. Daraus folgt die Umstellung, siehe ADR 0262 oben.
+- **Ohne nennenswerte Fremdlast** gelten die Grenzen. Belegt durch die Gegenproben 38 und 39b, die rot werden, und durch den vollen Lauf unten.
+
+| Messwert | Grenze bis 50 % Fremdlast | 20 Lastprozesse, 10 Runden (Fremdlast 83–87 %) |
+|---|---|---|
+| H46 längste Lücke: Auflisten / Hashen / `watch` | 50 ms | 38–55 / 37–83 / 20–66 ms |
+| H46 Vergleich ohne Arbeit | – | 37–78 ms |
+| H36 (a) nächster Durchlauf (Abgleich alle 5 s) | 15 s | 4,51–4,61 s |
+| H36 (a) erster Abgleich | 15 s | 93–194 ms |
+| H39 erster Abgleich / Ende nach dem Abbruch | 15 s / 1 s | 54–168 ms / 0,63–0,84 ms |
+| H38 Beginn nach der Ruhezeit | 2 s | 23–80 ms |
+| H38 5.000 Dateien geschrieben / eingelesen | – | 3,3–7,8 s / 24,1–39,6 s |
+| H38 Durchsatz | ohne Zielwert | 126–208 Dateien/s |
+
+Ohne die Last der Lastprozesse, aber während parallel die Tests von Paket J liefen (Fremdlast 60 bis 69 %), lag der Durchsatz von H38 bei 200 Dateien/s. Die Verarbeitung begann 47 ms nach der Ruhezeit.
+
+### Prüfläufe nach Fassung 5
+
+Alle Läufe am 2026-12-12 im Worktree, mit `CARGO_BUILD_JOBS=6` und `CARGO_TARGET_DIR` als Windows-Pfad mit Backslashes:
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | sauber |
+| `cargo clippy -p kb-ingest -- -D warnings` (ohne `test-support`) | sauber |
+| `RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps` | ohne Warnung |
+| `cargo test --workspace` | Exit 0; 855 bestanden, 0 fehlgeschlagen, 4 ignoriert (mit C, D, F und L) |
+| `cargo test -p kb-ingest` (Anteil im Lauf oben) | 123 bestanden, 1 ignoriert: Einheitentests 6, `cancel` 11, `contract` 2, `executor` 4 (+1 ignoriert), `mock_parity` 1, `process` 25, `progress` 7, `scope` 16, `special` 38, `watch` 12, `watch_pieces` 1 |
+| `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok`, ohne Ausnahme; 87 Warnungen zu doppelten Versionen (Stufe `warn` in `deny.toml`) |
+| `cargo build --locked` | sauber, `Cargo.lock` unverändert |
+
+Neu sind vier Tests (119 auf 123): zwei zu H22, einer zu H45 (19) und einer zu H36 (a); H36 (b) ist der bisherige Test zu H36, umbenannt. Dazu kommt die Testhilfe `tests/common/load.rs`. `src/` hat jetzt 2.890 Zeilen.
+
+Den Rest des Vertrags (`kb-core` Fassung 13, K66) ändert H nicht; ein Änderungsantrag an `kb-core` ergibt sich aus Fassung 5 nicht.
+
+Nach allen Läufen liegt kein `kb-ingest-test-*` im Temp-Ordner. Vier Ordner, die der abgebrochene erste Lastlauf hinterlassen hatte, sind gelöscht.
+
 ## Nicht geprüft und warum
 
 - **H44, echter Platzhalter eines Cloud-Speichers:** NICHT TESTBAR im Rahmen des Pakets, der Test lief nicht. Ein Platzhalter entsteht nur im synchronisierten Ordner eines Cloud-Dienstes, und die Tests dürfen nichts außerhalb ihrer Testordner berühren (H05). In einem Temp-Ordner lässt sich ohne den Cloud-Dienst keiner anlegen. Belegt ist der Fall über das Attribut „Offline“ (`attrib +O`), das `only_online` gleich behandelt, und über den Einheitentest für alle drei Attribute.
@@ -597,26 +749,28 @@ Grundlage: Prüfbericht `docs/pruefung/kb-ingest.md`, Abschnitt „Vierter Durch
 - **Netzlaufwerke, FAT-Laufwerke, Ruhezustand:** nicht getestet, kein solches Laufwerk im Test. Steht unter „Bekannte Grenzen“ im README.
 - **Überlauf der Windows-Überwachung:** Er lässt sich nicht gezielt auslösen. Der Pfad „Meldungen verloren“ ist über `pause_reports` (H41) und den Test mit 5.000 Dateien belegt, nicht über eine echte Überlaufmeldung.
 - **macOS und Linux:** nicht gebaut und nicht getestet (ADR 0056). Die Integrationstests sind `#[cfg(windows)]`, außer `contract.rs`.
-- **`cargo deny check`:** lokal nicht installiert, Lizenzen aus `cargo metadata` (oben). Läuft in der CI.
+- **`cargo deny check`:** bis zur vierten Nacharbeit lokal nicht installiert; nach Fassung 5 gelaufen und grün (siehe dort).
+- **Neulesen des Umfangs vor dem Abgleich eines wieder verfügbaren Ordners (ADR 0261):** kein eigener Test, dieselbe Funktion wie im getesteten Zweig.
+- **Zeitgrenzen bei Fremdlast über 50 %:** entfallen nach ADR 0258; in diesen Läufen ist nur das Verhalten geprüft.
 
 ## Offen
 
-Zur Entscheidung des Inhabers; die Empfehlungen stehen in den Abschnitten „Nacharbeit nach dem ersten Prüfdurchgang“ (Teil „Offen gelassen“), „… zweiten …“ und „… dritten Prüfdurchgang“:
+Entschieden am 2026-12-12 und umgesetzt (Abschnitt „Nacharbeit nach Fassung 5“): V1 (ADR 0258), V5 (ADR 0261), O1 (ADR 0260), F13 (ADR 0256), N1 (ADR 0259), N5 (ADR 0257), H38 (ADR 0262, 0285).
 
-- **V1, H46 auf belasteter Maschine:** Wortlaut von H46 und Robustheit in der CI. Die Grenze von 50 ms bleibt.
-- **V5, Umfang von `watch` nach einem gestrichenen Ausschluss.**
-- **O1, `InvalidInput` aus `Store::upsert_document`.**
-- **F13, Restpunkt von B2:** Die Prüfung der Art einer Junction öffnet den Analysepunkt weiter kurz ohne Freigabe für andere (Prüfer: 0,23 % gescheiterte Öffnungen anderer Programme).
-- **N1, gesperrte Junction mit Geschwistern auf dasselbe Ziel:** Dopplung auf Zeit, im README als Grenze beschrieben, Verhalten unverändert.
+Zur Entscheidung des Inhabers:
+
+- **Grenze zu ADR 0260:** Lehnt der Speicher schon den ersten Datensatz `Queued` einer geänderten, eingelesenen Datei ab, bleibt deren alte Fassung `Indexed` stehen, mit Ergebnis `Failed { InvalidInput }`. Fassung 5 sagt „ohne eigenen Datensatz“; das ginge nur unter Verletzung von F3 bei einem Schnitt. Empfehlung: so in F2 als Ausnahme aufnehmen. `kb-store` lehnt einen Datensatz nur ab, wenn ein anderer Datensatz den Pfad schon hat, der Pfad relativ ist oder sich nicht speichern lässt; bei einer eingelesenen Datei, deren alter Datensatz denselben Pfad und dieselbe Kennung trägt, tritt das praktisch nicht auf.
+- **H38 unter Fremdlast:** Der Bau wendet ADR 0258 auch auf die Grenze von 2 s für den Beginn der Verarbeitung an, weil sie bei 87 % Fremdlast einmal in zehn Runden überschritten wurde (2,6 s). Empfehlung: H38 in ADR 0258 aufnehmen. Andernfalls bleibt die Grenze hart, und der Test kann auf einem voll belasteten Rechner rot werden.
+- **Frühere Lastnachweise ohne echte Last:** siehe „Zeitabhängige Tests unter Last nach Fassung 5“. Die Lastläufe bis zur vierten Nacharbeit haben den Rechner nicht wie angegeben ausgelastet.
 - **V8, Hinweis:** `junction` aktiviert bei `PermissionDenied` ein Recht im Token des Prozesses.
-- **N5, Frage zu F2:** Gilt eine Datei, die nach dem Fehler einer anderen Datei, aber vor dem Ende des Aufrufs beginnt, als „Datei in Arbeit“? Umgesetzt ist als Entscheidung der Nacht die sicherere Lesart: Nach dem Fehler beginnt keine wartende Datei mehr. Empfehlung: so in F2 klarstellen. Bleibt die Frage mit „ja“ beantwortet, kann `Halt` entfallen; kein Kriterium hängt daran.
+- **Vertrag bis Fassung 13:** Bis K66 auf `main` ist, weicht H in `watch` vom Wortlaut „keeps the scope it started with“ ab (ADR 0261 geht vor).
 
 Außerdem:
 
-- **H38 „innerhalb von 2 s“:** Das Schreiben der 5.000 Dateien dauert auf diesem Rechner 2,0 bis 2,4 s, unter Last bis 3,3 s (Auslegung 10).
+- **H38:** Geprüft ist der Beginn der Verarbeitung nach ADR 0285. Das Schreiben der 5.000 Dateien dauert auf diesem Rechner 2,0 bis 2,4 s, unter voller Last bis 7,8 s (Auslegung 10); daran hängt kein Kriterium mehr.
 - **Kandidaten an `kb-core`:** siehe Abschnitt „Änderungsantrag an `kb-core`“, beide zur Entscheidung des Inhabers, keiner bindet H.
-- **Unabhängige Prüfung:** Der erste Durchgang ergab FAIL (B1, B2), der zweite FAIL (B3), der dritte FAIL (B4, dazu N5). Der vierte bestätigte B4 und N5 für einen Lauf und fand die Testlücken NB1 und NB2, nachgezogen nach dem vierten Durchgang. Eine erneute Prüfung steht aus (ADR 0006).
-- **Basis des Branches:** `main` ist seit dem Start um einen Doku-Commit weiter (3d06d93, Prüfbericht Paket L). Gegenüber der Basis f868d7f sind nur `kb-ingest/` und `Cargo.lock` geändert. `git diff main` ohne drei Punkte zeigt deshalb zusätzlich `docs/pruefung/ui-library.md`; das gehört nicht zu diesem Paket.
+- **Unabhängige Prüfung:** Der erste Durchgang ergab FAIL (B1, B2), der zweite FAIL (B3), der dritte FAIL (B4, dazu N5). Der vierte bestätigte B4 und N5 für einen Lauf und fand die Testlücken NB1 und NB2, nachgezogen nach dem vierten Durchgang. Eine erneute Prüfung nach Fassung 5 steht aus (ADR 0006).
+- **Basis des Branches:** `main` ist hineingemerged (e0ce09f). Die Nacharbeit nach Fassung 5 ändert nur Dateien unter `kb-ingest/` und liegt uncommittet im Worktree.
 
 ## Aufgeräumt
 

@@ -4,10 +4,13 @@
 #![allow(dead_code)]
 
 mod fast;
+mod load;
 mod track;
 
 #[allow(unused_imports)]
 pub use fast::*;
+#[allow(unused_imports)]
+pub use load::*;
 #[allow(unused_imports)]
 pub use track::*;
 

@@ -48,6 +48,9 @@ struct FoundJunction {
     holder: String,
     /// Resolved target, `None` if it is missing.
     target: Option<PathBuf>,
+    /// The kind of the entry could not be read (`EntryKind::Unknown`): nothing below it
+    /// is read, but it holds its target like a followed junction (ADR 0259).
+    unknown: bool,
 }
 
 /// A watched folder as step 1 found it.
@@ -75,6 +78,9 @@ pub(crate) struct Survey<'a> {
     targets: Vec<String>,
     /// Path keys of the resolved folders entered through a followed junction.
     entered: BTreeSet<String>,
+    /// Path keys of the targets held by an entry of unknown kind (ADR 0259): neither
+    /// they nor anything in them is entered through another junction in this run.
+    held: Vec<String>,
     /// What was seen, by path key of the path through junctions.
     seen: BTreeMap<String, Seen>,
     /// Files to process, each path key once (F7: the canonical path that comes first
@@ -112,6 +118,7 @@ impl<'a> Survey<'a> {
             excluded_resolved: resolved_keys(&settings.excluded),
             targets: Vec::new(),
             entered: BTreeSet::new(),
+            held: Vec::new(),
             seen: BTreeMap::new(),
             present: Vec::new(),
             followed: Vec::new(),
@@ -218,8 +225,19 @@ impl<'a> Survey<'a> {
                 !self.settings.in_scope(&child) || name.is_none() || entry.hidden || entry.system;
             if !passed_over && entry.kind == EntryKind::Unknown {
                 // Junction or symbolic link, the check could not tell: like a folder that
-                // cannot be read, the documents below it stay.
-                self.seen.entry(child_key).or_insert(Seen::Unreadable);
+                // cannot be read, the documents below it stay. Its target, resolved
+                // without opening the entry itself, is decided in the round like that
+                // of a junction (ADR 0259).
+                self.seen
+                    .entry(child_key.clone())
+                    .or_insert(Seen::Unreadable);
+                found.push(FoundJunction {
+                    target: fs::junction_target(&entry.path),
+                    path: child,
+                    key: child_key,
+                    holder: physical_key.clone(),
+                    unknown: true,
+                });
                 continue;
             }
             let skipped = passed_over
@@ -247,6 +265,7 @@ impl<'a> Survey<'a> {
                     path: child,
                     key: child_key,
                     holder: physical_key.clone(),
+                    unknown: false,
                 }),
                 EntryKind::Symlink | EntryKind::Unknown => {}
             }
@@ -260,7 +279,8 @@ impl<'a> Survey<'a> {
         let mut remaining: Vec<(String, PathBuf, FoundJunction)> = Vec::new();
         for junction in round {
             let Some(target) = junction.target.clone() else {
-                // Missing target: followed, a directory that could not be read.
+                // Missing target: followed, a directory that could not be read. An entry
+                // of unknown kind without a target holds nothing.
                 self.seen.insert(junction.key, Seen::Unreadable);
                 continue;
             };
@@ -269,9 +289,13 @@ impl<'a> Survey<'a> {
                 || self.excluded_resolved.iter().any(|e| key_within(&t, e))
                 || key_within(&junction.holder, &t)
                 || self.entered.contains(&t)
+                || self.held.iter().any(|h| key_within(&t, h))
                 || fs::is_volume_root(&target);
             if skip {
-                self.seen.insert(junction.key, Seen::Skipped);
+                // An entry of unknown kind stays a folder that cannot be read.
+                if !junction.unknown {
+                    self.seen.insert(junction.key, Seen::Skipped);
+                }
             } else {
                 remaining.push((t, target, junction));
             }
@@ -281,7 +305,9 @@ impl<'a> Survey<'a> {
         let mut winners: Vec<(String, PathBuf, FoundJunction)> = Vec::new();
         for candidate in remaining {
             if winners.last().is_some_and(|w| w.0 == candidate.0) {
-                self.seen.insert(candidate.2.key, Seen::Skipped);
+                if !candidate.2.unknown {
+                    self.seen.insert(candidate.2.key, Seen::Skipped);
+                }
             } else {
                 winners.push(candidate);
             }
@@ -290,8 +316,16 @@ impl<'a> Survey<'a> {
         // the round is not followed.
         winners.sort_by_cached_key(|w| (Path::new(&w.0).components().count(), w.0.clone()));
         for (t, target, junction) in winners {
-            if self.entered.contains(&t) {
-                self.seen.insert(junction.key, Seen::Skipped);
+            if self.entered.contains(&t) || self.held.iter().any(|h| key_within(&t, h)) {
+                if !junction.unknown {
+                    self.seen.insert(junction.key, Seen::Skipped);
+                }
+                continue;
+            }
+            if junction.unknown {
+                // Holds its target for this run; nothing below it is read.
+                self.targets.push(t.clone());
+                self.held.push(t);
                 continue;
             }
             self.targets.push(t);

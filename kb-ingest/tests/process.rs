@@ -827,6 +827,89 @@ fn h22_invalid_input_from_store_or_index_fails_only_that_file() {
     }
 }
 
+/// H22, F2 (ADR 0260): the store rejects the record of a file with `InvalidInput`. The
+/// file fails with an event and a result `Failed { InvalidInput }` and keeps no record of
+/// its own, like a file whose id is taken; the run goes on, and the file takes part in
+/// the next run again. For a new file the first record is rejected; for an indexed file
+/// the record `Indexed` at the end, after index and content were written, which go again.
+#[test]
+fn h22_a_record_rejected_by_the_store_fails_only_that_file() {
+    for at_the_end in [false, true] {
+        let hooks = Arc::new(Hooks::default());
+        let lib = single(&hooks);
+        let id = doc_id(&lib.p("W\\faq.html"));
+        if at_the_end {
+            assert!(lib.sync().all_indexed());
+            lib.modify("W\\faq.html");
+        }
+        hooks.set(move |c| match c {
+            Call::Upsert(name, status)
+                if name == "faq.html"
+                    && (!at_the_end || matches!(status, DocumentStatus::Indexed { .. })) =>
+            {
+                Err(Error::InvalidInput("record rejected".into()))
+            }
+            _ => Ok(()),
+        });
+        for run in 0..2 {
+            let outcome = lib
+                .try_sync(SyncMode::Normal)
+                .unwrap_or_else(|e| panic!("at the end {at_the_end}, run {run}: {e}"));
+            assert_eq!(
+                failed_kind(outcome.status(&lib.p("W\\faq.html"))),
+                Some(ErrorKind::InvalidInput),
+                "at the end {at_the_end}, run {run}"
+            );
+            assert!(
+                lib.record("W\\faq.html").is_none(),
+                "at the end {at_the_end}"
+            );
+            assert!(lib.hits_of(&id).is_empty(), "at the end {at_the_end}");
+            assert!(lib.content(&id).is_none(), "at the end {at_the_end}");
+            assert!(lib.is_indexed("W\\notizen.md"), "at the end {at_the_end}");
+            invariants(&lib, &[]).expect("I1, I2");
+        }
+    }
+}
+
+/// H22, F2 (ADR 0260), limit: the store rejects already the record `Queued` of a changed,
+/// indexed file. The file fails with `Failed { InvalidInput }`, the run goes on, but the
+/// old record `Indexed` keeps its chunks and content: removing them without the step
+/// `Queued` would leave chunks without a record or an indexed record without chunks at a
+/// cut (I1, I2, F3).
+#[test]
+fn h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version() {
+    let hooks = Arc::new(Hooks::default());
+    let lib = single(&hooks);
+    let id = doc_id(&lib.p("W\\faq.html"));
+    assert!(lib.sync().all_indexed());
+    let before = lib.record("W\\faq.html").expect("indexed");
+    let hits = lib.hits_of(&id).len();
+    assert!(hits > 0);
+    lib.modify("W\\faq.html");
+    hooks.set(|c| match c {
+        Call::Upsert(name, _) if name == "faq.html" => {
+            Err(Error::InvalidInput("record rejected".into()))
+        }
+        _ => Ok(()),
+    });
+    for run in 0..2 {
+        let outcome = lib
+            .try_sync(SyncMode::Normal)
+            .unwrap_or_else(|e| panic!("run {run}: {e}"));
+        assert_eq!(
+            failed_kind(outcome.status(&lib.p("W\\faq.html"))),
+            Some(ErrorKind::InvalidInput),
+            "run {run}"
+        );
+        assert_eq!(lib.record("W\\faq.html"), Some(before.clone()), "run {run}");
+        assert_eq!(lib.hits_of(&id).len(), hits, "run {run}");
+        assert!(lib.content(&id).is_some(), "run {run}");
+        assert!(lib.is_indexed("W\\notizen.md"), "run {run}");
+        invariants(&lib, &[]).expect("I1, I2");
+    }
+}
+
 /// H23: a file of 0 bytes, a locked file, a file without read right.
 #[test]
 fn h23_empty_locked_and_unreadable_files_fail_alone() {

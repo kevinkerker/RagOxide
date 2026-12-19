@@ -70,9 +70,11 @@ Fehler dieser Datei sind `Failed` mit der Kategorie des Fehlers, und der Lauf ge
 - Eine Datei, die vor dem Lesen verschwindet (F5), ergibt `NotFound` mit „file vanished before it was read“.
 - Eine Datei, die sich während des Lesens ändert (F4), wird bis zu zweimal erneut verarbeitet. Danach ist sie `Io` mit „file kept changing while it was read“.
 - Eine Datei, deren Inhalt nur online liegt, ist `Io` mit „file content is only available online“.
-- `Error::InvalidInput` aus `Index::add` oder `Store::save_content` zählt als Fehler dieser Datei.
+- `Error::InvalidInput` aus `Index::add`, `Store::save_content` oder `Store::upsert_document` zählt als Fehler dieser Datei (ADR 0260).
+  - **Datensatz abgelehnt:** Lehnt der Speicher einen Datensatz der Datei ab, bekommt sie Ereignis und Ergebnis `Failed { kind: InvalidInput }` mit dem Text des Speichers und behält keinen eigenen Datensatz, wie bei einer vergebenen Kennung. Steht schon der Datensatz `Queued` dieses Auftrags, entfernt H danach Chunks, dann Inhalt und Datensatz (I1 und I2 gelten an jeder Stelle). Die Datei nimmt am nächsten Lauf wieder teil.
+  - **Grenze:** Lehnt der Speicher schon den ersten Datensatz `Queued` einer geänderten, eingelesenen Datei ab, bleibt deren alter Datensatz `Indexed` mit Chunks und Inhalt stehen. Ihn ohne den Zwischenschritt `Queued` zu entfernen, ließe bei einem Schnitt Chunks ohne Datensatz oder einen Datensatz `Indexed` ohne Chunks zurück (F3).
 
-Alle übrigen Fehler von `Store` und `Index`, auch `StorageFull`, beenden den Aufruf mit diesem Fehler. Die Datei in Arbeit steht danach im Zustand nach einem Abbruch, sofern der Speicher das noch zulässt. Die übrigen Aufträge des Laufs halten an: Die Dateien, die gerade einen Platz haben, kommen in den Zustand nach einem Abbruch; Dateien, die nur auf einen Platz warten, bleiben unverändert. Dafür stoppt der scheiternde Auftrag die übrigen Dateien seines Laufs, bevor er aufräumt und seinen Platz freigibt (`pass::Halt`, N5). Hängt ein zweiter Lauf am scheiternden Auftrag, bekommt er den Fehler mit dessen Ende; seine eigenen wartenden Dateien hält er erst dann an.
+Alle übrigen Fehler von `Store` und `Index`, auch `StorageFull`, beenden den Aufruf mit diesem Fehler. Die Datei in Arbeit steht danach im Zustand nach einem Abbruch, sofern der Speicher das noch zulässt. Die übrigen Aufträge des Laufs halten an: Die Dateien, die gerade einen Platz haben, kommen in den Zustand nach einem Abbruch; Dateien, die nur auf einen Platz warten, bleiben unverändert. Dafür stoppt der scheiternde Auftrag die übrigen Dateien seines Laufs, bevor er aufräumt und seinen Platz freigibt (`pass::Halt`, N5). Hängt ein zweiter Lauf am scheiternden Auftrag, bekommt er den Fehler mit dessen Ende; seine eigenen wartenden Dateien hält er erst dann an. **Rest (ADR 0257):** Dateien, die dieser zweite Lauf schon begonnen hatte, stehen danach im Zustand nach einem Abbruch (`Queued` ohne Hash), obwohl der Fehler nicht ihr eigener war. Das ist zulässig; I1 und I2 gelten weiter, und der nächste Lauf nimmt sie auf.
 
 Die Texte, die das Crate selbst bildet, sind englisch, nennen Pfad und Ursache und enthalten keinen Dateiinhalt (H24).
 
@@ -86,7 +88,7 @@ Wird das Future von `sync` oder `watch` fallen gelassen, fallen alle Aufträge m
 
 ## `watch` (F8, F9, ADR 0177)
 
-`watch` liest die Einstellungen einmal und behält diesen Umfang bis zum Neustart. Die Überwachung des Betriebssystems richtet es vor dem ersten Abgleich ein, damit nichts verloren geht (H35). Der erste Abgleich läuft wie `sync` mit `Normal`. Danach:
+`watch` liest Ordner und Ausschlüsse zu Beginn jedes Durchlaufs neu aus `Store::settings` (ADR 0261, H36): beim ersten Abgleich, beim Abgleich nach verlorenen Meldungen, beim stündlichen Abgleich und beim Abgleich eines wieder verfügbaren Ordners. Bis zum nächsten Durchlauf gilt dieser Umfang, auch für die Durchgänge einzelner Meldungen. Nach einem Neustart gilt der neue Umfang sofort. Der Rustdoc von `kb-core` sagt bis Fassung 13 (K66) noch „A running `watch` keeps the scope it started with“; H folgt ADR 0261. Die Überwachung des Betriebssystems richtet es vor dem ersten Abgleich ein, damit nichts verloren geht (H35). Der erste Abgleich läuft wie `sync` mit `Normal`. Danach:
 
 - **Meldungen:** Jeder gemeldete Pfad wartet seine Ruhezeit ab (F8: 2 s ohne weitere Meldung). Was danach fällig ist, wird in einem Durchgang über genau diese Pfade abgeglichen, mit den Regeln von `sync` und einer Bündelung von 200 ms. Ein Pfad in seiner Ruhezeit nimmt an keinem Durchgang teil.
 - **Verlorene Meldungen:** Ein Überlauf, ein Fehler der Überwachung oder eine Meldung „neu aufsetzen“ löst einen Abgleich aller Ordner mit `Normal` aus (F9).
@@ -101,7 +103,7 @@ Wird das Future von `sync` oder `watch` fallen gelassen, fallen alle Aufträge m
 - **Fehler:** Fehler von Speicher oder Index beenden `watch` mit dem Fehler. Fehler einzelner Dateien und Ordner sind Ereignisse.
 - **Abbruch:** Nach dem Abbruch endet `watch` mit `Ok(())`.
 
-Ausschlüsse streicht `watch` nur im ersten Abgleich. Ändern sich Ordner oder Ausschlüsse, startet die App `watch` neu (H36).
+Veraltete Ausschlüsse streicht `watch` nur im ersten Abgleich (Schritt 2). Geänderte Ordner und Ausschlüsse wirken ab dem nächsten Durchlauf; wer sie sofort wirken lassen will, startet `watch` neu (H36).
 
 ## Kennungen und Kollision (ADR 0172, H14)
 
@@ -126,7 +128,7 @@ Nicht gelesen, aber geführt werden Dateien, deren Inhalt nur online liegt (ADR 
 
 Junction und symbolischen Link unterscheidet H über die Art des Analysepunkts mit dem Crate `junction`, ohne `unsafe` im Paket. `DirEntry::file_type()` meldet beide als `is_symlink`.
 
-**Prüfung der Art (`fs::link_kind`):** Das Crate `junction` öffnet den Analysepunkt selbst ohne Freigabe für andere. Hält ihn gerade ein anderer Lauf oder ein anderes Programm offen, scheitert das mit einer Freigabeverletzung. H versucht es dann bis zu sechsmal mit kurzen Pausen (1 bis 32 ms). Nur die Antwort „kein Mount Point“ macht den Eintrag zum symbolischen Link. Jeder andere Fehler, auch eine Freigabeverletzung nach dem letzten Versuch, lässt die Art offen: Der Eintrag zählt wie ein nicht lesbarer Ordner, und die Dokumente darunter bleiben. Lesen und Auflisten durch die Junction blockiert diese Prüfung nicht; gesperrt ist nur das Öffnen des Analysepunkts selbst, für die Dauer der Prüfung (Grenze siehe Bericht, offener Punkt zu B2). Dateien hinter einer Junction tragen den Pfad durch die Junction. Die Entscheidung fällt in Runden (`src/survey.rs`):
+**Prüfung der Art (`fs::link_kind`):** Das Crate `junction` öffnet den Analysepunkt selbst ohne Freigabe für andere. Hält ihn gerade ein anderer Lauf oder ein anderes Programm offen, scheitert das mit einer Freigabeverletzung. H versucht es dann bis zu sechsmal mit kurzen Pausen (1 bis 32 ms). Nur die Antwort „kein Mount Point“ macht den Eintrag zum symbolischen Link. Jeder andere Fehler, auch eine Freigabeverletzung nach dem letzten Versuch, lässt die Art offen (`Unknown`): Der Eintrag zählt wie ein nicht lesbarer Ordner, die Dokumente darunter bleiben, und er belegt sein Ziel wie eine betretene Junction (ADR 0259, siehe „Art nicht feststellbar“ unten). Diesen Rest nimmt F13 an (ADR 0256). Lesen und Auflisten durch die Junction blockiert diese Prüfung nicht; gesperrt ist nur das Öffnen des Analysepunkts selbst, für die Dauer der Prüfung (Grenze siehe Bericht, offener Punkt zu B2). Dateien hinter einer Junction tragen den Pfad durch die Junction. Die Entscheidung fällt in Runden (`src/survey.rs`):
 
 - **Runde 0:** die überwachten Ordner selbst. Sie werden gelesen, auch wenn sie selbst eine Junction oder ein Link sind. Ein überwachter Ordner als Junction oder Link mit fehlendem Ziel ergibt `FolderUnavailable { kind: NotFound }`.
 - **Runde n + 1:** die Junctions, die unter einem in Runde n betretenen Ziel gefunden wurden. Eine Runde wird erst entschieden, wenn jedes Ziel der vorigen gelistet ist. Entscheidungen früherer Runden bleiben.
@@ -147,7 +149,12 @@ Junction und symbolischen Link unterscheidet H über die Art des Analysepunkts m
 
 **Unterhalb eines betretenen Ziels:** Nichts wird betreten, dessen aufgelöster Pfad ein überwachter Ordner ist oder in einem liegt, in einem Ausschluss liegt oder ein früher betretenes Ziel ist. „Betreten“ heißt tatsächlich betreten. Ein Ziel unter einem übergangenen Ordner eines betretenen Ziels wird nach den übrigen Regeln betreten (Klarstellung zu K50).
 
-**Fehlendes oder nicht lesbares Ziel, Art nicht feststellbar:** Es zählt wie ein nicht lesbares Verzeichnis. Die Dokumente darunter bleiben, und es kommt kein `FolderUnavailable`.
+**Fehlendes oder nicht lesbares Ziel:** Es zählt wie ein nicht lesbares Verzeichnis. Die Dokumente darunter bleiben, und es kommt kein `FolderUnavailable`.
+
+**Art nicht feststellbar (`Unknown`, ADR 0259):** Unter der Junction wird nichts gelesen, und ihre Dokumente bleiben. Sie nimmt aber an ihrer Runde teil wie eine bekannte Junction: Die Regeln zum Übergehen gelten zuerst (N05), innerhalb der Runde geht das äußere Ziel vor, bei gleichem Ziel der kleinste `path_key`. Gewinnt sie, belegt sie ihr Ziel: Keine andere Junction auf dasselbe Ziel oder in dieses Ziel wird in diesem Lauf betreten, auch nicht in späteren Runden. Verliert sie, bleiben nur ihre Dokumente. Ist die Art beim nächsten Lauf lesbar, gelten die normalen Regeln.
+
+- **Ziel bestimmen:** H löst das Ziel wie bei jeder Junction auf (`fs::junction_target`): zuerst über `std::fs::canonicalize` durch die Junction, sonst Glied für Glied über `read_link`. `canonicalize` öffnet nicht den Analysepunkt selbst, sondern folgt ihm, und gelingt deshalb auch, während ein anderes Programm den Analysepunkt ohne Freigabe offen hält.
+- **Ziel nicht lesbar:** Ein Ziel, das besteht, aber nicht lesbar ist, wird belegt. Fehlt das Ziel, ist es kein Ordner oder bilden die Links eine Schleife, belegt die Junction nichts; die Dokumente darunter bleiben trotzdem.
 
 **Überwachung:** Jedes betretene Ziel wird in `watch` über den Pfad durch die Junction mitüberwacht.
 
@@ -175,7 +182,7 @@ Der Vergleichstest (H49) lässt keine Abweichung zu: Endzustände, Datensätze, 
 
 1. **Echte Dateien:** H liest Dateien wirklich. Der Hash kommt aus den Bytes, Größe und Zeit aus den Metadaten; der Mock nimmt sie aus `MockFiles`.
 2. **Kennungen:** H vergibt sie nach ADR 0172, der Mock `doc-<Dateiname ohne Endung>`. Bei einer Kollision ist die Datei `Failed { InvalidInput }` ohne Datensatz (K52). Beim Mock kommt das nicht vor.
-3. **F2:** Fehler von `Store` und `Index` beenden bei H den Aufruf; der Mock führt sie als Fehler der Datei. `InvalidInput` aus `Index::add` oder `Store::save_content` ist bei beiden ein Fehler der Datei.
+3. **F2:** Fehler von `Store` und `Index` beenden bei H den Aufruf; der Mock führt sie als Fehler der Datei. `InvalidInput` aus `Index::add` oder `Store::save_content` ist bei beiden ein Fehler der Datei. `InvalidInput` aus `Store::upsert_document` ist bei H ein Fehler der Datei ohne eigenen Datensatz (ADR 0260); der Mock führt es als Fehler der Datei und versucht dabei den Datensatz `Failed` zu schreiben.
 4. **F5:** Eine Datei, die vor dem Lesen verschwindet, ist bei H `Failed { NotFound }` mit Datensatz, und der nächste Lauf entfernt ihn. Der Mock beendet den ganzen Aufruf mit `NotFound`.
 5. **F4:** Ändert sich eine Datei während des Lesens, verarbeitet H sie erneut, danach ist sie `Failed { Io }`. Beim Mock kommt das nicht vor.
 6. **F11:** Ein Panic in einem Baustein ist bei H ein Fehler der Datei. Beim Mock geht er durch.
@@ -215,7 +222,7 @@ Alle Tests liegen in `kb-ingest/tests/` und laufen unter Windows (`#![cfg(window
 | H19 | `process::h19_one_record_per_path_over_every_flow_and_a_case_only_rename_keeps_it` |
 | H20 | `process::h20_a_failing_file_stops_nothing_and_loses_its_old_version` |
 | H21 | `process::h21_a_failed_file_is_retried_only_when_changed_after_io_or_when_asked` |
-| H22 | `process::h22_errors_of_parser_chunker_and_embedder_fail_only_the_file`, `h22_errors_of_index_and_store_end_the_call`, `h22_invalid_input_from_store_or_index_fails_only_that_file`, `h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` (N5, S9, NB2), `h22_two_runs_on_one_failing_job_both_end_with_the_error` (NB1) |
+| H22 | `process::h22_errors_of_parser_chunker_and_embedder_fail_only_the_file`, `h22_errors_of_index_and_store_end_the_call`, `h22_invalid_input_from_store_or_index_fails_only_that_file`, `h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` (N5, S9, NB2), `h22_two_runs_on_one_failing_job_both_end_with_the_error` (NB1, ADR 0257), `h22_a_record_rejected_by_the_store_fails_only_that_file` (ADR 0260), `h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version` (Grenze zu ADR 0260) |
 | H23 | `process::h23_empty_locked_and_unreadable_files_fail_alone`, `h23_a_file_vanishing_before_it_is_read_fails_with_not_found`, `h23_a_file_changing_while_it_is_read_is_processed_again_or_fails`, `h23_a_panicking_component_fails_only_the_file`, `h23_relative_and_empty_paths_in_the_settings_do_no_harm` |
 | H24 | `process::h24_error_texts_never_contain_file_content` |
 | H25 | `progress::h25_h26_events_and_results_of_a_mixed_run`; `common::check_progress` prüft die Regeln in fast jedem Test |
@@ -229,17 +236,17 @@ Alle Tests liegen in `kb-ingest/tests/` und laufen unter Windows (`#![cfg(window
 | H33 | `cancel::h33_a_hard_cut_at_every_write_leaves_no_half_state` (44 Schnitte), `h33_a_cut_while_cleaning_up_after_a_cancel_leaves_no_indexed_record_without_chunks` (Reproduktion A), `h33_a_full_disk_while_updating_size_and_time_keeps_the_chunks_of_the_indexed_record` (Reproduktion B) |
 | H34 | `watch::h34_watch_keeps_the_library_in_step`, `h34_the_first_pass_of_watch_drops_stale_exclusions` (M15) |
 | H35 | `watch::h35_changes_during_the_first_pass_are_not_lost` |
-| H36 | `watch::h36_a_running_watch_keeps_its_scope_until_restarted` |
+| H36 | (a) `watch::h36_a_the_next_run_of_watch_takes_the_changed_exclusions` (nächster Durchlauf über den Abgleich nach F1, hier alle 5 s), (b) `watch::h36_b_after_a_restart_the_new_scope_holds_at_once`; Zeitprüfung nach ADR 0258 |
 | H37 | `watch::h37_folders_are_checked_again_regularly`, `h37_a_folder_deleted_and_created_anew_is_watched_again` (P8), `h37_a_folder_created_anew_with_a_file_is_compared_when_watched_again` (R12, R15) |
-| H38 | `watch_pieces::h38_a_file_written_in_pieces_is_processed_once`, `watch::h38_five_thousand_files_at_once_are_all_read_slow` |
-| H39 | `watch::h39_watch_ends_quickly_and_a_restart_does_not_overlap` |
+| H38 | `watch_pieces::h38_a_file_written_in_pieces_is_processed_once`, `watch::h38_five_thousand_files_at_once_are_all_read_slow` (alle eingelesen; erste Datei `Queued` höchstens 2 s nach dem Ende ihrer Ruhezeit, ADR 0262, 0285, Zeitprüfung nach ADR 0258; Durchsatz in der Ausgabe) |
+| H39 | `watch::h39_watch_ends_quickly_and_a_restart_does_not_overlap`; Zeitprüfung nach ADR 0258 |
 | H40 | `watch::h40_store_errors_end_watch_file_errors_do_not` |
 | H41 | `watch::h41_a_change_without_a_report_is_found_by_the_regular_comparison` |
 | H42 | `scope::h42_paths_in_every_spelling_are_read_and_handed_out_canonically`, `f6_…`, `f7_…` |
 | H43 | `special::h43_1_…`, `h43_2_…`, `h43_3_…`, `h43_a_folder_made_hidden_and_unreadable_loses_its_documents`, `h43_the_exclusion_of_an_existing_hidden_file_stays` |
 | H44 | `special::h44_a_new_file_only_available_online_is_not_read`, `h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes`, `h44_a_failed_or_queued_file_only_available_online_fails_with_io`; Einheitentest `fs::tests::only_online_follows_the_three_attributes` |
-| H45 | `special::h45_01_…` bis `h45_18_…` (Fälle 1 bis 18), dazu `h45_a_junction_now_pointing_into_a_watched_folder_loses_its_documents`, `h45_rule_1_…`, `h45_rule_2_…`, `h45_a_watched_folder_whose_path_is_not_valid_unicode_is_not_read`, `h45_a_new_file_never_takes_over_the_record_of_another_path`, `h45_junction_and_symbolic_link_look_alike_to_the_standard_library`, `h45_a_junction_held_open_by_another_handle_keeps_its_documents` (Reproduktion C), `h45_two_runs_at_once_over_twenty_junctions_remove_nothing` (Reproduktion D), `h45_a_junction_held_open_for_a_moment_is_read_after_a_retry`, `h45_a_junction_that_cannot_be_opened_keeps_its_documents` (R16), `h45_a_hidden_junction_held_open_is_passed_over_first` (R5); Einheitentest `fs::tests::volume_roots_name_no_folder` |
-| H46 | `executor::h46_the_executor_is_never_blocked` |
+| H45 | `special::h45_01_…` bis `h45_18_…` (Fälle 1 bis 18), dazu `h45_a_junction_now_pointing_into_a_watched_folder_loses_its_documents`, `h45_rule_1_…`, `h45_rule_2_…`, `h45_a_watched_folder_whose_path_is_not_valid_unicode_is_not_read`, `h45_a_new_file_never_takes_over_the_record_of_another_path`, `h45_junction_and_symbolic_link_look_alike_to_the_standard_library`, `h45_a_junction_held_open_by_another_handle_keeps_its_documents` (Reproduktion C), `h45_two_runs_at_once_over_twenty_junctions_remove_nothing` (Reproduktion D), `h45_a_junction_held_open_for_a_moment_is_read_after_a_retry`, `h45_a_junction_that_cannot_be_opened_keeps_its_documents` (R16), `h45_a_hidden_junction_held_open_is_passed_over_first` (R5), `h45_19_a_junction_of_unknown_kind_holds_its_target` (Fall 19, ADR 0259, mit Ziel gleich und Ziel darin); Einheitentest `fs::tests::volume_roots_name_no_folder` |
+| H46 | `executor::h46_the_executor_is_never_blocked`; Zeitprüfung nach ADR 0258 |
 | H47 | `executor::h47_hashing_512_mb_does_not_load_the_file_slow` |
 | H48 | `executor::h48_the_ingestor_changes_no_file`, `h48_a_file_being_hashed_can_be_renamed_overwritten_and_deleted` |
 | H49 | `mock_parity::h49_the_same_sequence_gives_the_same_library_as_the_mock` |
@@ -262,7 +269,7 @@ Alle Tests liegen in `kb-ingest/tests/` und laufen unter Windows (`#![cfg(window
 | F10 | `Cargo.toml` |
 | F11 | `process::h23_a_panicking_component_fails_only_the_file` |
 | F12 | `cancel::h31_a_cancel_inside_a_component_that_never_returns_ends_the_run_at_once`, `h31_a_cancel_leaves_files_not_yet_begun_as_they_were`, `h31_cancelling_watch_leaves_files_not_yet_begun_as_they_were`; nach einem Fehler von Speicher oder Index: `process::h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` |
-| F13 | `executor::h48_…` (beide); Prüfung der Junction bei offen gehaltenem Analysepunkt: `special::h45_a_junction_held_open_…`, `h45_two_runs_at_once_…` (Grenze siehe „Prüfung der Art“) |
+| F13 | `executor::h48_…` (beide); Prüfung der Junction bei offen gehaltenem Analysepunkt: `special::h45_a_junction_held_open_…`, `h45_two_runs_at_once_…`, `h45_19_…` (Rest angenommen, ADR 0256; siehe „Prüfung der Art“) |
 | F14 | `executor::h56_measurements` |
 
 ## Zuordnung Regel zu Test
@@ -286,10 +293,10 @@ Alle Tests liegen in `kb-ingest/tests/` und laufen unter Windows (`#![cfg(window
 | Vergebene Kennung (K52) | `h14_a_taken_document_id_…`, `h26_…`, `h45_a_new_file_never_takes_over_…` |
 | Gemeinsame Warteschlange, Zähler je Aufruf | `h28_…` (drei), `h29_…`, `h39_…` |
 | Zustand nach einem Abbruch, nur die Dateien in Arbeit | `h31_…` (fünf), `h33_…` (drei) |
-| Aufruf scheitert nur an Speicher oder Index | `h22_…` (fünf), `h40_…` |
+| Aufruf scheitert nur an Speicher oder Index | `h22_…` (sieben), `h40_…` |
 | `watch`: ein Abgleich (mit Schritt 2), dann laufend | `h34_…` (zwei), `h35_…`, `h38_…` |
 | `watch`: nicht verfügbare Ordner mindestens jede Minute | `h37_…` (zwei), `f1_…` |
-| `watch`: behält den Umfang bis zum Neustart | `h36_…` |
+| `watch`: behält den Umfang bis zum Neustart (Wortlaut bis `kb-core` Fassung 13; H folgt ADR 0261: neuer Umfang je Durchlauf) | `h36_a_…`, `h36_b_…` |
 | `watch`: endet nach dem Abbruch mit `Ok(())` | `h39_…`, `h01_…` |
 | `watch`: Änderungen hinter Junctions | `h45_09_…` |
 | `FileStatus`: Stufen in Reihenfolge, genau ein Endzustand | `check_progress`, `h25_h26_…` |
@@ -355,7 +362,7 @@ Alle Tests liegen in `kb-ingest/tests/` und laufen unter Windows (`#![cfg(window
 
 ## Gegenproben (H51)
 
-Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/`. Danach wird der genannte Test rot, und die Quelle wird wieder hergestellt. Alle 32 Gegenproben sind ausgeführt; das Ergebnis steht im Bericht.
+Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/` (39, 39b und der zweite Teil von 38b in den Tests, denn die Regel liegt dort). Danach wird der genannte Test rot, und die Quelle wird wieder hergestellt. Alle Gegenproben sind ausgeführt; das Ergebnis steht im Bericht.
 
 | Nr. | Regel | Bruch | Test, der rot wird |
 |---|---|---|---|
@@ -391,6 +398,16 @@ Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/`.
 | 30 | Nach einem Fehler von Speicher oder Index beginnt keine wartende Datei (N5) | alte Reihenfolge: der scheiternde Auftrag räumt erst auf, der Lauf hält danach an (`halt.fail` entfernt) | `process::h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` |
 | 31 | Auch der Lauf, der am Fehler anhält, endet mit dem Fehler (NB1) | Übernahme des Fehlers aus `Halt` (`or_else` mit `halt.error()`) in `pass.rs` entfernt | `process::h22_two_runs_on_one_failing_job_both_end_with_the_error` |
 | 32 | Auch ein Fehler des Index hält den Lauf vor dem Aufräumen an (NB2) | `halt.fail` nur bei `Store` und `StorageFull` | `process::h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` |
+| 33 | Abgelehnter Datensatz ist ein Fehler der Datei (ADR 0260) | Zweig für `InvalidInput` in `process` greift nicht mehr | `process::h22_a_record_rejected_by_the_store_fails_only_that_file` |
+| 34 | Abgelehnte Datei behält keinen eigenen Datensatz (ADR 0260) | `rejected` entfernt nie | wie 33 |
+| 35 | Junction unbekannter Art nimmt an ihrer Runde teil (ADR 0259) | alter Stand: `Unknown` kommt nicht in die Runde | `special::h45_19_a_junction_of_unknown_kind_holds_its_target` |
+| 36 | Junction unbekannter Art belegt ihr Ziel (ADR 0259) | Gewinner unbekannter Art belegt nichts | wie 35 (Fall „Ziel darin“) |
+| 37 | `watch` liest den Umfang je Durchlauf neu (ADR 0261) | kein `reload` vor dem Abgleich nach F1 und F9 | `watch::h36_a_the_next_run_of_watch_takes_the_changed_exclusions` |
+| 38 | Verarbeitung beginnt höchstens 2 s nach der Ruhezeit (ADR 0262, 0285) | Ruhezeit zehnfach | `watch::h38_five_thousand_files_at_once_are_all_read_slow`, nur bei Fremdlast bis 50 % |
+| 38b | dasselbe, unabhängig von der Last | wie 38, dazu Schwelle 101 % | wie 38 |
+| 39 | Grenze von H46 (ADR 0258) | Grenze 1 ms statt 50 ms | `executor::h46_the_executor_is_never_blocked`, nur bei Fremdlast bis 50 % |
+| 39b | dasselbe, unabhängig von der Last | wie 39, dazu Schwelle 101 % | `executor::h46_the_executor_is_never_blocked` |
+| 40 | Grenze zu ADR 0260: eingelesene Fassung bleibt, wenn schon `Queued` abgelehnt wird | `rejected` entfernt jeden Datensatz | `process::h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version` |
 
 ## Bekannte Grenzen
 
@@ -401,8 +418,8 @@ Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/`.
 - **Nur online:** Eine Datei, die später nur noch online liegt, wird bei gleicher Größe und Zeit auch in `Full` nicht verglichen (Teil f).
 - **Zwei Prozesse:** Ein zweiter Prozess auf derselben Bibliothek ist nicht vorgesehen (ADR 0122). Die Warteschlange gilt nur innerhalb eines Ingestors.
 - **Kollision:** Eine echte Kollision der Kennung macht die zweite Datei dauerhaft `Failed { InvalidInput }`, bis sie umbenannt wird.
-- **Junctions:** siehe „Grenze des Verfahrens“. Die Prüfung der Art öffnet den Analysepunkt kurz ohne Freigabe für andere; ein anderes Programm, das genau in diesem Moment die Junction selbst öffnet (etwa um sie zu löschen), bekommt eine Freigabeverletzung. Ist die Junction länger als etwa 60 ms von anderer Seite gesperrt, bleiben ihre Dokumente stehen, neue Dateien dahinter kommen erst mit dem nächsten Lauf.
-- **Gesperrte Junction mit Geschwistern auf dasselbe Ziel (N1):** Zeigen mehrere Junctions auf dasselbe Ziel, wird nur die mit dem kleinsten `path_key` betreten. Ist genau diese gesperrt oder lässt sie sich nicht öffnen (Art unbekannt), nimmt der Lauf die nächste Junction zum selben Ziel. Die Dateien des Ziels werden dann für diesen Lauf zusätzlich unter dem zweiten Pfad eingelesen; der Lauf nach der Freigabe entfernt sie dort wieder. Es geht nichts verloren, aber für die Zeit dazwischen steht jedes Dokument doppelt in der Bibliothek. Ob eine Junction unbekannter Art ihr Ziel für die anderen sperren soll, entscheidet der Inhaber.
+- **Junctions:** siehe „Grenze des Verfahrens“. Die Prüfung der Art öffnet den Analysepunkt kurz ohne Freigabe für andere; ein anderes Programm, das genau in diesem Moment die Junction selbst öffnet (etwa um sie zu löschen), bekommt eine Freigabeverletzung (in der Prüfung 0,23 % der fremden Öffnungen; Lesen und Auflisten durch die Junction nie). Dieser Rest ist angenommen (F13, ADR 0256). Ist die Junction länger als etwa 60 ms von anderer Seite gesperrt, bleiben ihre Dokumente stehen, neue Dateien dahinter kommen erst mit dem nächsten Lauf.
+- **Gesperrte Junction mit Geschwistern auf dasselbe Ziel (N1, ADR 0259):** Ist die Junction mit dem kleinsten `path_key` gesperrt, belegt sie ihr Ziel, und keine andere Junction auf dasselbe Ziel oder hinein wird betreten. Neue Dateien im Ziel kommen deshalb erst mit dem Lauf nach der Freigabe; Dopplungen gibt es nicht mehr. Lässt sich auch das Ziel nicht auflösen, belegt die gesperrte Junction nichts, und die nächste Junction zum selben Ziel wird betreten wie vor ADR 0259 (Dopplung bis zur Freigabe).
 - **macOS und Linux** (nur Hinweis): Gebaut und getestet ist Windows (ADR 0056). Ohne Windows gibt es keine Attribute, keine Junctions und keine Dateien nur online. Die Überwachung läuft dort über `notify` mit inotify bzw. kqueue. Namen in NFD (macOS) behandelt `path_key` gleich, aber die Meldungen der Überwachung sind nicht getestet.
 
 ## Tests
@@ -411,5 +428,12 @@ Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/`.
 cargo test -p kb-ingest
 cargo test -p kb-ingest --test executor -- --ignored --nocapture   # H56-Messwerte
 ```
+
+**Zeitprüfungen unter Fremdlast (ADR 0258):** Die Tests zu H36 (a und b), H39, H46 und der Test mit 5.000 Dateien (H38) messen über `common::TimeChecks` während ihrer Messung die Auslastung des Rechners durch andere Prozesse. Für H38 ist das eine Ausweitung von ADR 0258 (siehe Bericht).
+
+- **Messung:** über die Zähler des Prozessors (`Win32_PerfRawData_PerfOS_Processor`, `_Total`), abzüglich der Rechenzeit des eigenen Testprozesses geteilt durch die Zahl der logischen Prozessoren.
+- **Bis 50 %** gelten die Zeitgrenzen: H46 50 ms; H36 und H39 15 s je Schritt; H39 1 s vom Abbruch bis zum Ende; H38 2 s vom Ende der Ruhezeit bis zum Beginn der Verarbeitung. Lässt sich die Last nicht messen, gelten die Grenzen ebenfalls.
+- **Darüber** prüft der Test nur das Verhalten und schreibt „time check left out, load of other processes … %“ mit den gemessenen Zeiten in die Ausgabe (mit `--nocapture` sichtbar).
+- **Obergrenze gegen Hängen:** Die Tests zu H36 und H39 warten auf ein Ereignis höchstens 120 s (`common::HANG`), der Test zu H38 auf alle 5.000 Dateien höchstens 180 s. Danach werden sie rot.
 
 Die Tests legen Testordner unter dem Temp-Ordner an und entfernen sie auch bei Fehlschlag. Rechte, die sie entziehen, stellen sie dabei wieder her. Sie setzen Attribute über `attrib`, entziehen Rechte über `icacls` und legen Junctions über das Crate `junction` an. Symbolische Links brauchen den Entwicklermodus oder Adminrechte.
