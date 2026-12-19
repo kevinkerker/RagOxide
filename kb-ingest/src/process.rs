@@ -437,14 +437,21 @@ impl Work {
     }
 
     /// The store or the index rejected the data of this file with `InvalidInput`
-    /// (ADR 0260). If its record already stopped vouching for an indexed version
-    /// (`Queued`, written by this job before index and content were touched), chunks,
-    /// content and record are removed, in this order, so that the file has no record of
-    /// its own, like a file whose id is taken (H14). Otherwise nothing was touched, and
-    /// the record stays as it is.
+    /// (ADR 0260). If its own record vouches for no indexed version, chunks, content and
+    /// record are removed, in this order, so that the file has no record of its own,
+    /// like a file whose id is taken (H14): a record `Queued` (written by this job
+    /// before index and content were touched) or `Failed` (without chunks and content,
+    /// ADR 0297). A record `Indexed` stays with its chunks and content (ADR 0295):
+    /// removing it without the step `Queued` would break F3 at a cut.
     async fn rejected(&self) -> Result<()> {
         let record = self.inner.store.document(&self.job.id).await?;
-        if !record.is_some_and(|r| matches!(r.status, DocumentStatus::Queued)) {
+        let removable = record.is_some_and(|r| {
+            matches!(
+                r.status,
+                DocumentStatus::Queued | DocumentStatus::Failed { .. }
+            ) && path_key(&r.path).ok().as_deref() == Some(&self.job.key)
+        });
+        if !removable {
             return Ok(());
         }
         self.inner.index.delete_document(&self.job.id).await?;

@@ -876,19 +876,77 @@ fn h22_a_record_rejected_by_the_store_fails_only_that_file() {
 /// indexed file. The file fails with `Failed { InvalidInput }`, the run goes on, but the
 /// old record `Indexed` keeps its chunks and content: removing them without the step
 /// `Queued` would leave chunks without a record or an indexed record without chunks at a
-/// cut (I1, I2, F3).
+/// cut (I1, I2, F3). ADR 0295 and 0297: the same if only the time changed (case U2 of the
+/// review); then the hash is equal and the record to store is the indexed one.
 #[test]
 fn h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version() {
+    for only_time in [false, true] {
+        let hooks = Arc::new(Hooks::default());
+        let lib = single(&hooks);
+        let id = doc_id(&lib.p("W\\faq.html"));
+        assert!(lib.sync().all_indexed());
+        let before = lib.record("W\\faq.html").expect("indexed");
+        let hits = lib.hits_of(&id).len();
+        assert!(hits > 0);
+        if only_time {
+            let path = lib.p("W\\faq.html");
+            set_mtime(&path, mtime(&path) + Duration::from_secs(60));
+        } else {
+            lib.modify("W\\faq.html");
+        }
+        hooks.set(|c| match c {
+            Call::Upsert(name, _) if name == "faq.html" => {
+                Err(Error::InvalidInput("record rejected".into()))
+            }
+            _ => Ok(()),
+        });
+        for run in 0..2 {
+            let outcome = lib
+                .try_sync(SyncMode::Normal)
+                .unwrap_or_else(|e| panic!("only time {only_time}, run {run}: {e}"));
+            assert_eq!(
+                failed_kind(outcome.status(&lib.p("W\\faq.html"))),
+                Some(ErrorKind::InvalidInput),
+                "only time {only_time}, run {run}"
+            );
+            assert_eq!(
+                lib.record("W\\faq.html"),
+                Some(before.clone()),
+                "only time {only_time}, run {run}"
+            );
+            assert_eq!(lib.hits_of(&id).len(), hits, "only time {only_time}");
+            assert!(lib.content(&id).is_some(), "only time {only_time}");
+            assert!(lib.is_indexed("W\\notizen.md"), "only time {only_time}");
+            invariants(&lib, &[]).expect("I1, I2");
+        }
+    }
+}
+
+/// H22, F2 (ADR 0297, case U1 of the review): a file with a record `Failed` is changed,
+/// and the store rejects its first record `Queued`. The old record goes too (it has no
+/// chunks and no content); the file ends `Failed { InvalidInput }` without a record, also
+/// in the next run.
+#[test]
+fn h22_a_rejected_record_also_removes_an_old_failed_record() {
     let hooks = Arc::new(Hooks::default());
     let lib = single(&hooks);
-    let id = doc_id(&lib.p("W\\faq.html"));
-    assert!(lib.sync().all_indexed());
-    let before = lib.record("W\\faq.html").expect("indexed");
-    let hits = lib.hits_of(&id).len();
-    assert!(hits > 0);
-    lib.modify("W\\faq.html");
+    lib.file("W\\kaputt.md");
+    let id = doc_id(&lib.p("W\\kaputt.md"));
+    let outcome = lib.sync();
+    assert_eq!(
+        failed_kind(outcome.status(&lib.p("W\\kaputt.md"))),
+        Some(ErrorKind::Parse)
+    );
+    assert!(matches!(
+        lib.record("W\\kaputt.md").expect("failed record").status,
+        DocumentStatus::Failed {
+            kind: ErrorKind::Parse,
+            ..
+        }
+    ));
+    lib.modify("W\\kaputt.md");
     hooks.set(|c| match c {
-        Call::Upsert(name, _) if name == "faq.html" => {
+        Call::Upsert(name, DocumentStatus::Queued) if name == "kaputt.md" => {
             Err(Error::InvalidInput("record rejected".into()))
         }
         _ => Ok(()),
@@ -898,13 +956,14 @@ fn h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version() {
             .try_sync(SyncMode::Normal)
             .unwrap_or_else(|e| panic!("run {run}: {e}"));
         assert_eq!(
-            failed_kind(outcome.status(&lib.p("W\\faq.html"))),
+            failed_kind(outcome.status(&lib.p("W\\kaputt.md"))),
             Some(ErrorKind::InvalidInput),
             "run {run}"
         );
-        assert_eq!(lib.record("W\\faq.html"), Some(before.clone()), "run {run}");
-        assert_eq!(lib.hits_of(&id).len(), hits, "run {run}");
-        assert!(lib.content(&id).is_some(), "run {run}");
+        assert!(lib.record("W\\kaputt.md").is_none(), "run {run}");
+        assert!(lib.hits_of(&id).is_empty(), "run {run}");
+        assert!(lib.content(&id).is_none(), "run {run}");
+        assert!(lib.is_indexed("W\\faq.html"), "run {run}");
         assert!(lib.is_indexed("W\\notizen.md"), "run {run}");
         invariants(&lib, &[]).expect("I1, I2");
     }

@@ -204,6 +204,37 @@ fn h36_b_after_a_restart_the_new_scope_holds_at_once() {
     checks.finish();
 }
 
+/// H36 (c), ADR 0261 (N6-1 of the review): the run of a watched folder that is available
+/// again reads folders and exclusions anew. An exclusion set while the folder was missing
+/// holds for its first reading.
+#[test]
+fn h36_c_a_folder_available_again_is_read_in_the_new_scope() {
+    let lib = Lib::build(|_| {}, quick);
+    for f in FIXTURES {
+        lib.file(&format!("W\\{f}"));
+    }
+    lib.set_watched(&["W", "A"]);
+    let mut checks = TimeChecks::start("H36 (c)");
+    let watching = lib.start_watch();
+    assert!(checks.wait_for("first run", LIMIT, || {
+        lib.library().len() == FIXTURES.len() && folder_event(&lib, "A", false) == 1
+    }));
+    lib.rt
+        .block_on(lib.kb.exclude(&lib.p("A\\notizen.md")))
+        .unwrap();
+    // The folder appears at once with both files.
+    lib.files(&["A-neu\\faq.html", "A-neu\\notizen.md"]);
+    fs::rename(lib.p("A-neu"), lib.p("A")).unwrap();
+    assert!(checks.wait_for("folder available and read", LIMIT, || {
+        lib.is_indexed("A\\faq.html")
+    }));
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(lib.record("A\\notizen.md").is_none(), "new scope");
+    let (result, _) = lib.stop_watch(watching);
+    result.unwrap();
+    checks.finish();
+}
+
 fn folder_event(lib: &Lib, rel: &str, available: bool) -> usize {
     let path = lib.p(rel);
     lib.scope_events()
