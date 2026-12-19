@@ -1,7 +1,7 @@
 # 0294: Die 2-s-Grenze von H38 fällt unter die Lastregel von ADR 0258
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ergänzt [0258](0258-zeittests-mit-fremdlast-als-parameter.md)
+- **Status:** angenommen, ergänzt [0258](0258-zeittests-mit-fremdlast-als-parameter.md); ergänzt durch [0297](0297-abgelehnter-datensatz-entfernt-alten-failed-h39-unter-lastregel.md) (gilt auch für H39)
 
 ## Kontext
 
