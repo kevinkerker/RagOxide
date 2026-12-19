@@ -1,7 +1,7 @@
 # 0262: In H38 heißt „innerhalb von 2 s“, dass die Verarbeitung so schnell beginnt
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0285](0285-h38-frist-ab-ende-der-ruhezeit.md) (Frist ab dem Ende der Ruhezeit)
 
 ## Kontext
 

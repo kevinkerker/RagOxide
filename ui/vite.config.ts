@@ -25,8 +25,46 @@ function fontLicence(): Plugin {
   };
 }
 
+/**
+ * pdf.js with `useWasm: false` imports its decoders for CCITT, JBIG2 and JPEG 2000 from a
+ * fixed, unhashed path (ADR 0218): the build puts them unchanged under assets/pdfjs/,
+ * with the licences of the bundled character maps and standard fonts (ADR 0219), and the
+ * dev server serves the same files there.
+ */
+function pdfjsAssets(): Plugin {
+  const files = [
+    "wasm/jbig2_nowasm_fallback.js",
+    "wasm/openjpeg_nowasm_fallback.js",
+    "cmaps/LICENSE",
+    "standard_fonts/LICENSE_FOXIT",
+    "standard_fonts/LICENSE_LIBERATION",
+  ];
+  const published = (file: string) => file.replace(/^wasm\//, "");
+  const read = (file: string) => readFileSync(dir(`./node_modules/pdfjs-dist/${file}`));
+  return {
+    name: "ragoxide-pdfjs-assets",
+    configureServer(server) {
+      server.middlewares.use("/assets/pdfjs/", (request, response, next) => {
+        const file = files.find((f) => `/${published(f)}` === request.url?.split("?")[0]);
+        if (!file) return next();
+        response.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : "text/plain");
+        response.end(read(file));
+      });
+    },
+    generateBundle() {
+      for (const file of files) {
+        this.emitFile({
+          type: "asset",
+          fileName: `assets/pdfjs/${published(file)}`,
+          source: read(file),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [svelte(), svelteTesting(), fontLicence()],
+  plugins: [svelte(), svelteTesting(), fontLicence(), pdfjsAssets()],
   resolve: {
     alias: {
       $api: dir("./api"),

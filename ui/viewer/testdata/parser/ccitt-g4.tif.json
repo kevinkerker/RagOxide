@@ -1,0 +1,78 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 85.6400146484375,
+            "left": 60.54999923706055,
+            "right": 220.38999938964844,
+            "top": 65.0899658203125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 215.8199462890625,
+            "left": 113.83000183105469,
+            "right": 845.22998046875,
+            "top": 161.010009765625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Wartungsprotokoll Kältemaschine"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 417.949951171875,
+            "left": 113.83000183105469,
+            "right": 954.219970703125,
+            "top": 274.06005859375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Die Anlage wurde am 3. März 2026 geprüft. Alle Werte lagen innerhalb der Grenzen, der Filter wurde gewechselt. Nächste Prüfung: März 2027."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1685.47998046875,
+            "left": 862.1900024414062,
+            "right": 1068.050048828125,
+            "top": 1664.9300537109375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "image",
+  "language": "de",
+  "pages": [{ "from_ocr": true, "height": 1754.0, "page": 1, "width": 1240.0 }],
+  "source": {
+    "content_hash": "d64bfbb3d908a69e1a05fdb627f6357db9c74586d12b39b702ae9d18c5ea650f",
+    "document_id": "dump",
+    "name": "ccitt-g4.tif",
+    "path": "ui/viewer/testdata/ccitt-g4.tif"
+  },
+  "title": null
+}

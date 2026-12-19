@@ -1,7 +1,7 @@
 # 0264: Excel-Binärmappen (`.xlsb`) werden eingelesen
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ersetzt teilweise [0133](0133-falsche-dateiendung-ist-ein-fehler.md)
+- **Status:** angenommen, ersetzt teilweise [0133](0133-falsche-dateiendung-ist-ein-fehler.md); ergänzt durch [0286](0286-xlsb-als-eigenes-format-in-fassung-13.md) (`DocumentFormat::Xlsb` in Fassung 13)
 
 ## Kontext
 

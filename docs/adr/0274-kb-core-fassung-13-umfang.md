@@ -1,7 +1,7 @@
 # 0274: `kb-core` Fassung 13 umfasst die Änderungsanträge Ä1 bis Ä8
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0286](0286-xlsb-als-eigenes-format-in-fassung-13.md) (Ä9)
 
 ## Kontext
 

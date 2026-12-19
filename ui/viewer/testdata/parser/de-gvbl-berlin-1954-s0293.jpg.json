@@ -1,0 +1,3544 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 118.5000228881836,
+            "left": 583.0,
+            "right": 1916.9166259765625,
+            "top": 92.16665649414062
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "Gesetz- und Verordnungsblatt für Berlin 10. Jahrgang Nr. 29 26. Mai 1954"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 118.5000228881836,
+            "left": 2243.41650390625,
+            "right": 2308.708251953125,
+            "top": 85.583251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "293"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 237.04148864746094,
+            "left": 223.87498474121094,
+            "right": 405.7916564941406,
+            "top": 190.91671752929688
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Anlage"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 309.45819091796875,
+            "left": 219.2083282470703,
+            "right": 480.4166564941406,
+            "top": 263.3748474121094
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "a) Steinkohle:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 263.3748474121094,
+            "left": 998.125,
+            "right": 1506.4998779296875,
+            "top": 223.87493896484375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Preise ab Zeche Ruhrrevier:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1705.25,
+            "left": 205.2083282470703,
+            "right": 2294.708251953125,
+            "top": 322.625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": {
+        "cells": [
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 431.5000305175781,
+                "left": 503.95831298828125,
+                "right": 642.1666259765625,
+                "top": 389.3333740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Sorte"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 483.7500305175781,
+                "left": 970.8333129882812,
+                "right": 1137.708251953125,
+                "top": 375.8750305175781
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Körnung mm"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 490.5000305175781,
+                "left": 1211.875,
+                "right": 1397.2916259765625,
+                "top": 332.04168701171875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Gas- und Gasflamm- kohlen DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 490.5000305175781,
+                "left": 1461.333251953125,
+                "right": 1587.7498779296875,
+                "top": 348.91668701171875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Fett- kohlen DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 488.79168701171875,
+                "left": 1685.4998779296875,
+                "right": 1808.54150390625,
+                "top": 348.91668701171875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Ess- koblen DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 490.5000305175781,
+                "left": 1902.9166259765625,
+                "right": 2031.0416259765625,
+                "top": 348.91668701171875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Mager- koblen DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 488.79168701171875,
+                "left": 2101.833251953125,
+                "right": 2280.5,
+                "top": 350.5833435058594
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Anthrazit- kohlen DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 581.5000610351562,
+                "left": 210.6666717529297,
+                "right": 455.08331298828125,
+                "top": 539.375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Förderkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 589.916748046875,
+                "left": 1257.3748779296875,
+                "right": 1358.5,
+                "top": 537.6666870117188
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "40,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 591.6250610351562,
+                "left": 1481.5416259765625,
+                "right": 1579.333251953125,
+                "top": 539.375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "40,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 589.916748046875,
+                "left": 1699.0,
+                "right": 1796.7498779296875,
+                "top": 537.6666870117188
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "40,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 589.916748046875,
+                "left": 1924.833251953125,
+                "right": 2022.583251953125,
+                "top": 537.6666870117188
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "40,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 627.0,
+                "left": 210.6666717529297,
+                "right": 502.2916564941406,
+                "top": 583.166748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 2,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Gasförderkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 637.1250610351562,
+                "left": 1255.708251953125,
+                "right": 1356.8333740234375,
+                "top": 581.5000610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 2,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 670.8333740234375,
+                "left": 208.99998474121094,
+                "right": 455.08331298828125,
+                "top": 628.7083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Bestmelierte"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 677.5833740234375,
+                "left": 1257.3748779296875,
+                "right": 1355.125,
+                "top": 628.7083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "47,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 680.9583740234375,
+                "left": 1481.5416259765625,
+                "right": 1579.333251953125,
+                "top": 630.375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "47,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 677.5833740234375,
+                "left": 1700.6666259765625,
+                "right": 1796.7498779296875,
+                "top": 628.7083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "47,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 679.2500610351562,
+                "left": 1924.833251953125,
+                "right": 2049.583251953125,
+                "top": 630.375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "47,-5)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 733.2083740234375,
+                "left": 208.99998474121094,
+                "right": 338.7916564941406,
+                "top": 694.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Stücke"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 736.5833740234375,
+                "left": 982.6666259765625,
+                "right": 1129.2916259765625,
+                "top": 691.041748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "über 80"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 738.25,
+                "left": 1257.3748779296875,
+                "right": 1356.8333740234375,
+                "top": 692.75
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 739.916748046875,
+                "left": 1481.5416259765625,
+                "right": 1577.625,
+                "top": 694.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 738.25,
+                "left": 1700.6666259765625,
+                "right": 1796.7498779296875,
+                "top": 692.75
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 741.6250610351562,
+                "left": 1923.1666259765625,
+                "right": 2022.583251953125,
+                "top": 694.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "55,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 782.0833740234375,
+                "left": 207.33331298828125,
+                "right": 384.2916564941406,
+                "top": 736.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Knabbeln"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 787.1250610351562,
+                "left": 938.8333129882812,
+                "right": 1130.958251953125,
+                "top": 738.25
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "150/120/80"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 787.1250610351562,
+                "left": 1255.708251953125,
+                "right": 1383.79150390625,
+                "top": 736.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,501)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 785.4583740234375,
+                "left": 1481.5416259765625,
+                "right": 1579.333251953125,
+                "top": 739.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 787.1250610351562,
+                "left": 2142.25,
+                "right": 2270.375,
+                "top": 736.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "89,-3)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 825.8750610351562,
+                "left": 205.62498474121094,
+                "right": 337.08331298828125,
+                "top": 782.0833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Nuß I"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 827.5833740234375,
+                "left": 999.5,
+                "right": 1130.958251953125,
+                "top": 783.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "80-50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 832.6250610351562,
+                "left": 1257.3748779296875,
+                "right": 1383.79150390625,
+                "top": 782.0833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,501)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 830.9583740234375,
+                "left": 1483.25,
+                "right": 1606.2916259765625,
+                "top": 783.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50 2)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 830.9583740234375,
+                "left": 1699.0,
+                "right": 1796.7498779296875,
+                "top": 780.3750610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "65,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 832.6250610351562,
+                "left": 1923.1666259765625,
+                "right": 2020.91650390625,
+                "top": 782.0833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "76,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 832.6250610351562,
+                "left": 2140.583251953125,
+                "right": 2272.04150390625,
+                "top": 778.7083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "89,-3)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 869.7083740234375,
+                "left": 203.9583282470703,
+                "right": 350.58331298828125,
+                "top": 825.8750610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Nuß II"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 871.416748046875,
+                "left": 999.5,
+                "right": 1130.958251953125,
+                "top": 829.2500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50-30"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 876.4584350585938,
+                "left": 1253.9998779296875,
+                "right": 1383.79150390625,
+                "top": 827.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,501)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 876.4584350585938,
+                "left": 1481.5416259765625,
+                "right": 1607.958251953125,
+                "top": 827.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50 2)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 876.4584350585938,
+                "left": 1699.0,
+                "right": 1798.4166259765625,
+                "top": 825.8750610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "75,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 878.1250610351562,
+                "left": 1923.1666259765625,
+                "right": 2022.583251953125,
+                "top": 827.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "82,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 876.4584350585938,
+                "left": 2142.25,
+                "right": 2270.375,
+                "top": 827.5833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "97,-3)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 915.2083740234375,
+                "left": 205.62498474121094,
+                "right": 360.70831298828125,
+                "top": 874.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Nuß III"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 918.5834350585938,
+                "left": 999.5,
+                "right": 1130.958251953125,
+                "top": 874.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "30-18"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 920.2916870117188,
+                "left": 1255.708251953125,
+                "right": 1355.125,
+                "top": 871.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 925.3334350585938,
+                "left": 1478.1666259765625,
+                "right": 1607.958251953125,
+                "top": 869.7083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50 2)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 921.9584350585938,
+                "left": 1699.0,
+                "right": 1798.4166259765625,
+                "top": 873.0833740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "75,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 923.6666870117188,
+                "left": 1921.458251953125,
+                "right": 2022.583251953125,
+                "top": 874.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "82,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 925.3334350585938,
+                "left": 2140.583251953125,
+                "right": 2273.75,
+                "top": 871.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "97,-s)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 962.416748046875,
+                "left": 202.25,
+                "right": 359.0,
+                "top": 915.2083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Nuß IV"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 962.416748046875,
+                "left": 997.833251953125,
+                "right": 1129.2916259765625,
+                "top": 918.5834350585938
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "18-10"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 962.416748046875,
+                "left": 1253.9998779296875,
+                "right": 1355.125,
+                "top": 916.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 965.7916870117188,
+                "left": 1481.5416259765625,
+                "right": 1581.0,
+                "top": 918.5834350585938
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 969.166748046875,
+                "left": 1695.625,
+                "right": 1798.4166259765625,
+                "top": 915.2083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "57,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 969.166748046875,
+                "left": 1919.7916259765625,
+                "right": 2022.583251953125,
+                "top": 916.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "57,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 969.166748046875,
+                "left": 2140.583251953125,
+                "right": 2241.708251953125,
+                "top": 916.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "61,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1002.8750610351562,
+                "left": 203.9583282470703,
+                "right": 350.58331298828125,
+                "top": 962.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Nuß V"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1004.541748046875,
+                "left": 997.833251953125,
+                "right": 1110.7498779296875,
+                "top": 962.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "106"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1009.6250610351562,
+                "left": 1253.9998779296875,
+                "right": 1353.458251953125,
+                "top": 960.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "53,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1009.6250610351562,
+                "left": 1479.875,
+                "right": 1579.333251953125,
+                "top": 960.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "53,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1013.0000610351562,
+                "left": 1695.625,
+                "right": 1796.7498779296875,
+                "top": 960.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "56,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1014.666748046875,
+                "left": 1921.458251953125,
+                "right": 2019.208251953125,
+                "top": 962.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "56,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1013.0000610351562,
+                "left": 2135.541748046875,
+                "right": 2241.708251953125,
+                "top": 960.7500610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "56,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1046.70849609375,
+                "left": 205.62498474121094,
+                "right": 527.5416259765625,
+                "top": 1007.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 11,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Mischnüsse I-IV"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1050.0833740234375,
+                "left": 997.833251953125,
+                "right": 1127.583251953125,
+                "top": 1007.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 11,
+            "row_header": false,
+            "row_span": 1,
+            "text": "8010"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1053.416748046875,
+                "left": 1479.875,
+                "right": 1575.9583740234375,
+                "top": 1009.6250610351562
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 11,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1112.416748046875,
+                "left": 202.25,
+                "right": 507.33331298828125,
+                "top": 1068.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Koksfeinkohlen."
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1115.791748046875,
+                "left": 965.7916259765625,
+                "right": 1109.0416259765625,
+                "top": 1068.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "10/60"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1114.1251220703125,
+                "left": 1252.333251953125,
+                "right": 1351.7916259765625,
+                "top": 1068.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1115.791748046875,
+                "left": 1479.875,
+                "right": 1575.9583740234375,
+                "top": 1070.291748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1117.5001220703125,
+                "left": 1695.625,
+                "right": 1796.7498779296875,
+                "top": 1068.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1156.2501220703125,
+                "left": 203.9583282470703,
+                "right": 502.2916564941406,
+                "top": 1114.1251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": true,
+            "row_span": 1,
+            "text": "gew. Feinkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1161.291748046875,
+                "left": 965.7916259765625,
+                "right": 1110.7498779296875,
+                "top": 1110.75
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "10/60"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1163.0001220703125,
+                "left": 1695.625,
+                "right": 1795.0416259765625,
+                "top": 1115.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1164.666748046875,
+                "left": 1921.458251953125,
+                "right": 2019.208251953125,
+                "top": 1117.5001220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1164.666748046875,
+                "left": 2138.916748046875,
+                "right": 2238.333251953125,
+                "top": 1117.5001220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1201.7501220703125,
+                "left": 203.9583282470703,
+                "right": 549.4583129882812,
+                "top": 1159.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": true,
+            "row_span": 1,
+            "text": "ungew. Feinkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1201.7501220703125,
+                "left": 964.1249389648438,
+                "right": 1107.3748779296875,
+                "top": 1154.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "10/60"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1206.83349609375,
+                "left": 1252.333251953125,
+                "right": 1380.41650390625,
+                "top": 1156.2501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "48,-4)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1210.20849609375,
+                "left": 1478.1666259765625,
+                "right": 1606.2916259765625,
+                "top": 1159.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "48,-4)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1210.20849609375,
+                "left": 1695.625,
+                "right": 1823.708251953125,
+                "top": 1157.95849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,-4)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1210.20849609375,
+                "left": 1921.458251953125,
+                "right": 2047.8748779296875,
+                "top": 1159.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,-4)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1211.8751220703125,
+                "left": 2140.583251953125,
+                "right": 2270.375,
+                "top": 1161.291748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "46,-4)"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1247.2501220703125,
+                "left": 202.25,
+                "right": 603.4166870117188,
+                "top": 1205.1251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 15,
+            "row_header": true,
+            "row_span": 1,
+            "text": "tr. aufber. Feinkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1247.2501220703125,
+                "left": 1014.6666259765625,
+                "right": 1109.0416259765625,
+                "top": 1203.4583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 15,
+            "row_header": false,
+            "row_span": 1,
+            "text": "6-0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1250.6251220703125,
+                "left": 1252.333251953125,
+                "right": 1350.083251953125,
+                "top": 1201.7501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 15,
+            "row_header": false,
+            "row_span": 1,
+            "text": "50,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1289.416748046875,
+                "left": 203.9583282470703,
+                "right": 465.20831298828125,
+                "top": 1250.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Staubkohlen I"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1291.0833740234375,
+                "left": 1012.9999389648438,
+                "right": 1109.0416259765625,
+                "top": 1247.2501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "1-0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1296.166748046875,
+                "left": 1250.6248779296875,
+                "right": 1350.083251953125,
+                "top": 1247.2501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "38,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1299.5001220703125,
+                "left": 1476.4998779296875,
+                "right": 1572.5833740234375,
+                "top": 1248.9583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "38,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1297.83349609375,
+                "left": 1693.9166259765625,
+                "right": 1791.6666259765625,
+                "top": 1248.9583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "38,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1297.83349609375,
+                "left": 1919.7916259765625,
+                "right": 2019.208251953125,
+                "top": 1248.9583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "38,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1299.5001220703125,
+                "left": 2137.208251953125,
+                "right": 2236.66650390625,
+                "top": 1250.6251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "38,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1331.541748046875,
+                "left": 200.5833282470703,
+                "right": 475.2916564941406,
+                "top": 1294.45849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Staubkohlen II"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1334.916748046875,
+                "left": 1011.2916259765625,
+                "right": 1107.3748779296875,
+                "top": 1289.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "1-0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1341.666748046875,
+                "left": 1250.6248779296875,
+                "right": 1348.4166259765625,
+                "top": 1292.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "37,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1345.041748046875,
+                "left": 1474.7916259765625,
+                "right": 1574.25,
+                "top": 1292.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 4,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "37,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1343.3333740234375,
+                "left": 1692.25,
+                "right": 1791.6666259765625,
+                "top": 1294.45849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 5,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "37,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1343.3333740234375,
+                "left": 1918.083251953125,
+                "right": 2019.208251953125,
+                "top": 1292.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "37,一"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1377.041748046875,
+                "left": 200.5833282470703,
+                "right": 424.75,
+                "top": 1339.9583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 18,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Mischkohlen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1380.416748046875,
+                "left": 994.4583129882812,
+                "right": 1107.3748779296875,
+                "top": 1334.916748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 18,
+            "row_header": false,
+            "row_span": 1,
+            "text": "30-0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1385.5,
+                "left": 1919.7916259765625,
+                "right": 2017.54150390625,
+                "top": 1339.9583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 6,
+            "col_span": 1,
+            "column_header": false,
+            "row": 18,
+            "row_header": false,
+            "row_span": 1,
+            "text": "49,50"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1439.416748046875,
+                "left": 202.25,
+                "right": 433.1666564941406,
+                "top": 1402.3333740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 3,
+            "column_header": false,
+            "row": 19,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Anmerkungen:"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1439.416748046875,
+                "left": 1257.3748779296875,
+                "right": 2145.625,
+                "top": 1400.666748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 5,
+            "column_header": false,
+            "row": 19,
+            "row_header": false,
+            "row_span": 1,
+            "text": "3) Für Anthrazit Nuß I bis III und Anthrazit-Knabbeln"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1510.20849609375,
+                "left": 202.25,
+                "right": 1235.4583740234375,
+                "top": 1444.45849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 2,
+            "column_header": false,
+            "row": 20,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Für folgende Sonderqualitäten dürfen die nachstehenden Quali- tätszuschläge erhoben werden:"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1505.166748046875,
+                "left": 1299.5,
+                "right": 2290.583251953125,
+                "top": 1437.7501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 5,
+            "column_header": false,
+            "row": 20,
+            "row_header": false,
+            "row_span": 1,
+            "text": "a) bis 7% flüchtige Bestandteile der Rein- substanz 5,- DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1601.20849609375,
+                "left": 198.87498474121094,
+                "right": 1048.375,
+                "top": 1508.541748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 2,
+            "column_header": false,
+            "row": 21,
+            "row_header": true,
+            "row_span": 1,
+            "text": "1) Für Gasflamm-Knabbeln und Gasflamm-Nuß I und II mit über 36% flüchtigen Bestandteilen in der Reinsubstanz, einem Ascheschmelzpunkt von"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1629.8751220703125,
+                "left": 1061.875,
+                "right": 1228.7498779296875,
+                "top": 1589.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "3,- DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1604.58349609375,
+                "left": 1253.9998779296875,
+                "right": 2105.208251953125,
+                "top": 1498.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 4,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "b) bis 10% flüchtige Bestandteile in der Rein- substanz 4) Für ungewaschene Feinkohle mit einem Aschegehalt"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1569.2083740234375,
+                "left": 2123.75,
+                "right": 2287.208251953125,
+                "top": 1528.7501220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "3,- DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1665.2918701171875,
+                "left": 195.49998474121094,
+                "right": 1053.4166259765625,
+                "top": 1591.1251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 2,
+            "column_header": false,
+            "row": 22,
+            "row_header": true,
+            "row_span": 1,
+            "text": "etwa 14000 C und einem Aschegehalt von etwa 6% 2) Für Fettnüsse I bis III mit bis zu 20% flüchtigen"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1663.58349609375,
+                "left": 1296.16650390625,
+                "right": 2103.5,
+                "top": 1592.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 4,
+            "column_header": false,
+            "row": 22,
+            "row_header": false,
+            "row_span": 1,
+            "text": "unter 11% Für bestmelierte Magerkohlen der Mausegatt\""
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1629.8751220703125,
+                "left": 2122.04150390625,
+                "right": 2288.916748046875,
+                "top": 1589.416748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 22,
+            "row_header": false,
+            "row_span": 1,
+            "text": "1,- DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1690.5418701171875,
+                "left": 242.7083282470703,
+                "right": 820.8333129882812,
+                "top": 1656.83349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 2,
+            "column_header": false,
+            "row": 23,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Bestandteilen in der Reinsubstanz"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1692.250244140625,
+                "left": 1063.5416259765625,
+                "right": 1228.7498779296875,
+                "top": 1651.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 23,
+            "row_header": false,
+            "row_span": 1,
+            "text": "3,- DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1688.8751220703125,
+                "left": 1257.3748779296875,
+                "right": 1956.8748779296875,
+                "top": 1628.2083740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 3,
+            "col_span": 4,
+            "column_header": false,
+            "row": 23,
+            "row_header": false,
+            "row_span": 1,
+            "text": "5) Ruhrkohlen-Verkaufsgesellschaft m. b. H."
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1688.8751220703125,
+                "left": 2122.04150390625,
+                "right": 2287.208251953125,
+                "top": 1653.4583740234375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 7,
+            "col_span": 1,
+            "column_header": false,
+            "row": 23,
+            "row_header": false,
+            "row_span": 1,
+            "text": "2,50 DM/t"
+          }
+        ],
+        "num_cols": 8,
+        "num_rows": 24,
+        "type": "table"
+      },
+      "text": "| Sorte | Körnung mm | Gas- und Gasflamm- kohlen DM/t | Fett- kohlen DM/t | Ess- koblen DM/t | Mager- koblen DM/t |  | Anthrazit- kohlen DM/t |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Förderkohlen |  |  | 40,一 | 40,一 | 40,- | 40,- |  |\n| Gasförderkohlen |  |  | 50,一 |  |  |  |  |\n| Bestmelierte |  |  | 47,一 | 47,一 | 47,- | 47,-5) |  |\n| Stücke | über 80 |  | 54,50 | 54,50 | 54,50 | 55,一 |  |\n| Knabbeln | 150/120/80 |  | 54,501) | 54,50 |  |  | 89,-3) |\n| Nuß I | 80-50 |  | 54,501) | 54,50 2) | 65,- | 76,- | 89,-3) |\n| Nuß II | 50-30 |  | 54,501) | 54,50 2) | 75,一 | 82,一 | 97,-3) |\n| Nuß III | 30-18 |  | 54,50 | 54,50 2) | 75,一 | 82,- | 97,-s) |\n| Nuß IV | 18-10 |  | 54,50 | 54,50 | 57,一 | 57,一 | 61,- |\n| Nuß V | 106 |  | 53,50 | 53,50 | 56,一 | 56,- | 56,- |\n| Mischnüsse I-IV | 8010 |  |  | 54,- |  |  |  |\n| Koksfeinkohlen. | 10/60 |  | 50,50 | 50,50 | 50,50 |  |  |\n| gew. Feinkohlen | 10/60 |  |  |  | 46,- | 46,- | 46,一 |\n| ungew. Feinkohlen | 10/60 |  | 48,-4) | 48,-4) | 46,-4) | 46,-4) | 46,-4) |\n| tr. aufber. Feinkohlen | 6-0 |  | 50,- |  |  |  |  |\n| Staubkohlen I | 1-0 |  | 38,- | 38,- | 38,- | 38,- | 38,- |\n| Staubkohlen II | 1-0 |  | 37,- | 37,- | 37,- | 37,一 |  |\n| Mischkohlen | 30-0 |  |  |  |  | 49,50 |  |\n| Anmerkungen: |  |  | 3) Für Anthrazit Nuß I bis III und Anthrazit-Knabbeln |  |  |  |  |\n| Für folgende Sonderqualitäten dürfen die nachstehenden Quali- tätszuschläge erhoben werden: |  |  | a) bis 7% flüchtige Bestandteile der Rein- substanz 5,- DM/t |  |  |  |  |\n| 1) Für Gasflamm-Knabbeln und Gasflamm-Nuß I und II mit über 36% flüchtigen Bestandteilen in der Reinsubstanz, einem Ascheschmelzpunkt von |  | 3,- DM/t | b) bis 10% flüchtige Bestandteile in der Rein- substanz 4) Für ungewaschene Feinkohle mit einem Aschegehalt |  |  |  | 3,- DM/t |\n| etwa 14000 C und einem Aschegehalt von etwa 6% 2) Für Fettnüsse I bis III mit bis zu 20% flüchtigen |  |  | unter 11% Für bestmelierte Magerkohlen der Mausegatt\" |  |  |  | 1,- DM/t |\n| Bestandteilen in der Reinsubstanz |  | 3,- DM/t | 5) Ruhrkohlen-Verkaufsgesellschaft m. b. H. |  |  |  | 2,50 DM/t |"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1836.916748046875,
+            "left": 195.87498474121094,
+            "right": 564.3333129882812,
+            "top": 1797.416748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "b) Steinkohlenkoks:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2370.25,
+            "left": 195.87498474121094,
+            "right": 1235.958251953125,
+            "top": 1850.0833740234375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": {
+        "cells": [
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1934.95849609375,
+                "left": 198.87498474121094,
+                "right": 340.45831298828125,
+                "top": 1894.5001220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Sorte"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1955.166748046875,
+                "left": 699.5,
+                "right": 868.0416259765625,
+                "top": 1874.291748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Körnung mm"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 1940.0001220703125,
+                "left": 1014.6666259765625,
+                "right": 1124.208251953125,
+                "top": 1891.1251220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "DM/t"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2068.125244140625,
+                "left": 193.8333282470703,
+                "right": 448.33331298828125,
+                "top": 1990.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Hochofenkoks Gießereikoks"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2106.875244140625,
+                "left": 702.833251953125,
+                "right": 851.1666259765625,
+                "top": 1988.8751220703125
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "über 80 über 80 über 80"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2115.2919921875,
+                "left": 1018.0416259765625,
+                "right": 1124.208251953125,
+                "top": 1990.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "62,-- 75,- 82,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2106.875244140625,
+                "left": 193.8333282470703,
+                "right": 547.7916259765625,
+                "top": 2061.375244140625
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 2,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Spezialgießereikoks"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2155.750244140625,
+                "left": 193.8333282470703,
+                "right": 429.7916564941406,
+                "top": 2115.2919921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Brechkoks I"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2157.45849609375,
+                "left": 721.375,
+                "right": 849.5,
+                "top": 2115.2919921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "80-60"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2160.7919921875,
+                "left": 1021.4166259765625,
+                "right": 1122.5416259765625,
+                "top": 2115.2919921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "63,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2192.833740234375,
+                "left": 193.8333282470703,
+                "right": 441.5833435058594,
+                "top": 2150.70849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Brechkoks II"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2194.500244140625,
+                "left": 719.7083129882812,
+                "right": 849.5,
+                "top": 2150.70849609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "60-40"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2197.875244140625,
+                "left": 1019.708251953125,
+                "right": 1122.5416259765625,
+                "top": 2152.375244140625
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "64,--"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2228.250244140625,
+                "left": 193.8333282470703,
+                "right": 455.08331298828125,
+                "top": 2186.08349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Brechkoks III"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2229.916748046875,
+                "left": 719.7083129882812,
+                "right": 847.7916259765625,
+                "top": 2186.08349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "40-20"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2233.291748046875,
+                "left": 1018.0416259765625,
+                "right": 1122.5416259765625,
+                "top": 2187.791748046875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "64,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2261.95849609375,
+                "left": 195.49998474121094,
+                "right": 448.33331298828125,
+                "top": 2224.875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Brechkoks IV"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2263.625244140625,
+                "left": 721.375,
+                "right": 847.7916259765625,
+                "top": 2224.875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "20-10"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2273.750244140625,
+                "left": 1016.3749389648438,
+                "right": 1124.208251953125,
+                "top": 2221.5
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "57,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2300.70849609375,
+                "left": 193.8333282470703,
+                "right": 438.2499694824219,
+                "top": 2258.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Brechkoks V"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2300.70849609375,
+                "left": 718.0416259765625,
+                "right": 830.958251953125,
+                "top": 2258.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "10-6"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2309.125244140625,
+                "left": 1016.3749389648438,
+                "right": 1122.5416259765625,
+                "top": 2258.58349609375
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "49,-"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2366.45849609375,
+                "left": 190.4583282470703,
+                "right": 374.1666564941406,
+                "top": 2317.5419921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": true,
+            "row_span": 1,
+            "text": "Koksgrus"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2364.75,
+                "left": 718.0416259765625,
+                "right": 829.25,
+                "top": 2317.5419921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "10-0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 2366.45849609375,
+                "left": 1018.0416259765625,
+                "right": 1120.875,
+                "top": 2320.9169921875
+              },
+              "page": 1,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "35,-"
+          }
+        ],
+        "num_cols": 3,
+        "num_rows": 9,
+        "type": "table"
+      },
+      "text": "| Sorte | Körnung mm | DM/t |\n| --- | --- | --- |\n| Hochofenkoks Gießereikoks | über 80 über 80 über 80 | 62,-- 75,- 82,- |\n| Spezialgießereikoks |  |  |\n| Brechkoks I | 80-60 | 63,- |\n| Brechkoks II | 60-40 | 64,-- |\n| Brechkoks III | 40-20 | 64,- |\n| Brechkoks IV | 20-10 | 57,- |\n| Brechkoks V | 10-6 | 49,- |\n| Koksgrus | 10-0 | 35,- |"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2548.0,
+            "left": 527.0416259765625,
+            "right": 895.4999389648438,
+            "top": 2488.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Bekanntmachung"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2633.58349609375,
+            "left": 261.1666564941406,
+            "right": 1161.333251953125,
+            "top": 2541.41650390625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "der Neufassung der Verordnung zur Durchführung des § 33 d der Gewerbeordnung."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2910.125244140625,
+            "left": 191.2083282470703,
+            "right": 1231.2916259765625,
+            "top": 2646.75
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Auf Grund des Artikels 3 Abs. 3 der Zweiten Verordnung zur Änderung der Verordnung zur Durchführung des § 33 d der Gewerbeordnung vom 13. August 1953 (BGB1. I S. 935/ GVBl.S. 1067), hat der Bundesminister für Wirtschaft den Wortlaut der Verordnung zur Durchführung des § 33 d der Gewerbeordnung vom 22. Mai 1935 (RGBl.I S.683) in der nunmehr geltenden Fassung bekanntgemacht."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2989.125,
+            "left": 186.54165649414062,
+            "right": 1226.6666259765625,
+            "top": 2910.125244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Diese Neufassung - Anlage - wird hiermit veröffentlicht."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 3041.791748046875,
+            "left": 191.2083282470703,
+            "right": 634.2916259765625,
+            "top": 2995.70849609375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Berlin, den 14. Mai 1954."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 3101.0419921875,
+            "left": 317.1666564941406,
+            "right": 1100.7083740234375,
+            "top": 3048.375244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Der Senator für Wirtschaft und Ernährung"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 3133.95849609375,
+            "left": 620.3333129882812,
+            "right": 792.8749389648438,
+            "top": 3107.625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dr. Eich"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1836.916748046875,
+            "left": 1254.6248779296875,
+            "right": 1669.7498779296875,
+            "top": 1797.416748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "c) Steinkohlenbriketts:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 1962.041748046875,
+            "left": 1259.2916259765625,
+            "right": 1380.54150390625,
+            "top": 1942.2916259765625
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1962.041748046875,
+            "left": 1585.7916259765625,
+            "right": 1716.3748779296875,
+            "top": 1935.7083740234375
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1929.1251220703125,
+            "left": 1860.958251953125,
+            "right": 1921.583251953125,
+            "top": 1902.791748046875
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1962.041748046875,
+            "left": 1846.958251953125,
+            "right": 1935.583251953125,
+            "top": 1942.2916259765625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Sorte Gewicht Ess- kohle"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2106.875,
+            "left": 1259.2916259765625,
+            "right": 1487.833251953125,
+            "top": 2080.541748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Stückbriketts"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2113.45849609375,
+            "left": 1529.7916259765625,
+            "right": 1762.9998779296875,
+            "top": 2080.541748046875
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 2014.7083740234375,
+            "left": 1851.625,
+            "right": 1926.2498779296875,
+            "top": 1988.3751220703125
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1935.7083740234375,
+            "left": 2010.208251953125,
+            "right": 2112.833251953125,
+            "top": 1902.791748046875
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1962.041748046875,
+            "left": 2019.5416259765625,
+            "right": 2103.5,
+            "top": 1935.7083740234375
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 2014.7083740234375,
+            "left": 2024.208251953125,
+            "right": 2103.5,
+            "top": 1988.3751220703125
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1909.375,
+            "left": 2201.416748046875,
+            "right": 2257.416748046875,
+            "top": 1883.0001220703125
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1948.8751220703125,
+            "left": 2173.458251953125,
+            "right": 2285.374755859375,
+            "top": 1922.541748046875
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 1981.791748046875,
+            "left": 2182.79150390625,
+            "right": 2276.04150390625,
+            "top": 1955.4583740234375
+          },
+          "page": 1,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 2014.7083740234375,
+            "left": 2187.458251953125,
+            "right": 2266.75,
+            "top": 1994.9583740234375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "1, 3, 7 u. 10 kg DM/t Mager一0-- kohle DM/t An- thrazit- kohle DM/t"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2113.45849609375,
+            "left": 1846.958251953125,
+            "right": 1926.2498779296875,
+            "top": 2080.541748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "63,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2166.125244140625,
+            "left": 1259.2916259765625,
+            "right": 1511.1666259765625,
+            "top": 2146.375244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Würfelbriketts"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2172.708251953125,
+            "left": 1604.4166259765625,
+            "right": 1693.04150390625,
+            "top": 2146.375244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "450 g"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2172.708251953125,
+            "left": 1846.958251953125,
+            "right": 1926.2498779296875,
+            "top": 2146.375244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "64,50"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2231.95849609375,
+            "left": 1259.2916259765625,
+            "right": 1501.833251953125,
+            "top": 2205.625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Kissenbriketts"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2238.541748046875,
+            "left": 1604.4166259765625,
+            "right": 1693.04150390625,
+            "top": 2205.625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "360 g"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2231.95849609375,
+            "left": 1842.2916259765625,
+            "right": 1926.2498779296875,
+            "top": 2205.625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "59,50"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2291.20849609375,
+            "left": 1259.2916259765625,
+            "right": 1464.5,
+            "top": 2271.458251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Eierbriketts"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2297.791748046875,
+            "left": 1623.083251953125,
+            "right": 1693.04150390625,
+            "top": 2271.458251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "50 g"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2297.791748046875,
+            "left": 1842.2916259765625,
+            "right": 1926.2498779296875,
+            "top": 2271.458251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "64,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2297.791748046875,
+            "left": 2019.5416259765625,
+            "right": 2103.5,
+            "top": 2271.458251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "66,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2297.791748046875,
+            "left": 2201.416748046875,
+            "right": 2285.374755859375,
+            "top": 2271.458251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "68,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2357.083251953125,
+            "left": 1259.2916259765625,
+            "right": 1464.5,
+            "top": 2330.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Nußbriketts"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2541.41650390625,
+            "left": 1245.2916259765625,
+            "right": 1436.5416259765625,
+            "top": 2488.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Anlage"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2587.500244140625,
+            "left": 1254.6248779296875,
+            "right": 1534.458251953125,
+            "top": 2541.41650390625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(BGB1. I S.112)"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2771.875244140625,
+            "left": 1319.9166259765625,
+            "right": 2210.75,
+            "top": 2679.666748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "der Neufassung der Verordnung zur Durchführung des § 33 d der Gewerbeordnung."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2363.666748046875,
+            "left": 1562.458251953125,
+            "right": 1730.375,
+            "top": 2330.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "15/18/24 g"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2357.083251953125,
+            "left": 1842.2916259765625,
+            "right": 1926.2498779296875,
+            "top": 2330.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "66,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2357.083251953125,
+            "left": 2019.5416259765625,
+            "right": 2103.5,
+            "top": 2330.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "68,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2357.083251953125,
+            "left": 2201.416748046875,
+            "right": 2285.374755859375,
+            "top": 2330.750244140625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "68,-"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2679.666748046875,
+            "left": 1609.083251953125,
+            "right": 1921.583251953125,
+            "top": 2633.58349609375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "Bekanntmachung"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 2844.2919921875,
+            "left": 1595.1248779296875,
+            "right": 1940.25,
+            "top": 2798.208251953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Vom 27. April 1954."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 3153.70849609375,
+            "left": 1240.625,
+            "right": 2285.374755859375,
+            "top": 2883.791748046875
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Auf Grund des Artikels 3 Abs. 3 der Zweiten Verordnung zur Änderung der Verordnung zur Durchführung des § 33 d der Gewerbeordnung vom 13. August 1953 (Bundesgesetzbl.I S.935) wird nachstehend der Wortlaut der Verordnung zur Durchführung des § 33 d der Gewerbeordnung vom 22.Mai 1935 (Reichsgesetzbl.I S.683) in der nunmehr geltenden Fassung bekanntgemacht."
+    }
+  ],
+  "format": "image",
+  "language": "de",
+  "pages": [{ "from_ocr": true, "height": 3371.0, "page": 1, "width": 2388.0 }],
+  "source": {
+    "content_hash": "ad5dfc6bb7dca7d1bfcdff7dc44ee258dedebb52fcabe356dd1c8786af441410",
+    "document_id": "dump",
+    "name": "de-gvbl-berlin-1954-s0293.jpg",
+    "path": "corpus/documents/de-gvbl-berlin-1954-s0293.jpg"
+  },
+  "title": null
+}

@@ -1,7 +1,7 @@
 # 0280: Eine belegte Datenbank oder Datei ist die allgemeine Fehlerart `ResourceBusy`
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ersetzt teilweise [0122](0122-nur-ein-prozess-oeffnet-die-datenbank.md)
+- **Status:** angenommen, ersetzt teilweise [0122](0122-nur-ein-prozess-oeffnet-die-datenbank.md); ergänzt durch [0287](0287-resource-busy-nur-bei-sperrverletzungen.md) (Codes in D) und [0288](0288-mcp-bildet-resource-busy-wie-jede-art-ab.md) (Abbildung in J)
 
 ## Kontext
 

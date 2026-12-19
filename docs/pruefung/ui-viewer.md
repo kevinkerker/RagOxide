@@ -495,3 +495,145 @@ Zusammen 26 Gegenproben, davon 22 rot. Alle 9 Pflicht-Gegenproben aus dem ersten
   - kein Dev-Server auf Port 5173, kein Playwright-Browser, kein eigener Node-Prozess mehr.
   - Die eigenen Prüfordner beider Durchgänge sind gelöscht.
   - Worktree und Haupt-Repo unverändert.
+
+## Dritter Durchgang (2026-12-12)
+
+- **Gegenstand:** Nacharbeit 2 im Worktree `paket-m-ui-viewer`. HEAD ist weiter 6fbd99f, der Stand liegt ungespeichert im Worktree.
+  - `git diff --stat 6fbd99f`: 11 Dateien (806+/228−).
+  - 81 neue Dateien: 80 unter `ui/viewer/`, dazu `ui/pnpm-workspace.yaml`.
+- **Spezifikation:** `docs/abnahme-ui-viewer.md` auf `main` (Stand da378fc), dazu ADR 0267, 0269, 0270, 0272, 0273 und 0289.
+- **Prüfort:** eine neue Kopie des Worktrees. Sie war nach allen Gegenproben wieder identisch mit dem Worktree (`diff -rq` ohne Befund). Der Worktree ist unverändert.
+- **Gesamtergebnis: PASS.**
+  - V6, V7, V8 und W3 nach ADR 0289 sind umgesetzt, ebenso die drei Freigaben aus ADR 0270, die M betreffen, sowie ADR 0272.
+  - Die Gegenproben H1, H2, H3 und H8 werden jetzt rot.
+  - Alle Prüfläufe aus M65 und beide Wiederholungsläufe sind grün.
+  - Es bleiben zwei Kleinigkeiten, keine Blocker.
+
+### Kriterien (nur geänderte)
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| M11 (V7, V8; ADR 0267) | PASS | `holdPassage` beendet das Halten jetzt auch bei einem fremden `scroll` (Abweichung vom zuletzt selbst gesetzten `scrollTop` > 1 px). Ausgenommen ist ein Kasten, den das Layout verkürzt. `overflow-anchor: none` am Kasten. In `jump.spec.ts` gibt es neue Tests für Scroll von außen, Zeigen, Taste und 12 Zielwechsel (genau ein Beobachter bleibt). Gegenproben H1, H2, H3, H8, V7, V7b und V7c → alle rot, jeweils mit Zusicherungsfehler, nicht durch Zeitablauf. Kontrolllauf ohne Änderung: 7/7 grün. |
+| M38 (1) (ADR 0273) | PASS | Die Spezifikation sagt jetzt „im zweiten Block nicht markiert, darf als Nachbar stehen“. Der Test „M38 (1)“ prüft genau das. Code unverändert. |
+| M55 | PASS | `layout.spec.ts` im e2e-Lauf: Texte mindestens 6,30 (hell) / 6,32 (dunkel), Linien mindestens 6,30 (hell) / 3,83 (dunkel), 0 Überläufe. Die dunklen Linien sinken durch `--color-tray-border` von 7,80 auf 3,83 und liegen damit über 3:1 (Wert des Entwurfs). |
+| M56 (W5, ADR 0270) | PASS | M nutzt `--color-tray-border` (Ränder der Knöpfe auf der Ablage und der Seitenknöpfe im Lageplan) und `--color-ink-frame` (Rahmen der Markierung in Ausschnitt, Ganzer Seite und Lageplan). Alle drei Verwendungen von `--color-ink-frame` liegen in Flächen mit `color-scheme: light`, wirksam ist also immer `#1F4E8C`. |
+| M62 (V6) | PASS | Der M22-Test hat `test.slow()`. `viewer/e2e --repeat-each=10` (11 Worker): 690 grün, 20 übersprungen (Messungen), 0 rot (10,4 min). Mit `VIEWER_CPU_THROTTLE=4 --repeat-each=10 --workers=4`: 690 grün, 20 übersprungen, 0 rot (26,7 min). |
+| M63 (ADR 0270, 0289) | PASS | Neu im Umfang sind nur die freigegebenen Dateien: `ui/pnpm-workspace.yaml`, `.gitattributes`, `ui/shell/tokens.css` mit Beschreibung in `ui/README.md`, `ui/chat/state.svelte.ts` und `ui/chat/Chat.svelte`. Unverändert gegenüber 6fbd99f sind `ui/e2e/` (also auch `frame.spec.ts`; Freigabe 4 macht nicht M), `ui/shell/App.test.ts`, `ui/chat/e2e/`, `ui/chat/Chat.test.ts`, `app/`, `kb-core/`, `deny.toml`, `Cargo.toml`, `Cargo.lock` und `ui/playwright.config.ts`: `git diff --stat` ohne Ausgabe. |
+| M64 (ADR 0270, 0272) | PASS | `@napi-rs/canvas` ist ausgeschlossen und nach `pnpm install --frozen-lockfile` nicht installiert. Der BERICHT listet für Paket O alles: pdfjs-dist, utif2, pako, die vier Decoder-Lizenzen mit der Pflicht, die vollständigen Texte aufzunehmen, Zeichentabellen und Standardschriften. |
+| M69 / F-M26 (ADR 0272) | PASS | `dist/assets/pdfjs/` enthält genau 5 Dateien: zwei Decoder, `cmaps/LICENSE`, `standard_fonts/LICENSE_FOXIT` und `standard_fonts/LICENSE_LIBERATION`, alle Byte für Byte gleich mit `node_modules/pdfjs-dist`. Keine Decoder-Lizenz. Gegenprobe „Decoder-Lizenz wieder im Plugin“ → Bundle-Test rot. Diff der `vite.config.ts`: nur `pdfjsAssets()` neu, einzige gelöschte Zeile die alte Liste `plugins`. Zur Zeilenzahl siehe K2. |
+| W3 (ADR 0289) | PASS | Diff in `ui/chat/` Zeile für Zeile verglichen (siehe unten). Belegtest in `states.spec.ts` für PDF und DOCX. Gegenproben W3a, W3b, W3c → je 2/2 rot. Kontrolllauf 2/2 grün. |
+
+Alle übrigen Kriterien und Festlegungen sind unverändert PASS wie im zweiten Durchgang. M47 (Desktop-App) bleibt NICHT TESTBAR. Bestätigt wird das durch die grünen Läufe unten.
+
+### W3 nach ADR 0289
+
+- **`ui/chat/state.svelte.ts`:** Neu ist nur `keepingOpened(change)` (11 Zeilen mit Kommentar). Die Funktion merkt sich ein Ziel mit `number === null`, führt `change` aus und ruft `evidence.open(opened)`, wenn die Ansicht danach leer ist. In `finish()` ist der bestehende Block (`openChat`, `setTitle`, `setSources`) unverändert in `keepingOpened(() => …)` gehüllt.
+- **`ui/chat/Chat.svelte`:** Der Import ist umgebrochen und um `keepingOpened` ergänzt. Im Effekt `wanted` wird `setSources(next)` in `keepingOpened` gehüllt.
+- Sonst keine Zeile geändert. Hülle (`ui/shell/workspace.svelte.ts`) unverändert.
+- **Gegenproben (Belegtest PDF und DOCX):**
+
+  | ID | Änderung | Ergebnis |
+  |---|---|---|
+  | W3a | Wiederöffnen entfernt | 2/2 rot |
+  | W3b | nur der Effekt `wanted` ohne `keepingOpened` | 2/2 rot |
+  | W3c | nur `finish()` ohne `keepingOpened` | 2/2 rot |
+
+  Beide Aufrufstellen sind also nötig und belegt.
+- **Tests von K:** unverändert und grün. Im e2e-Lauf alle K-Tests grün, darunter KC78 21×. `pnpm test` 465/465 bei niedriger Last.
+- **Unter Volllast:** Bei 100 % CPU durch fremde Prozesse wurden einzelne K-Komponententests rot (Zeitlimit 1 s von `waitFor`, wechselnde Tests). Der Wechsellauf mit Basiscode und Paketcode von `ui/chat/`, je 4×, zeigt rote Fälle auch beim Basiscode: Lauf 3 Basis mit KC04 und KC75 rot, alle Läufe mit dem Paketcode grün. Das liegt an der Last und nicht an `keepingOpened`.
+
+### Freigaben aus ADR 0270
+
+1. **pnpm-Ausschluss:** `ui/pnpm-workspace.yaml` mit `ignoredOptionalDependencies: ["@napi-rs/canvas"]`.
+   - Das Lock hat gegenüber der Basis nur neue Zeilen: `pdfjs-dist`, `utif2`, `pako`, Block `ignoredOptionalDependencies`. Keine gelöschte Zeile.
+   - `pnpm install --frozen-lockfile` ist in Ordnung. Ein `pnpm install` ohne `--frozen-lockfile` lässt das Lock Byte für Byte unverändert.
+   - `node_modules/@napi-rs` gibt es nicht.
+2. **`.gitattributes`:** `ui/viewer/testdata/*.pdf`, `*.tif` und `*.png` als `binary`.
+   - `git check-attr`: alle 9 Binärdateien `binary: set`, die JSON bleiben `text: auto`.
+   - Der Eintrag deckt alle Binärdateien in `testdata/` ab (7 PDF, 1 TIF, 1 PNG).
+3. **Tokens:** `--color-tray-border: light-dark(#57534b, #7d776d)` und `--color-ink-frame: light-dark(#1f4e8c, #9dbdf0)`. Kontraste selbst nachgerechnet:
+
+   | Farbe | Fläche | Kontrast |
+   |---|---|---|
+   | `#57534b` | `#ebe9e3` | 6,30 |
+   | `#7d776d` | `#1e1c1a` | 3,83 |
+   | `#1f4e8c` | `#ffffff` | 8,31 |
+   | `#1f4e8c` | `#ffe38a` | 6,57 |
+
+   Die dunkle Hälfte von `--color-ink-frame` (`#9DBDF0`) nennt ADR 0270 nicht. Sie folgt der Regel „alle Farben `light-dark()`“ aus `ui/README.md`, ist in M nie wirksam und ist vertretbar.
+4. **`ui/README.md`:** Die Token-Tabelle ist um beide Tokens mit Kontrast ergänzt. Die bestehenden Zeilen sind nur neu ausgerichtet (Tabellenbreite), inhaltlich unverändert.
+
+### Gegenproben
+
+Einzeln ausgeführt in der Kopie, danach zurückgesetzt. Zwei Worker.
+
+| ID | Änderung | Ergebnis |
+|---|---|---|
+| K0 | keine (Kontrolle `jump.spec.ts`) | grün, 7/7 |
+| H1 | `pointerdown` nicht in `USER` | rot |
+| H2 | `keydown` nicht in `USER` | rot |
+| H3 | altes Halten beim Zielwechsel nicht beendet | rot |
+| H8 | ohne `ResizeObserver` | rot |
+| V7 | ohne `scroll`-Handler | rot |
+| V7b | ohne `overflow-anchor: none` | rot (2) |
+| V7c | Verkürzung des Kastens beendet das Halten | rot (6) |
+| K1 | keine (Kontrolle W3) | grün, 2/2 |
+| W3a | Wiederöffnen entfernt | rot (2) |
+| W3b | Effekt `wanted` ohne `keepingOpened` | rot (2) |
+| W3c | `finish()` ohne `keepingOpened` | rot (2) |
+| M69 | Decoder-Lizenz wieder im Plugin | rot |
+
+11 Gegenproben, alle rot; beide Kontrollen grün.
+
+### Prüfbefehle (Kopie, `ui/`)
+
+| Befehl | Ergebnis |
+|---|---|
+| `pnpm install --frozen-lockfile` | in Ordnung |
+| `pnpm lint` | EXIT 0 |
+| `pnpm check` | 530 Dateien, 0 Fehler, 0 Warnungen |
+| `pnpm test` | 26 Dateien, 465/465 grün (Lauf bei niedriger Last) |
+| `pnpm build` | ohne Warnung |
+| `CI=1 pnpm e2e` | 184 grün, 2 übersprungen (Messungen), 0 rot. `frame.spec.ts` (27 Tests), KC78 (21) und L13 grün im ersten Lauf. |
+| `viewer/e2e --repeat-each=10` | 690 grün, 20 übersprungen, 0 rot |
+| `VIEWER_CPU_THROTTLE=4 viewer/e2e --repeat-each=10 --workers=4` | 690 grün, 20 übersprungen, 0 rot |
+
+- **Bei Volllast:** Zwei frühere `pnpm test`-Läufe liefen bei 100 % CPU durch fremde Last und wurden in K und L rot (3 bzw. 10 Tests, alle Zeitlimits). Sie werden nicht gewertet, siehe W3.
+- **M44** (gzip -9 gegen den Basis-Build 6fbd99f):
+  - Start-JS 106.284 → 129.581 B, CSS 8.847 → 10.795 B, zusammen +25,2 kB (Ziel ≤ 30 kB); deckt sich mit dem BERICHT.
+  - engine und load werden nur dynamisch geladen.
+  - Kein `eval` und kein `new Function`, keine `.wasm`-Datei.
+- **Fremdlast:**
+  - Während der Komponententests und Gegenproben 100 % CPU (Integrationsprobe mit 23 `python`-Prozessen, ein `cargo`-Prozess).
+  - Beim gültigen `pnpm test` 9 %.
+  - Bei e2e und Wiederholungsläufen 39–94 % (2 `python`- und 1–7 `cargo`/`rustc`-Prozesse; Rust-Bau J).
+  - M43 und M27 nicht neu gemessen (Zeichnen unverändert; M27 nach ADR 0269 bestanden).
+
+### Regressionen
+
+- Keine. Hülle, K, L und `frame.spec.ts` sind im e2e-Lauf grün. Die gemeinsamen Testdateien sind unverändert.
+
+### Befunde
+
+**Blocker:** keine.
+
+**Kleinigkeiten**
+
+- **K2 (M69, Zählweise):** Der BERICHT nennt „39 Zeilen neu, 1 Zeile geändert“. `git diff --numstat 6fbd99f -- ui/vite.config.ts` ergibt 39 hinzugefügt und 1 gelöscht, also 38 neue Zeilen plus die geänderte Zeile `plugins`. Die Angabe zählt die geänderte Zeile doppelt; in Nacharbeit 1 war es entsprechend.
+- **K3 (ADR 0270, Token):** `--color-ink-frame` hat eine dunkle Hälfte (`#9DBDF0`), die ADR 0270 nicht nennt. In M ist sie nie wirksam. Vertretbar, zur Kenntnis.
+
+**Hinweis (nicht M):** Endet die erste Antwort eines neuen Chats, holt `finish()` den Nutzer aus der Bibliothek in den Chat (`workspace.openChat` navigiert). Das ist im BERICHT und nach ADR 0289 in `docs/todo.md` vermerkt.
+
+### Offene Fragen
+
+- Keine.
+
+### Nicht geprüft
+
+- Unverändert nicht geprüft: Desktop-App mit Tauri (M47), echter Bildschirmleser, echte Windows-Skalierung, `forced-colors`, macOS.
+- Freigabe 4 aus ADR 0270 (`frame.spec.ts:330`): nicht Gegenstand von M. Die Datei ist im Diff unverändert.
+- `cargo deny`: nicht ausgeführt; keine Rust-Änderung gegenüber der Basis.
+- Aufgeräumt:
+  - kein Dev-Server auf Port 5173, kein Playwright-Browser, kein eigener Node-Prozess.
+  - Der eigene Prüfordner ist gelöscht.
+  - Worktree und Haupt-Repo unverändert.

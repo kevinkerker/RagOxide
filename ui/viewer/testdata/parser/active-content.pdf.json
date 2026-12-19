@@ -1,0 +1,62 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 85.52001953125,
+            "left": 72.05000305175781,
+            "right": 366.05999755859375,
+            "top": 70.71002197265625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "PDF mit Skript, Verweis und Formularfeld"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 139.78997802734375,
+            "left": 72.05000305175781,
+            "right": 226.61000061035156,
+            "top": 128.27001953125
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Verweis: https://example.org/"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 195.70001220703125,
+            "left": 72.05000305175781,
+            "right": 142.94000244140625,
+            "top": 182.53997802734375
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Formularfeld:"
+    }
+  ],
+  "format": "pdf",
+  "language": "de",
+  "pages": [{ "from_ocr": false, "height": 842.0, "page": 1, "width": 595.0 }],
+  "source": {
+    "content_hash": "364a6d13a41c4b3cbd8a394b0a39f5aa44c84996e12e961cf6b6f252cd2342fd",
+    "document_id": "dump",
+    "name": "active-content.pdf",
+    "path": "ui/viewer/testdata/active-content.pdf"
+  },
+  "title": null
+}
