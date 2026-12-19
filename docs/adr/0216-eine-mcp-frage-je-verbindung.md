@@ -1,7 +1,7 @@
 # 0216: Je MCP-Verbindung höchstens eine Frage und acht andere Anfragen zugleich
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen
+- **Status:** angenommen; ergänzt durch [0288](0288-mcp-bildet-resource-busy-wie-jede-art-ab.md) (`busy` bleibt getrennt von `resource_busy`)
 
 ## Kontext
 

@@ -1,7 +1,7 @@
 # 0222: Eine veraltete Quelle zeigt den zitierten Text und darunter „Jetzt an dieser Stelle“ an denselben Ankern
 
 - **Datum:** 2026-12-05
-- **Status:** angenommen, ergänzt [0047](0047-zitatmarke-zeigt-geaenderte-quelle.md) und [0038](0038-dokumentansicht-ausschnitt-mit-lageplan.md)
+- **Status:** angenommen, ergänzt [0047](0047-zitatmarke-zeigt-geaenderte-quelle.md) und [0038](0038-dokumentansicht-ausschnitt-mit-lageplan.md); ergänzt durch [0267](0267-sprungziel-bei-veralteter-quelle.md) und [0273](0273-zitierter-absatz-als-nachbar-im-block-jetzt.md)
 
 ## Kontext
 

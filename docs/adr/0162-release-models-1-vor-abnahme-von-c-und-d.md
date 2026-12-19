@@ -1,7 +1,7 @@
 # 0162: Das Release `models-1` kommt vor der Abnahme der Pakete C und D
 
 - **Datum:** 2026-11-23
-- **Status:** angenommen, ergänzt [0079](0079-modell-releases-im-projekt-repo.md) und [0090](0090-tags-der-modell-releases-fortlaufend.md)
+- **Status:** angenommen, ergänzt [0079](0079-modell-releases-im-projekt-repo.md) und [0090](0090-tags-der-modell-releases-fortlaufend.md); teilweise ersetzt durch [0263](0263-welle-2-ohne-warten-auf-models-1.md) (C und D kommen vor dem Release nach `main`, C40 und D51 bleiben dort offen)
 
 ## Kontext
 

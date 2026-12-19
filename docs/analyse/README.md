@@ -23,5 +23,6 @@ Verwiesen wird auf diese Dokumente:
 | `designstudie-chat-stufen.md` | Chat mit Stufen des Antwortmodells |
 | `designstudie-dokumentansicht.md` | Dokumentansicht |
 | `designstudie-bibliothek.md` | Bibliothek und Einstellungen |
+| `sota-rmcp-2026-12-12.md` | `rmcp` oder eigener JSON-RPC-Kern für den MCP-Server von Paket J (Stand der Technik, ADR 0296) |
 
 Die Entscheidungen aus diesen Unterlagen stehen als ADRs in `docs/adr/`, die festgelegten Werte der Modelle in `models.toml`.

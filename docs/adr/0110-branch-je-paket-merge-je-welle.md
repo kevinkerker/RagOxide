@@ -1,7 +1,7 @@
 # 0110: In Phase 1 bekommt jedes Paket einen Branch, zusammengeführt wird je Welle
 
 - **Datum:** 2026-11-17
-- **Status:** angenommen, ergänzt [0008](0008-phase-1-in-drei-wellen.md)
+- **Status:** angenommen, ergänzt [0008](0008-phase-1-in-drei-wellen.md); ergänzt durch [0263](0263-welle-2-ohne-warten-auf-models-1.md) (Welle 2 in Schritten, H zuletzt)
 
 ## Kontext
 

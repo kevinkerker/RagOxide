@@ -1,0 +1,358 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.780029296875,
+            "left": 39.5099983215332,
+            "right": 166.17999267578125,
+            "top": 42.760009765625
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 455.5400085449219,
+            "left": 60.43000030517578,
+            "right": 434.6300048828125,
+            "top": 412.7799987792969
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 807.4600219726562,
+            "left": 404.4100036621094,
+            "right": 570.5999755859375,
+            "top": 786.0900268554688
+          },
+          "page": 1,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.08001708984375,
+            "left": 39.470001220703125,
+            "right": 166.10000610351562,
+            "top": 43.0
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 332.3599853515625,
+            "left": 59.20000076293945,
+            "right": 434.1600036621094,
+            "top": 288.20001220703125
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 560.1400146484375,
+            "left": 651.22998046875,
+            "right": 818.97998046875,
+            "top": 538.0599975585938
+          },
+          "page": 2,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.780029296875,
+            "left": 39.5099983215332,
+            "right": 166.17999267578125,
+            "top": 42.760009765625
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 455.5400085449219,
+            "left": 60.43000030517578,
+            "right": 434.6300048828125,
+            "top": 412.7799987792969
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 807.4600219726562,
+            "left": 404.4100036621094,
+            "right": 570.5999755859375,
+            "top": 786.0900268554688
+          },
+          "page": 3,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.08001708984375,
+            "left": 39.470001220703125,
+            "right": 166.10000610351562,
+            "top": 43.0
+          },
+          "page": 4,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 332.3599853515625,
+            "left": 59.20000076293945,
+            "right": 434.1600036621094,
+            "top": 288.20001220703125
+          },
+          "page": 4,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 560.1400146484375,
+            "left": 651.22998046875,
+            "right": 818.97998046875,
+            "top": 538.0599975585938
+          },
+          "page": 4,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.739990234375,
+            "left": 40.43000030517578,
+            "right": 166.2100067138672,
+            "top": 43.83001708984375
+          },
+          "page": 5,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 364.79998779296875,
+            "left": 60.20000076293945,
+            "right": 434.8399963378906,
+            "top": 320.9800109863281
+          },
+          "page": 5,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 621.3300170898438,
+            "left": 270.42999267578125,
+            "right": 435.739990234375,
+            "top": 603.280029296875
+          },
+          "page": 5,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "picture" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.58999633789062,
+            "left": 39.959999084472656,
+            "right": 166.2899932861328,
+            "top": 43.1199951171875
+          },
+          "page": 6,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 265.03997802734375,
+            "left": 60.59000015258789,
+            "right": 434.4100036621094,
+            "top": 221.02000427246094
+          },
+          "page": 6,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 425.8599853515625,
+            "left": 470.510009765625,
+            "right": 636.7999877929688,
+            "top": 403.3999938964844
+          },
+          "page": 6,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "UNTENRECHTS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 65.780029296875,
+            "left": 39.5099983215332,
+            "right": 166.17999267578125,
+            "top": 42.760009765625
+          },
+          "page": 7,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "OBENLINKS"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 455.5400085449219,
+            "left": 60.43000030517578,
+            "right": 434.6300048828125,
+            "top": 412.7799987792969
+          },
+          "page": 7,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Absatz steht in der Mitte der angezeigten Seite und dient als gewoehnlicher Fliesstext zwischen den beiden Markierungen. Die Markierungen stehen oben links und unten rechts der Seite."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 807.4600219726562,
+            "left": 404.4100036621094,
+            "right": 570.5999755859375,
+            "top": 786.0900268554688
+          },
+          "page": 7,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "UNTENRECHTS"
+    }
+  ],
+  "format": "pdf",
+  "language": "de",
+  "pages": [
+    { "from_ocr": false, "height": 842.0, "page": 1, "width": 595.0 },
+    { "from_ocr": false, "height": 595.0, "page": 2, "width": 842.0 },
+    { "from_ocr": false, "height": 842.0, "page": 3, "width": 595.0 },
+    { "from_ocr": false, "height": 595.0, "page": 4, "width": 842.0 },
+    { "from_ocr": false, "height": 660.0, "page": 5, "width": 460.0 },
+    { "from_ocr": false, "height": 460.0, "page": 6, "width": 660.0 },
+    { "from_ocr": false, "height": 842.0, "page": 7, "width": 595.0 }
+  ],
+  "source": {
+    "content_hash": "9d7f06557c3dc93480d67f3fb42abc1d682e2809348a6389e357d94022959478",
+    "document_id": "dump",
+    "name": "frames-text.pdf",
+    "path": "kb-parse/testdata/frames-text.pdf"
+  },
+  "title": null
+}

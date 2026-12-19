@@ -147,7 +147,8 @@ test("without the answer model asking is locked, everything else works", async (
   await expect(page.getByRole("heading", { level: 1, name: "Bibliothek" })).toBeVisible();
 
   await page.getByRole("link", { name: shellDe.nav.setup }).click();
-  await page.getByRole("button", { name: settingsDe.download }).click();
+  await page.getByRole("button", { name: settingsDe.computer.next }).click();
+  await page.getByRole("button", { name: /GB herunterladen$/ }).click();
   const bar = page.getByRole("contentinfo", { name: shellDe.status.label });
   await expect(bar.getByRole("button", { name: /Modelle werden geladen: .* GB/ })).toBeVisible();
   await shot(page, "frame-status-download");
@@ -337,7 +338,7 @@ test("rendered states for the review: rail, setup in three widths, library", asy
     if (name === "narrow") await page.getByRole("button", { name: shellDe.nav.menu }).click();
     const entry = page.getByRole("link", { name: new RegExp(shellDe.nav.setup) }).first();
     await expect(entry).toBeVisible();
-    await expect(entry).toContainText(name === "medium" ? "2/3" : "Schritt 2 von 3");
+    await expect(entry).toContainText(name === "medium" ? "1/3" : "Schritt 1 von 3");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -358,10 +359,15 @@ test("rendered states for the review: rail, setup in three widths, library", asy
   await shot(page, "rail-medium");
   // The library takes the full width of the main area.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/library");
-  const main = (await page.locator("main").boundingBox())!;
-  const content = (await page.locator(".page-content").boundingBox())!;
-  expect(content.width).toBeCloseTo(main.width, 0);
+  // The address is unchanged since the rail step, so a goto would not reload the page;
+  // the frame switches to the sidebar only on the resize event that follows. Wait for
+  // the wide layout, then read both widths in the same frame.
+  await expect(page.locator(".frame")).toHaveAttribute("data-layout", "wide");
+  const { main, content } = await page.evaluate(() => ({
+    main: document.querySelector("main")!.getBoundingClientRect().width,
+    content: document.querySelector(".page-content")!.getBoundingClientRect().width,
+  }));
+  expect(content).toBeCloseTo(main, 0);
   await shot(page, "library-full-width");
 });
 
@@ -443,7 +449,8 @@ test("after the setup, a higher level's download starts at 0 % and only rises (S
   // The way of the review: first run, load the models, then "Ausgewogen" from the chat.
   await page.setViewportSize(SIZES.wide);
   await page.goto("/?mock-first-run");
-  await page.getByRole("button", { name: settingsDe.download }).click();
+  await page.getByRole("button", { name: settingsDe.computer.next }).click();
+  await page.getByRole("button", { name: /GB herunterladen$/ }).click();
   await expect(page.getByText(settingsDe.ready)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: settingsDe.finish }).click();
   await page.getByRole("button", { name: shellDe.nav.newChat }).click();
@@ -490,7 +497,8 @@ test("Ausgewogen while the setup loads: one sum of about 9.5 GB, only rising (S0
     });
   });
   const texts = await recordDownloadTexts(page);
-  await page.getByRole("button", { name: settingsDe.download }).click();
+  await page.getByRole("button", { name: settingsDe.computer.next }).click();
+  await page.getByRole("button", { name: /GB herunterladen$/ }).click();
   await levelReady(page, "balanced");
   const both = (await texts()).map(parseDownload).filter((p) => p.total > 5);
   expect(both.length).toBeGreaterThan(1);

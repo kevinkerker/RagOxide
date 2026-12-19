@@ -7,6 +7,183 @@
   "marginLabel": "Fundstelle von Quelle {number}",
   "label": "Dokumentansicht",
   "backToAnswer": "Zur Antwort",
-  "changed": "Die Quelle wurde seit der Antwort geändert.",
-  "removed": "Die Quelle ist nicht mehr in der Bibliothek."
+  "removed": "Die Quelle ist nicht mehr in der Bibliothek.",
+  "removedTitle": "Nicht mehr in der Bibliothek",
+  "notInLibrary": "Die Datei gehört nicht mehr zur Bibliothek.",
+  "loading": "Das Dokument wird geladen …",
+  "unverified": "ungeprüft",
+  "quoted": "Zitierter Text",
+  "format": {
+    "pdf": "PDF",
+    "image": "Bild",
+    "docx": "Word",
+    "pptx": "PowerPoint",
+    "xlsx": "Excel",
+    "html": "HTML",
+    "markdown": "Markdown"
+  },
+  "where": {
+    "page": "Seite {page} von {total}",
+    "slide": "Folie {slide} von {total}",
+    "sheet": "Blatt „{sheet}“"
+  },
+  "announce": {
+    "page": "Seite {page}",
+    "slide": "Folie {slide}",
+    "sheet": "Blatt „{sheet}“",
+    "paragraph": "Absatz {element}",
+    "stale": "veraltet",
+    "removed": "nicht mehr in der Bibliothek",
+    "unreachable": "Original nicht erreichbar"
+  },
+  "actions": {
+    "open": "Datei öffnen",
+    "reveal": "Im Ordner zeigen",
+    "excerpt": "Ausschnitt",
+    "wholePage": "Ganze Seite",
+    "wholeDocument": "Ganzes Dokument",
+    "retry": "Erneut prüfen",
+    "details": "Details",
+    "lockedReason": "„Ganze Seite“ gibt es gerade nicht: {reason}"
+  },
+  "excerpt": {
+    "region": "Ausschnitte",
+    "leftColumn": "linke Spalte",
+    "rightColumn": "weiter in der rechten Spalte",
+    "part": "Teil {current} von {total}",
+    "nextPage": "weiter auf Seite {page}",
+    "more": "Weitere Teile ({count})",
+    "context": "Mehr Umgebung",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fit": "eingepasst",
+    "percent": "{percent} %",
+    "page": "Seite {page}",
+    "alt": "Ausschnitt von Seite {page}: {text}"
+  },
+  "map": {
+    "label": "Lageplan",
+    "page": "Seite {page} von {total}"
+  },
+  "pages": {
+    "region": "Seiten des Dokuments",
+    "zoom": "Zoom",
+    "pageWidth": "Seitenbreite",
+    "wholePage": "Ganze Seite",
+    "percent": "{percent} %",
+    "pageNumber": "Seite",
+    "pageCount": "von {total}",
+    "pageInvalid": "Seite „{value}“ gibt es nicht. Gib eine Zahl von 1 bis {total} ein.",
+    "toPassage": "Zur Stelle",
+    "page": "Seite {page} von {total}"
+  },
+  "ocr": {
+    "title": "Aus Texterkennung",
+    "text": "Text aus Texterkennung. Prüf die Stelle am Bild.",
+    "table": "Tabelle aus einem Scan. Zellen können falsch erkannt sein. Prüf den Wert im Bild.",
+    "noImage": "Das Bild ist gerade nicht zu sehen."
+  },
+  "text": {
+    "title": "So wird das Dokument gezeigt",
+    "markdown": "Als Text angezeigt. Markdown hat kein Seitenlayout.",
+    "docx": "Word-Layout wird nicht gezeigt.",
+    "html": "HTML-Seite als Text angezeigt, ohne Bilder und Verweise.",
+    "before": "Davor: {heading}",
+    "after": "Danach: {heading}",
+    "start": "Davor: Anfang des Dokuments",
+    "end": "Danach: Ende des Dokuments",
+    "picture": "[Bild]",
+    "page": "Seite {page}",
+    "empty": "Das Dokument enthält keinen Text."
+  },
+  "sheet": {
+    "map": "Blatt „{sheet}“ · Zeilen {from} bis {to} von {total}",
+    "skipped": {
+      "one": "Zeile {from} ausgelassen",
+      "other": "Zeilen {from} bis {to} ausgelassen"
+    },
+    "moreColumns": {
+      "one": "1 weitere Spalte ({from})",
+      "other": "{count} weitere Spalten ({from} bis {to})"
+    },
+    "choose": "Blatt",
+    "empty": "Das Blatt „{sheet}“ hat keine Zellen.",
+    "table": "Blatt „{sheet}“"
+  },
+  "slides": {
+    "heading": "Folie {slide} von {total}",
+    "notes": "Notizen",
+    "fromNotes": "Zitat aus den Notizen der Folie {slide}",
+    "emptySlide": "Die Folie selbst ist leer oder ausgeblendet.",
+    "skipped": {
+      "one": "Folie {from} ausgelassen",
+      "other": "Folien {from} bis {to} ausgelassen"
+    },
+    "noPicture": "Folien werden nicht als Bild gezeigt.",
+    "noNotes": "Keine Notizen."
+  },
+  "stale": {
+    "label": "veraltet",
+    "quoted": "Zitiert bei der Antwort",
+    "changed": "Die Datei wurde seitdem geändert.",
+    "now": "Jetzt an dieser Stelle",
+    "nowNote": "Die Stelle wurde auf dem vorigen Stand bestimmt. Hier kann jetzt anderer Text stehen.",
+    "gonePage": "Diese Stelle gibt es im heutigen Stand nicht mehr (Seite {page}).",
+    "goneElement": "Diese Stelle gibt es im heutigen Stand nicht mehr (Absatz {element}).",
+    "goneSheet": "Diese Stelle gibt es im heutigen Stand nicht mehr (Blatt „{sheet}“).",
+    "goneSlide": "Diese Stelle gibt es im heutigen Stand nicht mehr (Folie {slide}).",
+    "goneVariant": "Diese Stelle gibt es im heutigen Stand nicht mehr.",
+    "fileChanged": "Die Datei wurde seit dem Einlesen geändert; die Suche kennt noch den vorigen Stand."
+  },
+  "missing": {
+    "title": "Stelle nicht gefunden",
+    "text": "Die Fundstelle lässt sich im Dokument nicht finden."
+  },
+  "unreachable": {
+    "title": "Original nicht erreichbar",
+    "fileTitle": "Datei nicht lesbar",
+    "folder": "Original nicht erreichbar: Der Ordner {folder} ist gerade nicht verbunden. Du siehst den eingelesenen Text, nicht die Seite.",
+    "file": "Die Datei lässt sich gerade nicht lesen (etwa geöffnet, gesperrt oder nur online). Du siehst den eingelesenen Text, nicht die Seite.",
+    "textFolder": "Der Ordner {folder} ist gerade nicht verbunden; „Datei öffnen“ geht erst wieder, wenn er da ist.",
+    "locked": "Das Original ist nicht erreichbar."
+  },
+  "tooLarge": {
+    "title": "Zu groß für die Ansicht",
+    "file": "Die Datei ist zu groß für die Ansicht ({size} MB).",
+    "page": "Die Seite ist zu groß für die Ansicht ({megapixels} Megapixel).",
+    "locked": "Die Datei ist zu groß für die Ansicht."
+  },
+  "render": {
+    "title": "Nicht darstellbar",
+    "page": "Diese Seite lässt sich nicht zeigen. Du siehst ihren eingelesenen Text.",
+    "file": "Die Datei lässt sich nicht zeigen. Du siehst den eingelesenen Text.",
+    "format": "Das Bildformat wird nicht erkannt. Du siehst den eingelesenen Text.",
+    "locked": "Die Datei lässt sich nicht zeigen."
+  },
+  "readingTitle": "Eingelesener Text",
+  "pending": {
+    "title": "Noch kein Inhalt",
+    "queued": "Wird noch eingelesen.",
+    "failed": "Das Dokument ließ sich nicht einlesen."
+  },
+  "error": {
+    "cancelled": "Der Vorgang wurde abgebrochen.",
+    "not_found": "Die Datei wurde nicht gefunden.",
+    "unsupported_format": "Das Dateiformat wird nicht unterstützt.",
+    "invalid_input": "Die Anfrage war ungültig.",
+    "parse": "Die Datei ließ sich nicht lesen. Sie ist vielleicht beschädigt oder mit einem Kennwort geschützt.",
+    "chunk": "Der Text ließ sich nicht in Abschnitte teilen.",
+    "model": "Ein Modell fehlt oder ließ sich nicht laden.",
+    "embedding_mismatch": "Der Suchindex passt nicht zum Suchmodell.",
+    "index": "Der Suchindex ließ sich nicht öffnen.",
+    "network": "Es gab keine Verbindung zum Netz.",
+    "storage_full": "Der Speicher ist voll.",
+    "checksum_mismatch": "Eine Datei hat eine falsche Prüfsumme.",
+    "model_missing": "Das Modell fehlt.",
+    "generator": "Das Antwortmodell meldete einen Fehler.",
+    "store": "Die Bibliothek ließ sich nicht lesen.",
+    "config": "Die Einstellungen ließen sich nicht lesen.",
+    "io": "Die Datei oder ihr Ordner ist gerade nicht erreichbar.",
+    "unknown": "Etwas ist schiefgegangen."
+  }
 }

@@ -1,0 +1,2656 @@
+{
+  "elements": [
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 39.529998779296875,
+            "right": 79.05999755859375,
+            "top": 42.75
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "28.5.2013"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 52.6199951171875,
+            "left": 118.58999633789062,
+            "right": 127.88999938964844,
+            "top": 42.75
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "DE"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 231.3699951171875,
+            "right": 360.4200134277344,
+            "top": 42.75
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "Amtsblatt der Europäischen Union"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 513.8900146484375,
+            "right": 551.0999755859375,
+            "top": 42.75
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "L 141/27"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 116.75,
+            "left": 97.66000366210938,
+            "right": 494.1300048828125,
+            "top": 77.280029296875
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "caption" },
+      "text": "ANHANG Pauschale Einfuhrwerte für die Bestimmung der für bestimmtes Obst und Gemüse geltenden Einfuhrpreise"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 138.1199951171875,
+            "left": 460.4100036621094,
+            "right": 499.94000244140625,
+            "top": 129.9000244140625
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(EUR/100 kg)"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 521.25,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 504.8100280761719
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(1) Nomenklatur der Länder gemäß der Verordnung (EG) Nr. 1833/2006 der Kommission (ABl. L 354 vom 14.12.2006, S. 19). Der Code \"ZZ\" steht für \"Andere Ursprünge\"."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 504.8100280761719,
+            "left": 90.69000244140625,
+            "right": 501.1000061035156,
+            "top": 131.54998779296875
+          },
+          "page": 29,
+          "type": "page"
+        }
+      ],
+      "kind": {
+        "cells": [
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 153.16000366210938,
+                "left": 157.66000366210938,
+                "right": 184.08999633789062,
+                "top": 144.2899932861328
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "KN-Code"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 153.16000366210938,
+                "left": 287.6000061035156,
+                "right": 339.25,
+                "top": 144.2899932861328
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": true,
+            "row": 0,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Drittland-Code ( 1 )"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 170.66000366210938,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 160.52999877929688
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0702 00 00"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 170.66000366210938,
+                "left": 308.6300048828125,
+                "right": 318.25,
+                "top": 160.52999877929688
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "AL"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 170.66000366210938,
+                "left": 404.3900146484375,
+                "right": 471.9100036621094,
+                "top": 144.2899932861328
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 1,
+            "row_header": false,
+            "row_span": 1,
+            "text": "Pauschaler Einfuhrwert 15,0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 180.24000549316406,
+                "left": 307.3299865722656,
+                "right": 319.5299987792969,
+                "top": 170.11000061035156
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 2,
+            "row_header": false,
+            "row_span": 1,
+            "text": "MA"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 180.24000549316406,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 170.11000061035156
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 2,
+            "row_header": false,
+            "row_span": 1,
+            "text": "56,4"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 189.82000732421875,
+                "left": 308.29998779296875,
+                "right": 318.5,
+                "top": 179.69000244140625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "TN"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 189.82000732421875,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 179.69000244140625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 3,
+            "row_header": false,
+            "row_span": 1,
+            "text": "54,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 199.4600067138672,
+                "left": 308.69000244140625,
+                "right": 318.239990234375,
+                "top": 189.3300018310547
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "TR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 199.4600067138672,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 189.3300018310547
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 4,
+            "row_header": false,
+            "row_span": 1,
+            "text": "67,0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 209.0399932861328,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 198.91000366210938
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 209.0399932861328,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 198.91000366210938
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 5,
+            "row_header": false,
+            "row_span": 1,
+            "text": "48,3"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 225.02999877929688,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 214.88999938964844
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0707 00 05"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 225.02999877929688,
+                "left": 308.6300048828125,
+                "right": 318.25,
+                "top": 214.88999938964844
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "AL"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 225.02999877929688,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 214.88999938964844
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 6,
+            "row_header": false,
+            "row_span": 1,
+            "text": "27,7"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 234.61000061035156,
+                "left": 307.6700134277344,
+                "right": 319.1700134277344,
+                "top": 224.47999572753906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "MK"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 234.61000061035156,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 224.47999572753906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 7,
+            "row_header": false,
+            "row_span": 1,
+            "text": "25,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 244.25,
+                "left": 308.69000244140625,
+                "right": 318.239990234375,
+                "top": 234.11000061035156
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "TR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 244.25,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 234.11000061035156
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 8,
+            "row_header": false,
+            "row_span": 1,
+            "text": "132,0"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 253.8300018310547,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 243.69000244140625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 253.8300018310547,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 243.69000244140625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 9,
+            "row_header": false,
+            "row_span": 1,
+            "text": "61,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 269.82000732421875,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 259.67999267578125
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0709 93 10"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 269.82000732421875,
+                "left": 307.3299865722656,
+                "right": 319.5199890136719,
+                "top": 259.67999267578125
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "MA"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 269.82000732421875,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 259.67999267578125
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 10,
+            "row_header": false,
+            "row_span": 1,
+            "text": "110,7"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 279.3999938964844,
+                "left": 308.69000244140625,
+                "right": 318.239990234375,
+                "top": 269.260009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 11,
+            "row_header": false,
+            "row_span": 1,
+            "text": "TR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 279.3999938964844,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 269.260009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 11,
+            "row_header": false,
+            "row_span": 1,
+            "text": "129,1"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 288.9800109863281,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 278.8399963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 288.9800109863281,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 278.8399963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 12,
+            "row_header": false,
+            "row_span": 1,
+            "text": "119,9"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 305.0199890136719,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 294.8900146484375
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0805 10 20"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 305.0199890136719,
+                "left": 308.5799865722656,
+                "right": 318.2799987792969,
+                "top": 294.8900146484375
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "EG"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 305.0199890136719,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 294.8900146484375
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 13,
+            "row_header": false,
+            "row_span": 1,
+            "text": "49,5"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 314.6000061035156,
+                "left": 310.2799987792969,
+                "right": 316.6099853515625,
+                "top": 304.4700012207031
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "IL"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 314.6000061035156,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 304.4700012207031
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 14,
+            "row_header": false,
+            "row_span": 1,
+            "text": "71,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 324.17999267578125,
+                "left": 307.3299865722656,
+                "right": 319.5299987792969,
+                "top": 314.04998779296875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 15,
+            "row_header": false,
+            "row_span": 1,
+            "text": "MA"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 324.17999267578125,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 314.04998779296875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 15,
+            "row_header": false,
+            "row_span": 1,
+            "text": "62,2"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 333.760009765625,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 323.6300048828125
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 333.7699890136719,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 323.6300048828125
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 16,
+            "row_header": false,
+            "row_span": 1,
+            "text": "61,2"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 349.75,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 339.6199951171875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0805 50 10"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 349.75,
+                "left": 308.1199951171875,
+                "right": 318.7200012207031,
+                "top": 339.6199951171875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "AR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 349.75,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 339.6199951171875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 17,
+            "row_header": false,
+            "row_span": 1,
+            "text": "107,2"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 359.3900146484375,
+                "left": 308.69000244140625,
+                "right": 318.239990234375,
+                "top": 349.260009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 18,
+            "row_header": false,
+            "row_span": 1,
+            "text": "TR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 359.3900146484375,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 349.260009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 18,
+            "row_header": false,
+            "row_span": 1,
+            "text": "111,4"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 368.9700012207031,
+                "left": 308.07000732421875,
+                "right": 318.7699890136719,
+                "top": 358.8399963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 19,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZA"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 368.9700012207031,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 358.8399963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 19,
+            "row_header": false,
+            "row_span": 1,
+            "text": "98,7"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 378.54998779296875,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 368.4200134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 20,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 378.54998779296875,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 368.4200134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 20,
+            "row_header": false,
+            "row_span": 1,
+            "text": "105,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 394.5400085449219,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 384.4100036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0808 10 80"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 394.5400085449219,
+                "left": 308.1199951171875,
+                "right": 318.7200012207031,
+                "top": 384.4100036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "AR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 394.5400085449219,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 384.4100036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 21,
+            "row_header": false,
+            "row_span": 1,
+            "text": "155,2"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 404.17999267578125,
+                "left": 308.69000244140625,
+                "right": 318.2200012207031,
+                "top": 394.0400085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 22,
+            "row_header": false,
+            "row_span": 1,
+            "text": "BR"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 404.17999267578125,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 394.0400085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 22,
+            "row_header": false,
+            "row_span": 1,
+            "text": "95,6"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 413.760009765625,
+                "left": 308.9200134277344,
+                "right": 317.8900146484375,
+                "top": 403.6199951171875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 23,
+            "row_header": false,
+            "row_span": 1,
+            "text": "CL"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 413.760009765625,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 403.6199951171875
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 23,
+            "row_header": false,
+            "row_span": 1,
+            "text": "113,1"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 423.3399963378906,
+                "left": 308.07000732421875,
+                "right": 318.6700134277344,
+                "top": 413.2099914550781
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 24,
+            "row_header": false,
+            "row_span": 1,
+            "text": "CN"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 423.3399963378906,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 413.2099914550781
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 24,
+            "row_header": false,
+            "row_span": 1,
+            "text": "90,5"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 432.9200134277344,
+                "left": 307.6700134277344,
+                "right": 319.1700134277344,
+                "top": 422.7900085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 25,
+            "row_header": false,
+            "row_span": 1,
+            "text": "MK"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 432.9200134277344,
+                "left": 438.3500061035156,
+                "right": 453.67999267578125,
+                "top": 422.7900085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 25,
+            "row_header": false,
+            "row_span": 1,
+            "text": "42,6"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 442.55999755859375,
+                "left": 308.07000732421875,
+                "right": 318.79998779296875,
+                "top": 432.4200134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 26,
+            "row_header": false,
+            "row_span": 1,
+            "text": "NZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 442.55999755859375,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 432.4200134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 26,
+            "row_header": false,
+            "row_span": 1,
+            "text": "124,1"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 452.1400146484375,
+                "left": 308.6400146484375,
+                "right": 318.1600036621094,
+                "top": 442.010009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 27,
+            "row_header": false,
+            "row_span": 1,
+            "text": "US"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 452.1400146484375,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 442.010009765625
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 27,
+            "row_header": false,
+            "row_span": 1,
+            "text": "207,5"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 461.7200012207031,
+                "left": 308.07000732421875,
+                "right": 318.7699890136719,
+                "top": 451.5899963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 28,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZA"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 461.7200012207031,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 451.5899963378906
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 28,
+            "row_header": false,
+            "row_span": 1,
+            "text": "106,5"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 471.29998779296875,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 461.1700134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 29,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 471.29998779296875,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 461.1700134277344
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 29,
+            "row_header": false,
+            "row_span": 1,
+            "text": "116,9"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 487.2900085449219,
+                "left": 148.47999572753906,
+                "right": 188.92999267578125,
+                "top": 477.1600036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 0,
+            "col_span": 1,
+            "column_header": false,
+            "row": 30,
+            "row_header": false,
+            "row_span": 1,
+            "text": "0809 29 00"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 487.2900085449219,
+                "left": 308.6300048828125,
+                "right": 318.1600036621094,
+                "top": 477.1600036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 30,
+            "row_header": false,
+            "row_span": 1,
+            "text": "US"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 487.2900085449219,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 477.1600036621094
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 30,
+            "row_header": false,
+            "row_span": 1,
+            "text": "557,8"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 496.92999267578125,
+                "left": 308.3500061035156,
+                "right": 318.5400085449219,
+                "top": 486.7900085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 1,
+            "col_span": 1,
+            "column_header": false,
+            "row": 31,
+            "row_header": false,
+            "row_span": 1,
+            "text": "ZZ"
+          },
+          {
+            "anchor": {
+              "bbox": {
+                "bottom": 496.92999267578125,
+                "left": 433.80999755859375,
+                "right": 453.6499938964844,
+                "top": 486.7900085449219
+              },
+              "page": 29,
+              "type": "page"
+            },
+            "col": 2,
+            "col_span": 1,
+            "column_header": false,
+            "row": 31,
+            "row_header": false,
+            "row_span": 1,
+            "text": "557,8"
+          }
+        ],
+        "num_cols": 3,
+        "num_rows": 32,
+        "type": "table"
+      },
+      "text": "| KN-Code | Drittland-Code ( 1 ) |  |\n| --- | --- | --- |\n| 0702 00 00 | AL | Pauschaler Einfuhrwert 15,0 |\n|  | MA | 56,4 |\n|  | TN | 54,8 |\n|  | TR | 67,0 |\n|  | ZZ | 48,3 |\n| 0707 00 05 | AL | 27,7 |\n|  | MK | 25,8 |\n|  | TR | 132,0 |\n|  | ZZ | 61,8 |\n| 0709 93 10 | MA | 110,7 |\n|  | TR | 129,1 |\n|  | ZZ | 119,9 |\n| 0805 10 20 | EG | 49,5 |\n|  | IL | 71,8 |\n|  | MA | 62,2 |\n|  | ZZ | 61,2 |\n| 0805 50 10 | AR | 107,2 |\n|  | TR | 111,4 |\n|  | ZA | 98,7 |\n|  | ZZ | 105,8 |\n| 0808 10 80 | AR | 155,2 |\n|  | BR | 95,6 |\n|  | CL | 113,1 |\n|  | CN | 90,5 |\n|  | MK | 42,6 |\n|  | NZ | 124,1 |\n|  | US | 207,5 |\n|  | ZA | 106,5 |\n|  | ZZ | 116,9 |\n| 0809 29 00 | US | 557,8 |\n|  | ZZ | 557,8 |"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 39.529998779296875,
+            "right": 79.05999755859375,
+            "top": 42.75
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "28.5.2013"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 52.6199951171875,
+            "left": 118.58999633789062,
+            "right": 127.88999938964844,
+            "top": 42.75
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "DE"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 231.3699951171875,
+            "right": 360.4200134277344,
+            "top": 42.75
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "Amtsblatt der Europäischen Union"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 513.8900146484375,
+            "right": 551.0999755859375,
+            "top": 42.75
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "L 141/37"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 88.7900390625,
+            "left": 201.13999938964844,
+            "right": 390.6499938964844,
+            "top": 78.92999267578125
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "DURCHFÜHRUNGSBESCHLUSS DES RATES"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 106.8800048828125,
+            "left": 256.95001220703125,
+            "right": 333.67999267578125,
+            "top": 95.3699951171875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 1, "type": "heading" },
+      "text": "vom 14. Mai 2013"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 144.70001220703125,
+            "left": 90.69000244140625,
+            "right": 501.1000061035156,
+            "top": 111.80999755859375
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "zur Ermächtigung der Tschechischen Republik und der Republik Polen, eine von Artikel 5 der Richtlinie 2006/112/EG über das gemeinsame Mehrwertsteuersystem abweichende Regelung einzuführen"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 162.7900390625,
+            "left": 267.4100036621094,
+            "right": 324.3800048828125,
+            "top": 151.280029296875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(2013/237/EU)"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 309.1300048828125,
+            "left": 333.67999267578125,
+            "right": 552.260009765625,
+            "top": 180.8699951171875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "im Hoheitsgebiet des einen oder des anderen Mitgliedstaats liegend gelten. Ohne eine solche Regelung müsste bei der Lieferung von Gegenständen, bei Dienstleistungen und beim innergemeinschaftlichen Erwerb von Gegenständen in jedem Einzelfall festgestellt werden, ob in der Tschechischen Republik oder in der Republik Polen zu besteuern ist. Arbeiten an einer Grenzbrücke und an gemeinsamen Straßenabschnitten, die im Hoheitsgebiet der Tschechischen Republik ausgeführt werden, wären in der Tschechischen Republik mehrwertsteuerpflichtig, im Hoheitsgebiet der Republik Polen ausgeführte Arbeiten dagegen in der Republik Polen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 397.9200134277344,
+            "left": 308.1000061035156,
+            "right": 551.0999755859375,
+            "top": 332.1500244140625
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Mit dem Antrag auf eine von Artikel 5 der Richtlinie 2006/112/EG abweichende Regelung soll das Verfahren für die Erhebung der Mehrwertsteuer in Bezug auf den Bau und die Instandhaltung der Grenzbrücken und gemeinsamen Straßenabschnitte der beiden Mitgliedstaaten vereinfacht werden."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 475.21002197265625,
+            "left": 308.1000061035156,
+            "right": 551.0999755859375,
+            "top": 420.94000244140625
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Die abweichende Regelung dürfte den Gesamtbetrag der von den Mitgliedstaaten auf der Stufe des Endverbrauchs erhobenen Steuer nur in unerheblichem Maße beeinflussen und hat keine nachteiligen Auswirkungen auf die Mehrwertsteuer-Eigenmittel der Union -"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 509.7400207519531,
+            "left": 308.1000061035156,
+            "right": 458.0799865722656,
+            "top": 498.2300109863281
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "HAT FOLGENDEN BESCHLUSS ERLASSEN:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 544.27001953125,
+            "left": 413.8999938964844,
+            "right": 446.4599914550781,
+            "top": 532.760009765625
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "Artikel 1"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 698.8300170898438,
+            "left": 308.1000061035156,
+            "right": 552.260009765625,
+            "top": 549.2000122070312
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Vorbehaltlich des Inkrafttretens eines Abkommens zwischen der Tschechischen Republik und die Republik Polen über die Instandhaltung von Brücken und gemeinsamen Straßenabschnitten an der tschechisch-polnischen Grenze gemäß Anhang I dieses Beschlusses und über den Bau und die anschließende Instandhaltung von Brücken an der tschechisch-polnischen Staatsgrenze gemäß Anhang II dieses Beschlusses werden die Tschechische Republik und die Republik Polen hiermit ermächtigt, in Einklang mit den Artikeln 2 und 3 in Bezug auf den Bau und die Instandhaltung dieser Grenzbrücken und gemeinsamen Straßenabschnitte, die alle teilweise im Hoheitsgebiet der Tschechischen Republik und teilweise im Hoheitsgebiet der Republik Polen liegen, von Artikel 5 der Richtlinie 2006/112/EG abweichende Regelungen anzuwenden."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 787.6300048828125,
+            "left": 308.1000061035156,
+            "right": 551.0999755859375,
+            "top": 723.5
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(2) Diese Ermächtigung gilt auch für alle weiteren Brücken und gemeinsame Straßenabschnitte, die in den Geltungsbereich des in Absatz 1 genannten Abkommens durch den Austausch diplomatischer Noten einbezogen werden. Der gemäß Artikel 398 der Richtlinie 2006/112/EG eingesetzte Mehrwertsteuerausschuss wird hiervon unterrichtet."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 192.3900146484375,
+            "left": 39.529998779296875,
+            "right": 191.83999633789062,
+            "top": 180.8699951171875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "DER RAT DER EUROPÄISCHEN UNION -"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 236.780029296875,
+            "left": 39.529998779296875,
+            "right": 282.5199890136719,
+            "top": 215.4100341796875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "gestützt auf den Vertrag über die Arbeitsweise der Europäischen Union,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 292.69000244140625,
+            "left": 39.529998779296875,
+            "right": 282.5199890136719,
+            "top": 259.79998779296875
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "gestützt auf die Richtlinie 2006/112/EG des Rates vom 28. November 2006 über das gemeinsame Mehrwertsteuersystem (1), insbesondere auf Artikel 395 Absatz 1,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 327.22003173828125,
+            "left": 39.529998779296875,
+            "right": 213.92999267578125,
+            "top": 315.71002197265625
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "auf Vorschlag der Europäischen Kommission,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 361.75,
+            "left": 39.529998779296875,
+            "right": 179.0500030517578,
+            "top": 350.2400207519531
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "in Erwägung nachstehender Gründe:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 493.2900085449219,
+            "left": 39.529998779296875,
+            "right": 282.5199890136719,
+            "top": 384.77001953125
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Mit Schreiben der Tschechischen Republik, die bei der Kommission am 26. September 2011 und am 5. November 2012 registriert wurden, und mit Schreiben der Republik Polen, das am 8. Juni 2012 bei der Kommission registriert wurde, beantragten die Tschechische Republik und die Republik Polen die Ermächtigung, bezüglich des Baus und der Instandhaltung von Grenzbrücken und gemeinsamen Straßenabschnitten zwischen den beiden Mitgliedstaaten eine von Artikel 5 der Richtlinie 2006/112/EG abweichende Regelung einzuführen."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 601.8200073242188,
+            "left": 39.529998779296875,
+            "right": 282.5199890136719,
+            "top": 516.3200073242188
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Die Kommission unterrichtete die übrigen Mitgliedstaaten gemäß Artikel 395 Absatz 2 der Richtlinie 2006/112/EG mit Schreiben vom 5. Dezember 2012 über die Anträge der Tschechischen Republik und der Republik Polen. Mit Schreiben vom 10. Dezember 2012 teilte die Kommission der Tschechischen Republik und der Republik Polen mit, dass sie über alle für die Beurteilung des Antrags erforderlichen Angaben verfüge."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 764.6099853515625,
+            "left": 39.529998779296875,
+            "right": 282.5199890136719,
+            "top": 624.8400268554688
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "In Bezug auf die Lieferung von Gegenständen oder Dienstleistungen sowie den innergemeinschaftlichen Erwerb von Gegenständen, die für die Instandhaltung der in Anhang I genannten Grenzbrücken und gemeinsamen Straßenabschnitte und für den Bau und die anschließende Instandhaltung der in Anhang II genannten Grenzbrücken bestimmt sind, sollten die Brücken und gemeinsamen Straßenabschnitte sowie ihre Baustellen entsprechend einem zwischen der Tschechischen Republik und der Republik Polen zu schließenden Abkommen über den Bau und die Instandhaltung von Brücken und die Instandhaltung gemeinsamer Straßenabschnitte an der tschechisch-polnischen Grenze als vollständig entweder"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 787.6300048828125,
+            "left": 39.529998779296875,
+            "right": 172.07000732421875,
+            "top": 777.760009765625
+          },
+          "page": 39,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "(1) ABl. L 347 vom 11.12.2006, S. 1."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 45.34000015258789,
+            "right": 82.55000305175781,
+            "top": 42.75
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "L 141/38"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 52.6199951171875,
+            "left": 124.4000015258789,
+            "right": 133.6999969482422,
+            "top": 42.75
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "DE"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 237.17999267578125,
+            "right": 365.07000732421875,
+            "top": 42.75
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "Amtsblatt der Europäischen Union"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 517.3800048828125,
+            "right": 556.9099731445312,
+            "top": 42.75
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "28.5.2013"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 88.7900390625,
+            "left": 151.13999938964844,
+            "right": 182.5399932861328,
+            "top": 78.92999267578125
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "Artikel 2"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 202.25,
+            "left": 45.34000015258789,
+            "right": 288.3399963378906,
+            "top": 95.3699951171875
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Abweichend von Artikel 5 der Richtlinie 2006/112/EG gilt, dass die Grenzbrücken und gemeinsamen Straßenabschnitte für deren Bau- oder Instandhaltungsarbeiten die Tschechische Republik verantwortlich ist, und gegebenenfalls die entsprechende Baustelle, sofern sie im Hoheitsgebiet der Republik Polen liegen, für die Zwecke der Lieferung von Gegenständen und Dienstleistungen sowie den innergemeinschaftlichen Erwerb von Gegenständen, die für den Bau oder die Instandhaltung dieser Brücken und gemeinsamen Straßenabschnitte bestimmt sind, als Teil des Hoheitsgebiets der Tschechischen Republik angesehen werden."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 223.6300048828125,
+            "left": 151.13999938964844,
+            "right": 182.5399932861328,
+            "top": 212.1199951171875
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "Artikel 3"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 304.20001220703125,
+            "left": 45.34000015258789,
+            "right": 288.3399963378906,
+            "top": 230.20001220703125
+          },
+          "page": 40,
+          "type": "page"
+        },
+        {
+          "bbox": {
+            "bottom": 110.1700439453125,
+            "left": 313.9200134277344,
+            "right": 556.9099731445312,
+            "top": 78.92999267578125
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Abweichend von Artikel 5 der Richtlinie 2006/112/EG gilt, dass die Grenzbrücken und gemeinsamen Straßenabschnitte für deren Bau- oder Instandhaltungsarbeiten die Republik Polen verantwortlich ist, und gegebenenfalls die entsprechende Baustelle, sofern sie im Hoheitsgebiet der Tschechischen Republik liegen, für die Zwecke der Lieferung von Gegenständen und Dienstleistungen sowie den innergemeinschaftlichen Erwerb von Gegen ständen, die für den Bau oder die Instandhaltung dieser Brücken und gemeinsamen Straßenabschnitte bestimmt sind, als Teil des Hoheitsgebiets der Republik Polen angesehen werden."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 134.83001708984375,
+            "left": 419.7200012207031,
+            "right": 452.2699890136719,
+            "top": 123.32000732421875
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "Artikel 4"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 152.9200439453125,
+            "left": 313.9200134277344,
+            "right": 538.3099975585938,
+            "top": 141.4100341796875
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Beschluss tritt am Tag seiner Bekanntgabe in Kraft."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 177.59002685546875,
+            "left": 419.7200012207031,
+            "right": 452.2699890136719,
+            "top": 166.08001708984375
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "Artikel 5"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 203.9000244140625,
+            "left": 313.9200134277344,
+            "right": 556.9099731445312,
+            "top": 182.52001953125
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Dieser Beschluss ist an die Tschechische Republik und an die Republik Polen gerichtet."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 243.3599853515625,
+            "left": 313.9200134277344,
+            "right": 472.0400085449219,
+            "top": 233.489990234375
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Geschehen zu Brüssel am 14. Mai 2013."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 304.20001220703125,
+            "left": 434.8299865722656,
+            "right": 509.239990234375,
+            "top": 266.3800048828125
+          },
+          "page": 40,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Im Namen des Rates Der Präsident M. NOONAN"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 39.529998779296875,
+            "right": 79.05999755859375,
+            "top": 42.75
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "28.5.2013"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 52.6199951171875,
+            "left": 118.58999633789062,
+            "right": 127.88999938964844,
+            "top": 42.75
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "DE"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 231.3699951171875,
+            "right": 360.4200134277344,
+            "top": 42.75
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "Amtsblatt der Europäischen Union"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 54.260009765625,
+            "left": 513.8900146484375,
+            "right": 551.0999755859375,
+            "top": 42.75
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "furniture" },
+      "text": "L 141/39"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 88.7900390625,
+            "left": 275.54998779296875,
+            "right": 316.239990234375,
+            "top": 77.280029296875
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "level": 6, "type": "heading" },
+      "text": "ANHANG I"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 126.6099853515625,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 106.8800048828125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Die Tschechische Republik ist für die Instandhaltung der folgenden Brücken und gemeinsamen Straßenabschnitte an der tschechisch-polnischen Grenze verantwortlich:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 159.5,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 139.77001953125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Olecka (Oleška) zwischen Jasnowice und Bukovec in Grenzabschnitt I zwischen den Grenzmarkierungen 12/6 und I/13,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 187.45001220703125,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 167.72003173828125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke (Wolności/Svobody) über den Fluss Olza (Olše) zwischen Cieszyn und Český Těšín in Grenzabschnitt I zwischen den Grenzmarkierungen I/86 und 86/1,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 215.4100341796875,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 195.6700439453125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke (Przyjaźni/Družby) über den Fluss Olza (Olše) zwischen Cieszyn and Český Těšín in Grenzabschnitt I zwischen den Grenzmarkierungens 87/2 und I/88,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 241.71002197265625,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 221.98004150390625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Piotrówka (Petrůvka) zwischen Gołkowice und Závada, in Grenzabschnitt I zwischen den Grenzmarkierungen I/156 und 156/1,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 269.6700439453125,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 249.94000244140625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Odra (Oder) zwischen Chałupki und Bohumín (Betonabschnitt einer alten Brücke) in Grenzabschnitt II zwischen den Grenzmarkierungen 7/4 und 7/5,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 295.98004150390625,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 276.25
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Odra (Oder) zwischen Chałupki und Bohumín (neue Brücke) in Grenzabschnitt II zwischen den Grenzmarkierungen 8/1 und 8/2,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 323.92999267578125,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 304.20001220703125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Opawa (Opava) zwischen Wiechowice und Vávrovice in Grenzabschnitt II zwischen den Grenzmarkierungen 71/4 und II/72,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 351.8800048828125,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 332.1500244140625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Opawa (Opava) zwischen Dzierzkowice und Držkovce in Grenzabschnitt II zwischen den Grenzmarkierungen 74/1 und 74/2,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 378.19000244140625,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 358.46002197265625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Opawa (Opava) zwischen Branice und Úvalno in Grenzabschnitt II zwischen den Grenzmarkierungen 85/4 und 85/5,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 406.1500244140625,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 386.4100036621094
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Opawica (Opavice) zwischen Krasne Pole und dem Bezirk Krásné Loučky der Stadt Krnov in Grenzabschnitt II zwischen den Grenzmarkierungen 97/11 und II/98,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 432.46002197265625,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 412.7200012207031
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Opawica (Opavice) zwischen Lenarcice und Linhartovy in Grenzabschnitt II zwischen den Grenzmarkierungen 99/8 und 99/9,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 460.4100036621094,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 440.6800231933594
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Oleśnica (Olešnice) zwischen Podlesie und Ondřejovice (am Sportplatz) in Grenzabschnitt II zwischen den Grenzmarkierungen 155/3a und 155/3b,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 486.7200012207031,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 466.9900207519531
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Oleśnica (Olešnice) zwischen Podlesie und Ondřejovice (an der Kreuzung mit der Straße nach Rejvíz) in Grenzabschnitt II zwischen den Grenzmarkierungen 155/9 und 155/10,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 514.6700439453125,
+            "left": 90.69000244140625,
+            "right": 501.1000061035156,
+            "top": 494.94000244140625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Oleśnica (Olešnice) zwischen Podlesie und Ondřejovice (bei der Ondřejovice-Maschinenfabrik) in Grenzabschnitt II zwischen den Grenzmarkierungen 157/8 und II/158a,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 542.6199951171875,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 522.8900146484375
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Orlica (Divoká Orlice) zwischen Niemojów und Bartošovice v Orlických horách in Grenzabschnitt III zwischen den Grenzmarkierungen III/102 und III/103,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 568.9300537109375,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 549.2000122070312
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Orlica (Divoká Orlice) zwischen Mostowice und Orlické Záhoří in Grenzabschnitt III zwischen den Grenzmarkierungen III/113 und III/114,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 596.8900146484375,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 577.1600341796875
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Orlica (Divoká Orlice) zwischen Lasówka und Orlické Záhoří, Katasterbezirk Bedřichovka, in Grenzabschnitt III zwischen den Grenzmarkierungen 117/8 und III/118,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 623.2000122070312,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 603.4600219726562
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Lubota (Oldřichovský potok) zwischen Kopaczów und Oldřichov na Hranicích in Grenzabschnitt IV zwischen den Grenzmarkierungen IV/144 und 144/1,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 651.1500244140625,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 631.4200439453125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Wasserlauf Lubota (Oldřichovský potok) zwischen Porajów und Hrádek nad Nisou in Grenzabschnitt IV zwischen den Grenzmarkierungen 145/16 und IV/146,"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 679.1000366210938,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 657.72998046875
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Straße zwischen Leszna Górna und Horní Lištná in Grenzabschnitt I zwischen den Grenzmarkierungen I/60 und 60/3a, 60/3b (0,333 km),"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 705.4100341796875,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 685.6799926757812
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Straße zwischen Chałupki und Šilheřovice in Grenzabschnitt II zwischen den Grenzmarkierungen 11/4a, 11/4b und II/12 (0,671 km),"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 733.3699951171875,
+            "left": 90.69000244140625,
+            "right": 499.94000244140625,
+            "top": 713.6300048828125
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Straße zwischen Kopaczów und Oldřichov na Hranicích in Grenzabschnitt IV zwischen den Grenzmarkierungen IV/142 und 142/14a, 142/14b (0,867 km)."
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 759.6700439453125,
+            "left": 90.69000244140625,
+            "right": 501.1000061035156,
+            "top": 739.9400024414062
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "text" },
+      "text": "Die Republik Polen ist für die Instandhaltung der folgenden Brücken und gemeinsamen Straßenabschnitte an der tschechisch-polnischen Grenze verantwortlich:"
+    },
+    {
+      "anchors": [
+        {
+          "bbox": {
+            "bottom": 787.6300048828125,
+            "left": 95.33999633789062,
+            "right": 499.94000244140625,
+            "top": 767.9000244140625
+          },
+          "page": 41,
+          "type": "page"
+        }
+      ],
+      "kind": { "type": "list_item" },
+      "text": "Brücke über den Fluss Olza (Olše) zwischen Cieszyn und Chotěbuz in Grenzabschnitt I zwischen den Grenzmarkierungen 91/3 und 91/4,"
+    }
+  ],
+  "format": "pdf",
+  "language": "de",
+  "pages": [
+    { "from_ocr": false, "height": 841.8900146484375, "page": 1, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 2, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 3, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 4, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 5, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 6, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 7, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 8, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 9, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 10, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 11, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 12, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 13, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 14, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 15, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 16, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 17, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 18, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 19, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 20, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 21, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 22, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 23, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 24, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 25, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 26, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 27, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 28, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 29, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 30, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 31, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 32, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 33, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 34, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 35, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 36, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 37, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 38, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 39, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 40, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 41, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 42, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 43, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 44, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 45, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 46, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 47, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 48, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 49, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 50, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 51, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 52, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 53, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 54, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 55, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 56, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 57, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 58, "width": 595.280029296875 },
+    { "from_ocr": false, "height": 841.8900146484375, "page": 59, "width": 595.280029296875 },
+    { "from_ocr": true, "height": 841.8900146484375, "page": 60, "width": 595.280029296875 }
+  ],
+  "source": {
+    "content_hash": "5dd43979a82c2e84231abc948041b9ebd5edd933885110f2b9ee32b6f92f8b5c",
+    "document_id": "dump",
+    "name": "de-eu-amtsblatt-l-141-2013.pdf",
+    "path": "corpus/documents/de-eu-amtsblatt-l-141-2013.pdf"
+  },
+  "title": null
+}
