@@ -176,7 +176,7 @@ fn lists_fallbacks_runtimes_and_embedding_dimensions() {
 }
 
 const VALID: &str = r#"
-schema_version = 4
+schema_version = 5
 
 [[models]]
 id = "embedding"
@@ -229,7 +229,7 @@ fn rejects_invalid_manifests() {
     let valid = with_other_roles(VALID);
     let generator = "role = \"generator\"\nlevel = \"fast\"\n";
     let cases = [
-        valid.replace("schema_version = 4", "schema_version = 3"),
+        valid.replace("schema_version = 5", "schema_version = 3"),
         valid.replacen("preference = 1", "preference = 2", 1),
         valid.replacen("tiers = [\"supported\"]", "tiers = []", 1),
         valid.replace("dimension = 768\n", ""),
@@ -248,9 +248,9 @@ fn rejects_invalid_manifests() {
             "path = \"model.onnx\"\nsource = { kind = \"hugging_face\", repo = \"no-owner\" }",
             1,
         ),
-        format!("{valid}{}", VALID.replace("schema_version = 4", "")),
+        format!("{valid}{}", VALID.replace("schema_version = 5", "")),
         valid.replacen("role = \"embedding\"", "role = \"reranker\"", 1),
-        "schema_version = 4\nmodels = 3".to_string(),
+        "schema_version = 5\nmodels = 3".to_string(),
         // A release asset needs a name without `/`, a tag must not be empty, and a
         // file in an archive has no source of its own.
         valid.replacen(
@@ -1128,4 +1128,194 @@ fn a_runtime_address_counts_once_ignoring_the_case_of_the_repository() {
     };
     assert!(rejected(&pair("O/R")), "o/r and O/R are one repository");
     assert!(!rejected(&pair("o/other")));
+}
+
+/// `with_other_roles(VALID)` with a reranker entry on the supported tier; `extra` is
+/// inserted before its `license` line (e.g. `min_relevance = 0.2\n`).
+fn with_reranker(extra: &str) -> String {
+    format!(
+        "{}\n[[models]]\nid = \"reranker\"\nname = \"n\"\nrole = \"reranker\"\n\
+         tiers = [\"supported\"]\npreference = 1\n{extra}license = \"MIT\"\nsource = \"s\"\n\
+         [[models.files]]\npath = \"r\"\n",
+        with_other_roles(VALID)
+    )
+}
+
+/// `with_other_roles(VALID)` with `extra` added to the entry of `role` (before its
+/// `tiers` line), for every role of the helper and the embedding entry of `VALID`.
+fn with_field_on(role: &str, extra: &str) -> String {
+    let valid = with_other_roles(VALID);
+    let (from, to) = match role {
+        "generator" => (
+            "level = \"fast\"\ntiers".to_owned(),
+            format!("level = \"fast\"\n{extra}tiers"),
+        ),
+        other => (
+            format!("role = \"{other}\"\ntiers"),
+            format!("role = \"{other}\"\n{extra}tiers"),
+        ),
+    };
+    let changed = valid.replacen(&from, &to, 1);
+    assert_ne!(changed, valid, "replacement did not apply");
+    changed
+}
+
+#[test]
+fn a_reranker_carries_its_own_threshold() {
+    // (a) A reranker needs the value.
+    assert!(rejected(&with_reranker("")));
+    // (b) No other entry may carry it.
+    for role in ["embedding", "generator"] {
+        // Also next to a valid reranker, so only the misplaced value can fail.
+        let case = with_reranker("min_relevance = 0.1\n").replacen(
+            &with_other_roles(VALID),
+            &with_field_on(role, "min_relevance = 0.1\n"),
+            1,
+        );
+        assert!(rejected(&case), "{role}");
+    }
+    // (c) Finite and in [0, 1].
+    for value in ["nan", "-0.01", "1.01", "inf"] {
+        let case = with_reranker(&format!("min_relevance = {value}\n"));
+        assert!(rejected(&case), "{value}");
+    }
+    for value in ["0", "0.0", "1", "1.0"] {
+        let case = with_reranker(&format!("min_relevance = {value}\n"));
+        ModelManifest::from_toml_str(&case).unwrap_or_else(|e| panic!("{value}: {e}"));
+    }
+    // (d) The selection keeps the value, also in the form for a tier.
+    let manifest = ModelManifest::from_toml_str(&with_reranker("min_relevance = 0.25\n")).unwrap();
+    let reranker = manifest
+        .select(ModelRole::Reranker, HardwareTier::Supported)
+        .unwrap();
+    assert_eq!(reranker.min_relevance, Some(0.25));
+    assert_eq!(
+        reranker.on_tier(HardwareTier::Supported).min_relevance,
+        Some(0.25)
+    );
+    let error = ModelManifest::from_toml_str(&with_reranker("")).unwrap_err();
+    assert!(error.to_string().contains("reranker"), "{error}");
+}
+
+#[test]
+fn every_reranker_in_models_toml_has_a_threshold_in_range() {
+    let m = manifest();
+    let rerankers: Vec<&ModelEntry> = m
+        .models
+        .iter()
+        .filter(|e| e.role == ModelRole::Reranker)
+        .collect();
+    assert!(!rerankers.is_empty());
+    for entry in rerankers {
+        let value = entry.min_relevance.expect("reranker without min_relevance");
+        assert!((0.0..=1.0).contains(&value), "{}: {value}", entry.id);
+    }
+    for entry in m.models.iter().filter(|e| e.role != ModelRole::Reranker) {
+        assert_eq!(entry.min_relevance, None, "{}", entry.id);
+    }
+}
+
+#[test]
+fn answer_models_carry_their_sampling() {
+    let sampling = "temperature = 0.7\ntop_p = 0.8\ntop_k = 20\n";
+    // (a) Read, kept by `answer_model` and `on_tier`.
+    let manifest = ModelManifest::from_toml_str(&with_field_on("generator", sampling)).unwrap();
+    let answer = manifest
+        .answer_model(HardwareTier::Supported, AnswerLevel::Fast)
+        .unwrap();
+    assert_eq!(
+        (answer.temperature, answer.top_p, answer.top_k),
+        (Some(0.7), Some(0.8), Some(20))
+    );
+    let on_tier = answer.on_tier(HardwareTier::Supported);
+    assert_eq!(
+        (on_tier.temperature, on_tier.top_p, on_tier.top_k),
+        (Some(0.7), Some(0.8), Some(20))
+    );
+    // (b) Only on answer models.
+    for field in ["temperature = 0.7\n", "top_p = 0.8\n", "top_k = 20\n"] {
+        assert!(rejected(&with_field_on("embedding", field)), "{field}");
+        let reranker = with_reranker(&format!("min_relevance = 0.1\n{field}"));
+        assert!(rejected(&reranker), "{field}");
+        assert!(rejected(&with_field_on("layout", field)), "{field}");
+    }
+    // (c) Bounds.
+    for field in [
+        "temperature = -0.1\n",
+        "temperature = nan\n",
+        "temperature = inf\n",
+        "top_p = 0\n",
+        "top_p = 0.0\n",
+        "top_p = 1.5\n",
+        "top_p = nan\n",
+        "top_k = 0\n",
+    ] {
+        assert!(rejected(&with_field_on("generator", field)), "{field}");
+    }
+    for field in ["temperature = 0.0\n", "top_p = 1.0\n", "top_k = 1\n"] {
+        ModelManifest::from_toml_str(&with_field_on("generator", field))
+            .unwrap_or_else(|e| panic!("{field}: {e}"));
+    }
+    // (d) Without the fields: `None`.
+    let plain = ModelManifest::from_toml_str(&with_other_roles(VALID)).unwrap();
+    let answer = plain
+        .answer_model(HardwareTier::Supported, AnswerLevel::Fast)
+        .unwrap();
+    assert_eq!(
+        (answer.temperature, answer.top_p, answer.top_k),
+        (None, None, None)
+    );
+}
+
+/// `temperature`, `top_p` and `top_k` of an entry.
+type Sampling = (Option<f32>, Option<f32>, Option<u32>);
+
+#[test]
+fn the_answer_models_keep_the_sampling_of_their_model_cards() {
+    // (id, temperature, top_p, top_k) from the model cards named in models.toml.
+    let gemma: Sampling = (Some(1.0), Some(0.95), Some(64));
+    let expected = [
+        ("gemma-4-e2b", gemma),
+        ("gemma-4-e4b", gemma),
+        ("gemma-4-12b", gemma),
+        ("qwen3.5-4b", (Some(0.7), Some(0.8), Some(20))),
+    ];
+    let m = manifest();
+    let actual: Vec<(&str, Sampling)> = m
+        .models
+        .iter()
+        .filter(|e| e.role == ModelRole::Generator)
+        .map(|e| (e.id.as_str(), (e.temperature, e.top_p, e.top_k)))
+        .collect();
+    assert_eq!(actual, expected);
+    for entry in m.models.iter().filter(|e| e.role != ModelRole::Generator) {
+        assert_eq!(
+            (entry.temperature, entry.top_p, entry.top_k),
+            (None, None, None),
+            "{}",
+            entry.id
+        );
+    }
+}
+
+#[test]
+fn only_format_version_5_is_read() {
+    let valid = with_other_roles(VALID);
+    let old = valid.replace("schema_version = 5", "schema_version = 4");
+    assert_ne!(old, valid);
+    let error = ModelManifest::from_toml_str(&old).unwrap_err();
+    assert!(matches!(error, Error::Config(_)), "{error}");
+    assert!(
+        error.to_string().contains("unsupported schema_version 4"),
+        "{error}"
+    );
+    assert_eq!(manifest().schema_version, 5);
+}
+
+#[test]
+fn a_misspelt_threshold_key_is_rejected() {
+    assert!(rejected(&with_reranker(
+        "min_relevance = 0.1\nmin_relevence = 0.1\n"
+    )));
+    assert!(rejected(&with_field_on("generator", "temprature = 0.7\n")));
 }

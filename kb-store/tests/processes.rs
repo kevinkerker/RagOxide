@@ -121,7 +121,7 @@ fn a_second_process_is_refused_and_the_lock_ends_with_the_first() {
         first.save_chat(&chats[0]).await.unwrap();
 
         let report = try_open_in_child(&db);
-        assert!(report.starts_with("OPEN-ERR Store|"), "{report}");
+        assert!(report.starts_with("OPEN-ERR ResourceBusy|"), "{report}");
         assert!(report.contains("in use by another process"), "{report}");
 
         // The first process works on undisturbed.
@@ -130,7 +130,7 @@ fn a_second_process_is_refused_and_the_lock_ends_with_the_first() {
 
         // A second store in the same process is refused the same way.
         let error = SqliteStore::open(&db).await.unwrap_err();
-        assert!(matches!(error, Error::Store(_)), "{error:?}");
+        assert!(matches!(error, Error::ResourceBusy(_)), "{error:?}");
         assert!(
             error.to_string().contains("in use by another process"),
             "{error}"

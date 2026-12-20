@@ -265,6 +265,26 @@ fn b19_an_element_without_anchor_is_invalid_input() {
     assert!(matches!(error, Error::InvalidInput(_)), "{error}");
 }
 
+#[test]
+fn an_excel_binary_workbook_takes_sheet_anchors() {
+    // Fassung 13, K71: `Xlsb` carries the anchor of Excel (ADR 0286).
+    let document = document("mappe.xlsb", DocumentFormat::Xlsb, vec![excel_table(3)]);
+    let chunks = chunk(&mock_chunker(400), &document);
+    assert!(!chunks.is_empty());
+    assert!(
+        chunks
+            .iter()
+            .flat_map(|c| &c.provenance.anchors)
+            .all(|a| matches!(a, Anchor::Sheet { .. }))
+    );
+    check_no_loss(&document, &chunks);
+    // Another variant is still a broken contract.
+    let mut wrong = document.clone();
+    wrong.elements[0].anchors = vec![page(1, 0.0, 10.0)];
+    let error = try_chunk(&mock_chunker(400), &wrong).unwrap_err();
+    assert!(matches!(error, Error::InvalidInput(_)), "{error}");
+}
+
 fn table_document(table: Table) -> Document {
     document(
         "fehler.xlsx",

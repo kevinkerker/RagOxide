@@ -53,6 +53,7 @@
       "model_missing": "Interner Fehler beim Prüfen des Ordners.",
       "generator": "Interner Fehler beim Prüfen des Ordners.",
       "store": "Interner Fehler beim Prüfen des Ordners.",
+      "resource_busy": "Der Ordner wird gerade von einem anderen Programm verwendet. Versuche es später erneut.",
       "config": "Interner Fehler beim Prüfen des Ordners.",
       "io": "Nicht erreichbar oder kein Zugriff: Das Laufwerk ist getrennt, der Rechner nicht im Netz, oder dir fehlt die Berechtigung."
     }
@@ -79,6 +80,7 @@
     "model_missing": "Ein Modell fehlt. Öffne die Einrichtung und stelle die Modelle bereit.",
     "generator": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
     "store": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
+    "resource_busy": "Die Datei wird gerade von einem anderen Programm verwendet. Schließe sie dort und versuche es erneut.",
     "config": "Interner Fehler beim Einlesen. Versuche es erneut; bleibt er, gib den technischen Text unter „Details“ weiter.",
     "io": "Die Datei ließ sich nicht lesen; die App versucht es bei jedem Abgleich von selbst erneut. Mögliche Ursachen: Die Datei ist geöffnet oder gesperrt, dir fehlt der Zugriff, oder ihr Inhalt liegt nur online. Dann hilft im Explorer „Immer auf diesem Gerät behalten“."
   },

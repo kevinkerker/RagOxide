@@ -706,7 +706,10 @@ impl Ingestor for MockIngestor {
 /// text written so far. Answers run one after another in the order of the `ask` calls
 /// (a ticket queue); one that has to wait sends `Waiting` first. A follow-up is "rewritten" with a real call to the generator
 /// (history cut to `rewrite_history_tokens`), but the mock searches with the original
-/// question. Every call to the generator uses the level of the question.
+/// question. Every call to the generator uses the level of the question. If the
+/// reranker fails in `ask` (an error other than `Cancelled`, a wrong number of scores,
+/// or a score that is not finite or outside `[0, 1]`), the question falls back to the
+/// rule without a reranker as the trait describes; `search` returns the error instead.
 #[derive(Clone)]
 pub struct MockAnswerer {
     embedder: Arc<dyn Embedder>,
@@ -755,11 +758,15 @@ impl MockAnswerer {
         }
     }
 
-    /// Search and rerank, without the checks of [`Answerer::search`].
+    /// Search and rerank, without the checks of [`Answerer::search`]. With `fallback`
+    /// (in `ask`), a failing reranker gives the first `request.limit` index hits in
+    /// index order without `rerank_score` instead of an error; `Cancelled` stays an
+    /// error (ADR 0201).
     async fn ranked(
         &self,
         request: &SearchRequest,
         cancel: CancellationToken,
+        fallback: bool,
     ) -> Result<Vec<SearchHit>> {
         let embedding = self.embedder.embed_query(&request.text).await?;
         let Some(reranker) = &self.reranker else {
@@ -771,12 +778,34 @@ impl MockAnswerer {
         };
         let mut hits = self.index.search(&candidates, &embedding).await?;
         let chunks: Vec<_> = hits.iter().map(|h| h.chunk.clone()).collect();
-        let scores = reranker.rerank(&request.text, &chunks, cancel).await?;
-        if scores.len() != hits.len() {
-            return Err(Error::Model(
-                "reranker returned a wrong number of scores".into(),
-            ));
-        }
+        let scores = reranker
+            .rerank(&request.text, &chunks, cancel)
+            .await
+            .and_then(|scores| {
+                if scores.len() != hits.len() {
+                    Err(Error::Model(
+                        "reranker returned a wrong number of scores".into(),
+                    ))
+                } else if !scores.iter().all(|s| (0.0..=1.0).contains(s)) {
+                    Err(Error::Model(
+                        "reranker returned a score outside [0, 1]".into(),
+                    ))
+                } else {
+                    Ok(scores)
+                }
+            });
+        let scores = match scores {
+            Ok(scores) => scores,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(_) if fallback => {
+                hits.truncate(request.limit as usize);
+                for hit in &mut hits {
+                    hit.rerank_score = None;
+                }
+                return Ok(hits);
+            }
+            Err(error) => return Err(error),
+        };
         for (hit, score) in hits.iter_mut().zip(scores) {
             hit.rerank_score = Some(score);
         }
@@ -789,10 +818,12 @@ impl MockAnswerer {
         Ok(hits)
     }
 
+    /// Relevance by the rules at the trait; a hit without `rerank_score` (no reranker,
+    /// or the fallback after a failing one) by `min_similarity`.
     fn is_relevant(&self, hit: &SearchHit) -> bool {
         match (&self.reranker, hit.rerank_score, hit.vector_score) {
             (Some(_), Some(score), _) => score >= self.config.min_relevance,
-            (None, _, Some(similarity)) => similarity >= self.config.min_similarity,
+            (_, None, Some(similarity)) => similarity >= self.config.min_similarity,
             _ => false,
         }
     }
@@ -950,17 +981,18 @@ fn ended_before_sources(error: &Error, level: AnswerLevel) -> AnswerStream {
 }
 
 impl MockAnswerer {
-    /// Relevant hits, before the prompt budget is applied.
+    /// Relevant hits, before the prompt budget is applied; falls back without the
+    /// reranker if it fails.
     async fn relevant(&self, question: &str, cancel: &CancellationToken) -> Result<Vec<SearchHit>> {
-        Ok(self
-            .search(
-                &SearchRequest::new(question, self.config.max_sources),
-                cancel.clone(),
-            )
-            .await?
-            .into_iter()
-            .filter(|h| self.is_relevant(h))
-            .collect())
+        let request = SearchRequest::new(question, self.config.max_sources);
+        check_request(&request)?;
+        Ok(
+            or_cancel(cancel, self.ranked(&request, cancel.clone(), true))
+                .await?
+                .into_iter()
+                .filter(|h| self.is_relevant(h))
+                .collect(),
+        )
     }
 
     /// The leading sources whose prompt fits the token budget, counted by the
@@ -1278,7 +1310,7 @@ impl Answerer for MockAnswerer {
         cancel: CancellationToken,
     ) -> Result<Vec<SearchHit>> {
         check_request(request)?;
-        or_cancel(&cancel, self.ranked(request, cancel.clone())).await
+        or_cancel(&cancel, self.ranked(request, cancel.clone(), false)).await
     }
 
     async fn ask(

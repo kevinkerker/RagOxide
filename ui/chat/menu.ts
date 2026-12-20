@@ -57,15 +57,65 @@ export function menu(
   };
 }
 
-/** Opens a menu above its button when there is not enough room below it. */
+/** Places a menu as an overlay on the window (`position: fixed`), so no column clips it or
+ * scrolls sideways because of it. It opens below its button, above it when there is more
+ * room there, ends at the right edge of the button and moves right just as far as needed to
+ * stay 8px inside the window; it is never wider or higher than the window allows and
+ * scrolls within itself if needed; while its button is scrolled out of its column, it is
+ * hidden. Placed again after a change of the window size and when anything scrolls. */
 export function placeMenu(node: HTMLElement) {
+  const margin = 8;
+  const gap = 4;
+  let frame = 0;
   const place = () => {
     const anchor = node.parentElement?.getBoundingClientRect();
     if (!anchor) return;
-    const below = window.innerHeight - anchor.bottom;
-    const above = anchor.top;
-    node.dataset.side = below >= node.offsetHeight + 8 || below >= above ? "below" : "above";
+    // A button scrolled out of its column leaves no menu floating over other content.
+    const area = scrollArea(node)?.getBoundingClientRect();
+    const away = area !== undefined && (anchor.bottom <= area.top || anchor.top >= area.bottom);
+    node.style.visibility = away ? "hidden" : "";
+    const view = document.documentElement;
+    node.style.width = ""; // measure the width from the stylesheet, not from the last placing
+    const width = Math.min(node.offsetWidth, view.clientWidth - 2 * margin);
+    const below = view.clientHeight - anchor.bottom - gap - margin;
+    const above = anchor.top - gap - margin;
+    const side = below >= node.scrollHeight || below >= above ? "below" : "above";
+    node.dataset.side = side;
+    Object.assign(node.style, {
+      position: "fixed",
+      right: "auto",
+      bottom: "auto",
+      width: `${width}px`,
+      maxHeight: `${Math.max(side === "below" ? below : above, 0)}px`,
+      overflowY: "auto",
+      left: `${Math.max(margin, Math.min(anchor.right - width, view.clientWidth - margin - width))}px`,
+    });
+    node.style.top =
+      side === "below" ? `${anchor.bottom + gap}px` : `${anchor.top - gap - node.offsetHeight}px`;
+  };
+  // Two frames: the columns of the frame take their new widths only after the first.
+  const later = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      place();
+      frame = requestAnimationFrame(place);
+    });
   };
   place();
-  return {};
+  window.addEventListener("resize", later);
+  window.addEventListener("scroll", later, true);
+  return {
+    destroy() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", later);
+      window.removeEventListener("scroll", later, true);
+    },
+  };
+}
+
+function scrollArea(node: HTMLElement): HTMLElement | undefined {
+  for (let el = node.parentElement?.parentElement; el; el = el.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return undefined;
 }

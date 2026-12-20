@@ -174,7 +174,7 @@ Strg+C löst das Token aus, in jeder Phase: beim Bauen der Wissensbasis, währen
 
 - `--data-dir` geht unverändert (absolut gemacht) an die Fabrik. Einen Standard, der auf den Datenordner der App zeigt, gibt es nicht. Mit der echten Kette (Phase 2) ist die Option Pflicht.
 - Über die Mocks liegen die Daten nur im Speicher; das Programm sagt das auf stderr (`note: no --data-dir: the knowledge base is kept in memory only …`), mit `--data-dir` sagt es, dass der Ordner nicht benutzt wird.
-- Die Datenbank kann nur ein Prozess öffnen. Läuft die App, scheitert das Öffnen ihres Datenordners; `kb-cli` erkennt das am Text der Meldung („in use by another process“, bis eine eigene Fehlerart besteht), endet mit Exit-Code 1 und weist auf die laufende App und `--data-dir` hin. Für Versuche einen eigenen Ordner nehmen, damit die Bibliothek des Nutzers unberührt bleibt.
+- Die Datenbank kann nur ein Prozess öffnen. Läuft die App, scheitert das Öffnen ihres Datenordners; `kb-cli` erkennt das an der Fehlerart `ResourceBusy` (`kb-core` Fassung 13, ADR 0280), endet mit Exit-Code 1 und weist auf die laufende App und `--data-dir` hin. Für Versuche einen eigenen Ordner nehmen, damit die Bibliothek des Nutzers unberührt bleibt.
 - Fehlen beim Bauen Modelle, nennt die Meldung die fehlenden Rollen (Exit-Code 1).
 
 ## Grenzen

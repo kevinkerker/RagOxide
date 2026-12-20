@@ -258,7 +258,9 @@ async fn data_folder_and_build_errors() {
     let ran = run(
         &["status"],
         &FailingFactory::with(|| {
-            Error::Store("cannot open the database: it is in use by another process".into())
+            Error::ResourceBusy(
+                "the database is in use by another process (only one process may open it)".into(),
+            )
         }),
     )
     .await;
@@ -268,6 +270,14 @@ async fn data_folder_and_build_errors() {
         "{}",
         ran.stderr
     );
+    // Recognised by the kind, not the text: a store error with the old text gets no hint.
+    let ran = run(
+        &["status"],
+        &FailingFactory::with(|| Error::Store("it is in use by another process".into())),
+    )
+    .await;
+    assert_eq!(ran.code, exit_code::FAILURE);
+    assert!(!ran.stderr.contains("running app"), "{}", ran.stderr);
 
     // Missing models: the message names the roles, exit code 1.
     let ran = run(

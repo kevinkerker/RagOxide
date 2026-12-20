@@ -117,7 +117,10 @@ fn fits_format(format: DocumentFormat, anchor: &Anchor) -> bool {
             DocumentFormat::Pdf | DocumentFormat::Image,
             Anchor::Page { .. }
         ) | (DocumentFormat::Pptx, Anchor::Slide { .. })
-            | (DocumentFormat::Xlsx, Anchor::Sheet { .. })
+            | (
+                DocumentFormat::Xlsx | DocumentFormat::Xlsb,
+                Anchor::Sheet { .. }
+            )
             | (
                 DocumentFormat::Docx | DocumentFormat::Html | DocumentFormat::Markdown,
                 Anchor::Paragraph { .. }

@@ -110,6 +110,8 @@ pub enum DocumentFormat {
     Pptx,
     /// Excel workbook. Anchor: [`Anchor::Sheet`].
     Xlsx,
+    /// Excel binary workbook. Anchor: [`Anchor::Sheet`].
+    Xlsb,
     /// HTML page. Anchor: [`Anchor::Paragraph`].
     Html,
     /// Markdown file. Anchor: [`Anchor::Paragraph`].
@@ -121,7 +123,7 @@ impl DocumentFormat {
     ///
     /// This is the single mapping used by every component; files for which it returns
     /// `None` are not ingested. Extensions: `pdf`; `png`, `jpg`, `jpeg`, `tif`, `tiff`;
-    /// `docx`; `pptx`; `xlsx`; `html`, `htm`; `md`, `markdown`.
+    /// `docx`; `pptx`; `xlsx`; `xlsb`; `html`, `htm`; `md`, `markdown`.
     pub fn from_path(path: &Path) -> Option<Self> {
         let extension = path.extension()?.to_str()?.to_ascii_lowercase();
         let format = match extension.as_str() {
@@ -130,6 +132,7 @@ impl DocumentFormat {
             "docx" => Self::Docx,
             "pptx" => Self::Pptx,
             "xlsx" => Self::Xlsx,
+            "xlsb" => Self::Xlsb,
             "html" | "htm" => Self::Html,
             "md" | "markdown" => Self::Markdown,
             _ => return None,

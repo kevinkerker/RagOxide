@@ -411,3 +411,76 @@ fn missing_fields_get_defaults() {
         serde_json::from_str(r#"{"text": "Fluchtwege", "limit": 3}"#).unwrap();
     assert_eq!(request, SearchRequest::new("Fluchtwege", 3));
 }
+
+/// An answer model entry with the optional fields of Fassung 13 all set or all `None`.
+fn model_entry(set: bool) -> ModelEntry {
+    ModelEntry {
+        id: "gemma-4-e2b".into(),
+        name: "n".into(),
+        role: ModelRole::Generator,
+        level: Some(AnswerLevel::Fast),
+        tiers: vec![HardwareTier::Supported],
+        preference: 1,
+        dimension: None,
+        mtp_draft: None,
+        mtp_tiers: Vec::new(),
+        min_relevance: set.then_some(0.25),
+        temperature: set.then_some(0.7),
+        top_p: set.then_some(0.8),
+        top_k: set.then_some(20),
+        license: "MIT".into(),
+        source: "s".into(),
+        files: vec![ModelFile {
+            path: "m.gguf".into(),
+            source: None,
+            sha256: None,
+            size_bytes: None,
+        }],
+    }
+}
+
+#[test]
+fn model_entries_carry_threshold_and_sampling() {
+    // JSON round trip with every new field set and with none; the JSON goes to the
+    // user interface, so `None` is written as `null`.
+    roundtrip(&model_entry(true));
+    roundtrip(&model_entry(false));
+    let json = serde_json::to_value(model_entry(false)).unwrap();
+    for field in ["min_relevance", "temperature", "top_p", "top_k"] {
+        assert!(json[field].is_null(), "{field}: {json}");
+    }
+    let json = serde_json::to_value(model_entry(true)).unwrap();
+    assert_eq!(json["top_k"], 20);
+    // `deny_unknown_fields` stays: a misspelt key is an error.
+    let mut misspelt = serde_json::to_value(model_entry(false)).unwrap();
+    misspelt["min_relevence"] = 0.1.into();
+    assert!(serde_json::from_value::<ModelEntry>(misspelt).is_err());
+    // Missing keys read as `None`.
+    let mut without = serde_json::to_value(model_entry(false)).unwrap();
+    for field in ["min_relevance", "temperature", "top_p", "top_k"] {
+        without.as_object_mut().unwrap().remove(field);
+    }
+    assert_eq!(
+        serde_json::from_value::<ModelEntry>(without).unwrap(),
+        model_entry(false)
+    );
+}
+
+#[test]
+fn resource_busy_and_xlsb_have_their_names() {
+    assert_eq!(
+        serde_json::to_value(ErrorKind::ResourceBusy).unwrap(),
+        "resource_busy"
+    );
+    roundtrip(&ErrorKind::ResourceBusy);
+    assert_eq!(
+        Error::ResourceBusy("db".into()).kind(),
+        ErrorKind::ResourceBusy
+    );
+    assert_eq!(
+        Error::ResourceBusy("library.db".into()).to_string(),
+        "resource busy: library.db"
+    );
+    assert_eq!(serde_json::to_value(DocumentFormat::Xlsb).unwrap(), "xlsb");
+    roundtrip(&DocumentFormat::Xlsb);
+}

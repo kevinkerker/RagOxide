@@ -40,8 +40,11 @@
 # "thorough" (Gründlich).
 # Embedding: every file variant of an embedding model needs its own `id`, so that the
 # index notices a change of variant (docs/analyse/embedding-test.md).
+# Format version 5 (ADR 0275) adds `min_relevance` on every reranker (required, ADR 0197)
+# and the sampling values `temperature`, `top_p` and `top_k` on answer models (optional,
+# absent = default of llama-server; ADR 0254, ADR 0276).
 
-schema_version = 4
+schema_version = 5
 
 # ---------------------------------------------------------------- runtimes
 # Shipped with the installer (package O), not downloaded.
@@ -203,6 +206,9 @@ name = "bge-reranker-v2-m3 (ONNX, dynamic INT8, own export)"
 role = "reranker"
 tiers = ["supported"]
 preference = 1
+# PROVISIONAL threshold (ADR 0197): I44 and Phase 2 set it per model with the question
+# catalogue. A later value is a change to this file and needs the owner's approval.
+min_relevance = 0.1
 license = "Apache-2.0"
 source = "https://huggingface.co/BAAI/bge-reranker-v2-m3"
 # Licence: Apache-2.0 per the model card of BAAI/bge-reranker-v2-m3 (no LICENSE file).
@@ -231,6 +237,10 @@ name = "gte-multilingual-reranker-base (ONNX, dynamic INT8 by onnx-community)"
 role = "reranker"
 tiers = ["supported"]
 preference = 2
+# PROVISIONAL threshold (ADR 0197), set like the main reranker's: 0.1 filters little
+# here, the right point lies at the median of about 0.585 (ADR 0197). I44 and Phase 2
+# set it per model with the question catalogue.
+min_relevance = 0.1
 license = "Apache-2.0"
 source = "https://huggingface.co/Alibaba-NLP/gte-multilingual-reranker-base"
 # Fallback reranker in ONNX (ADR 0161). Measurement and choice: ADR 0183 (owner, 2026-11-23).
@@ -242,7 +252,7 @@ source = "https://huggingface.co/Alibaba-NLP/gte-multilingual-reranker-base"
 # Score one candidate per call (batch 1): dynamic INT8, the score otherwise depends on the
 # batch. Inputs include token_type_ids (zeros); pad id 1; truncate only the passage, to 512
 # tokens (tokenizer.json says LongestFirst). Scores are not comparable with the main
-# reranker: min_relevance needs its own value per model.
+# reranker: min_relevance needs its own value per model (field `min_relevance` above).
 
 [[models.files]]
 path = "onnx/model_int8.onnx"
@@ -282,6 +292,15 @@ preference = 1
 # examined.
 mtp_draft = "mtp-gemma-4-E2B-it.gguf"
 mtp_tiers = ["supported"]
+# Sampling (ADR 0254) from the model card https://huggingface.co/google/gemma-4-E2B-it
+# ("Best Practices", "1. Sampling Parameters", read 2026-12-20): the same values "across
+# all use cases", with and without thinking. OPEN: the card names no min_p; llama-server
+# then keeps its own default min_p (0.05 per `llama-server --help` of build 12977,
+# not the pinned b12359, 2026-12-20), which the card
+# does not ask for.
+temperature = 1.0
+top_p = 0.95
+top_k = 64
 license = "Apache-2.0"
 source = "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF"
 
@@ -306,6 +325,15 @@ tiers = ["supported"]
 preference = 1
 mtp_draft = "mtp-gemma-4-E4B-it.gguf"
 mtp_tiers = ["supported"]
+# Sampling (ADR 0254) from the model card https://huggingface.co/google/gemma-4-E4B-it
+# ("Best Practices", "1. Sampling Parameters", read 2026-12-20): the same values "across
+# all use cases", with and without thinking. OPEN: the card names no min_p; llama-server
+# then keeps its own default min_p (0.05 per `llama-server --help` of build 12977,
+# not the pinned b12359, 2026-12-20), which the card
+# does not ask for.
+temperature = 1.0
+top_p = 0.95
+top_k = 64
 license = "Apache-2.0"
 source = "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF"
 
@@ -330,6 +358,15 @@ tiers = ["supported"]
 preference = 1
 mtp_draft = "mtp-gemma-4-12b-it.gguf"
 mtp_tiers = ["supported"]
+# Sampling (ADR 0254) from the model card https://huggingface.co/google/gemma-4-12b-it
+# ("Best Practices", "1. Sampling Parameters", read 2026-12-20): the same values "across
+# all use cases", with and without thinking. OPEN: the card names no min_p; llama-server
+# then keeps its own default min_p (0.05 per `llama-server --help` of build 12977,
+# not the pinned b12359, 2026-12-20), which the card
+# does not ask for.
+temperature = 1.0
+top_p = 0.95
+top_k = 64
 license = "Apache-2.0"
 source = "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF"
 
@@ -354,6 +391,18 @@ role = "generator"
 level = "fast"
 tiers = ["supported", "below_minimum"]
 preference = 2
+# Sampling (ADR 0254) from the model card https://huggingface.co/Qwen/Qwen3.5-4B
+# ("Best Practices", "Sampling Parameters", read 2026-12-20), the values for non-thinking
+# (instruct) mode for general tasks, because kb-llm starts without thinking (ADR 0169).
+# Thinking mode would be temperature 1.0, top_p 0.95, top_k 20.
+# OPEN: the card also names min_p=0.0, presence_penalty=1.5 and repetition_penalty=1.0,
+# which have no field here (ADR 0276); llama-server keeps its own defaults for them
+# (per `llama-server --help` of build 12977, not the pinned b12359, 2026-12-20:
+# min_p 0.05, presence_penalty 0, repeat_penalty 1.0),
+# so sampling differs from the card in min_p and presence_penalty.
+temperature = 0.7
+top_p = 0.8
+top_k = 20
 license = "Apache-2.0"
 source = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF"
 

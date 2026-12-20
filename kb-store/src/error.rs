@@ -28,9 +28,10 @@ pub(crate) fn is_locked(error: &rusqlite::Error) -> bool {
     )
 }
 
-/// Error of an opening that found the database locked by another connection.
+/// Error of an opening that found the database locked by another connection:
+/// [`Error::ResourceBusy`] (ADR 0280).
 pub(crate) fn in_use(path: &Path, error: &rusqlite::Error) -> Error {
-    Error::Store(format!(
+    Error::ResourceBusy(format!(
         "the database {} is in use by another process (only one process may open it): {error}",
         path.display()
     ))
@@ -107,7 +108,7 @@ mod tests {
             path,
             failure(rusqlite::ffi::SQLITE_BUSY, "database is locked"),
         );
-        assert!(matches!(error, Error::Store(_)), "{error:?}");
+        assert!(matches!(error, Error::ResourceBusy(_)), "{error:?}");
         assert!(
             error.to_string().contains("in use by another process"),
             "{error}"

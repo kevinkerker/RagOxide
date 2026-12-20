@@ -89,9 +89,19 @@ pub enum Error {
     Generator(String),
 
     /// The persistent store failed (SQLite error, failed migration). A full database or
-    /// disk is [`Error::StorageFull`] instead.
+    /// disk is [`Error::StorageFull`], a database that is already open
+    /// [`Error::ResourceBusy`].
     #[error("store error: {0}")]
     Store(String),
+
+    /// A resource the call needs is held by someone else right now, such as the database
+    /// of the [`Store`](crate::Store) (open in another process or through another store
+    /// in this process; only one may hold it, ADR 0122) or a file another program keeps
+    /// open. The holder goes on undisturbed, and the call can succeed again once the
+    /// holder has let go, or its process has ended or crashed. The message names the
+    /// resource.
+    #[error("resource busy: {0}")]
+    ResourceBusy(String),
 
     /// A configuration or model manifest is invalid.
     #[error("configuration error: {0}")]
@@ -140,6 +150,8 @@ pub enum ErrorKind {
     Generator,
     /// [`Error::Store`].
     Store,
+    /// [`Error::ResourceBusy`].
+    ResourceBusy,
     /// [`Error::Config`].
     Config,
     /// [`Error::Io`].
@@ -165,6 +177,7 @@ impl Error {
             Self::ModelMissing(_) => ErrorKind::ModelMissing,
             Self::Generator(_) => ErrorKind::Generator,
             Self::Store(_) => ErrorKind::Store,
+            Self::ResourceBusy(_) => ErrorKind::ResourceBusy,
             Self::Config(_) => ErrorKind::Config,
             Self::Io(_) => ErrorKind::Io,
         }

@@ -237,7 +237,8 @@ impl Settings {
 /// Tuning parameters of the pipeline.
 ///
 /// Not a user setting: the values are fixed in code and tuned in Phase 2 with
-/// `kb-eval`. The defaults are provisional starting points.
+/// `kb-eval`, except `min_relevance`, which is taken from the selected reranker's entry
+/// in `models.toml` (ADR 0197). The defaults are provisional starting points.
 ///
 /// How the defaults fit together (ADR 0081, ADR 0082, `docs/analyse/tempomessung.md`):
 ///
@@ -276,7 +277,9 @@ pub struct PipelineConfig {
     /// (ADR 0082); trailing sources that do not fit `prompt_token_budget` are dropped.
     pub max_sources: u32,
     /// With reranker: minimum `rerank_score` for a hit to be used as a source.
-    /// Default 0.1.
+    /// Default 0.1. The pipeline uses the value of the selected reranker's entry in
+    /// `models.toml` ([`ModelEntry::min_relevance`]); the default 0.1 applies where no
+    /// entry is used, such as tests and mocks.
     pub min_relevance: f32,
     /// Without reranker: minimum `vector_score` for a hit to be used as a source.
     /// Default 0.3, provisional: with EmbeddingGemma 2 it filters nothing (every cosine
@@ -364,7 +367,7 @@ impl PipelineConfig {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct ModelManifest {
-    /// Format version of the file, currently 4.
+    /// Format version of the file, currently 5.
     pub schema_version: u32,
     /// Bundled runtimes (not downloaded, shipped with the installer).
     #[serde(default)]
@@ -503,6 +506,31 @@ pub struct ModelEntry {
     /// [`ModelEntry::on_tier`].
     #[serde(default)]
     pub mtp_tiers: Vec<HardwareTier>,
+    /// Rerankers only: minimum `rerank_score` for a hit to be used as a source with this
+    /// model (ADR 0197). Scores of different rerankers are not comparable, so the
+    /// threshold belongs to the model. Required for reranker entries, absent otherwise;
+    /// finite and in `[0, 1]`. Whoever builds the pipeline with this reranker sets it as
+    /// [`PipelineConfig::min_relevance`]: the app, the command line and the evaluation
+    /// through the shared factory (ADR 0226).
+    #[serde(default)]
+    pub min_relevance: Option<f32>,
+    /// Answer models only: sampling temperature from the model card, with which `kb-llm`
+    /// starts `llama-server` for this model (`--temp`; ADR 0196, ADR 0254). `None`
+    /// leaves the server's default. A `temperature` in
+    /// [`GenerationRequest`](crate::GenerationRequest) overrides it for that
+    /// request. Finite and at least 0.
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    /// Answer models only: `top_p` from the model card, with which `kb-llm` starts
+    /// `llama-server` for this model (`--top-p`; ADR 0196, ADR 0254). `None` leaves the
+    /// server's default. Finite, greater than 0 and at most 1.
+    #[serde(default)]
+    pub top_p: Option<f32>,
+    /// Answer models only: `top_k` from the model card, with which `kb-llm` starts
+    /// `llama-server` for this model (`--top-k`; ADR 0196, ADR 0254). `None` leaves the
+    /// server's default. At least 1.
+    #[serde(default)]
+    pub top_k: Option<u32>,
     /// SPDX license expression of the model weights.
     pub license: String,
     /// Upstream page of the model.
@@ -782,7 +810,7 @@ impl ModelManifest {
         Ok(manifest)
     }
 
-    /// Checks the invariants documented on the fields: schema version 4, ids that are
+    /// Checks the invariants documented on the fields: schema version 5, ids that are
     /// single names (see [`FileSource`]) and unique across models and runtimes also
     /// ignoring case (an id is a folder name), no unknown keys (checked when parsing),
     /// at least one tier and
@@ -790,13 +818,16 @@ impl ModelManifest {
     /// case), well-formed checksums and sources (open parts allowed, see
     /// [`FileSource`]), every complete address only once, `archive` naming a release file
     /// of the same runtime, `dimension` exactly on embedding entries,
+    /// `min_relevance` exactly on reranker entries, finite and in `[0, 1]`,
+    /// `temperature`, `top_p` and `top_k` only on answer models (`temperature` finite
+    /// and at least 0, `top_p` finite and in `(0, 1]`, `top_k` at least 1),
     /// `level` exactly on answer models, `mtp_draft` only on answer models and naming a
     /// file besides exactly one model file, for every tier in use a model of every role
     /// except the reranker and an answer model of the fast level, and a model with
     /// preference 1 for every role, tier and level in use.
     pub fn validate(&self) -> Result<()> {
         let fail = |message: String| Err(Error::Config(message));
-        if self.schema_version != 4 {
+        if self.schema_version != 5 {
             return fail(format!(
                 "unsupported schema_version {}",
                 self.schema_version
@@ -894,11 +925,51 @@ impl ModelManifest {
                     "model {id}: dimension is required for embedding models and only for them"
                 ));
             }
+            match model.min_relevance {
+                None if model.role == ModelRole::Reranker => {
+                    return fail(format!(
+                        "model {id}: min_relevance is required for rerankers"
+                    ));
+                }
+                Some(_) if model.role != ModelRole::Reranker => {
+                    return fail(format!("model {id}: min_relevance is only for rerankers"));
+                }
+                Some(value) if !(0.0..=1.0).contains(&value) => {
+                    return fail(format!(
+                        "model {id}: min_relevance {value} is not a number in [0, 1]"
+                    ));
+                }
+                _ => {}
+            }
             let answer = model.role == ModelRole::Generator;
             if answer != model.level.is_some() {
                 return fail(format!(
                     "model {id}: level is required for answer models and only for them"
                 ));
+            }
+            if !answer
+                && (model.temperature.is_some() || model.top_p.is_some() || model.top_k.is_some())
+            {
+                return fail(format!(
+                    "model {id}: temperature, top_p and top_k are only for answer models"
+                ));
+            }
+            if let Some(value) = model.temperature
+                && !(value.is_finite() && value >= 0.0)
+            {
+                return fail(format!(
+                    "model {id}: temperature {value} is not a finite number of at least 0"
+                ));
+            }
+            if let Some(value) = model.top_p
+                && !(value.is_finite() && value > 0.0 && value <= 1.0)
+            {
+                return fail(format!(
+                    "model {id}: top_p {value} is not a number in (0, 1]"
+                ));
+            }
+            if model.top_k == Some(0) {
+                return fail(format!("model {id}: top_k is 0, it must be at least 1"));
             }
             if let Some(draft) = &model.mtp_draft {
                 let others = model.files.iter().filter(|f| f.path != *draft).count();

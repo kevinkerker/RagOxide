@@ -62,6 +62,12 @@ pub(crate) enum Failure {
     Parse(String),
 }
 
+/// The refusal of an Excel binary workbook until the package for `.xlsb` is built: the
+/// `.xlsb` path of the fork has no cell limit yet (ADR 0264, ADR 0286,
+/// `docs/pruefung/fork-patch-0007.md`, V3). A readable file only; an unreadable one is
+/// `Io` as for every format.
+pub(crate) const XLSB_NOT_SUPPORTED: &str = "Excel binary workbooks (.xlsb) cannot be read yet";
+
 /// Options of docling.rs that the package sets (README, "Optionen von docling.rs").
 fn converter(format: DocumentFormat) -> DocumentConverter {
     DocumentConverter::new()
@@ -83,6 +89,9 @@ pub(crate) fn convert(
     trace: bool,
 ) -> Result<Converted, Failure> {
     let bytes = std::fs::read(path).map_err(|e| Failure::Io(format!("{}: {e}", path.display())))?;
+    if format == DocumentFormat::Xlsb {
+        return Err(Failure::Parse(XLSB_NOT_SUPPORTED.into()));
+    }
     // HTML is checked and read as text, decoded by BOM and declared encoding.
     let decoded = (format == DocumentFormat::Html).then(|| html::decode(&bytes));
     content_matches(path, format, &bytes, decoded.as_deref())?;
@@ -208,7 +217,9 @@ fn content_matches(
         DocumentFormat::Image => Some(InputFormat::Image),
         DocumentFormat::Docx => Some(InputFormat::Docx),
         DocumentFormat::Pptx => Some(InputFormat::Pptx),
-        DocumentFormat::Xlsx => Some(InputFormat::Xlsx),
+        // docling.rs reads `.xlsb` as `Xlsx` (calamine); not reached while `convert`
+        // refuses `Xlsb`.
+        DocumentFormat::Xlsx | DocumentFormat::Xlsb => Some(InputFormat::Xlsx),
         DocumentFormat::Html | DocumentFormat::Markdown => None,
     };
     // A password-protected Office file is an OLE compound file that the detection does

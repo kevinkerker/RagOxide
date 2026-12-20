@@ -972,6 +972,9 @@ fn document_format_from_path() {
         ("b.Docx", Some(DocumentFormat::Docx)),
         ("c.pptx", Some(DocumentFormat::Pptx)),
         ("d.xlsx", Some(DocumentFormat::Xlsx)),
+        ("a.xlsb", Some(DocumentFormat::Xlsb)),
+        ("A.XLSB", Some(DocumentFormat::Xlsb)),
+        ("a.xlsx", Some(DocumentFormat::Xlsx)),
         ("e.htm", Some(DocumentFormat::Html)),
         ("f.md", Some(DocumentFormat::Markdown)),
         ("g.bmp", None),
@@ -1336,6 +1339,7 @@ fn error_kind_names_the_variant() {
         (Error::ModelMissing("x".into()), ErrorKind::ModelMissing),
         (Error::Generator("x".into()), ErrorKind::Generator),
         (Error::Store("x".into()), ErrorKind::Store),
+        (Error::ResourceBusy("x".into()), ErrorKind::ResourceBusy),
         (Error::Config("x".into()), ErrorKind::Config),
         (Error::Io(std::io::Error::other("x")), ErrorKind::Io),
     ];

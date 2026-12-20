@@ -11,6 +11,7 @@ export const ANCHOR_TYPE: Record<DocumentFormat, Anchor["type"]> = {
   html: "paragraph",
   markdown: "paragraph",
   xlsx: "sheet",
+  xlsb: "sheet",
   pptx: "slide",
 };
 

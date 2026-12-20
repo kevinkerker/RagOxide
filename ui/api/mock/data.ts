@@ -166,6 +166,10 @@ function model(
     dimension: null,
     mtp_draft: null,
     mtp_tiers: [],
+    min_relevance: null,
+    temperature: null,
+    top_p: null,
+    top_k: null,
     license: "Apache-2.0",
     source: "https://example.invalid/mock",
     files: files.map(([path, size, source]) => ({ path, source, sha256: null, size_bytes: size })),
@@ -211,6 +215,7 @@ export const MODELS: ModelEntry[] = [
       ["model_int8.onnx", 570_000_000, release("model_int8.onnx")],
       ["tokenizer.json", null, RERANKER],
     ],
+    { min_relevance: 0.1 },
   ),
   model(
     "gemma-4-e2b",
@@ -481,6 +486,7 @@ export function formatOf(path: string): DocumentFormat | null {
     docx: "docx",
     pptx: "pptx",
     xlsx: "xlsx",
+    xlsb: "xlsb",
     html: "html",
     htm: "html",
     md: "markdown",
@@ -536,6 +542,7 @@ export function syntheticDocument(id: DocumentId, path: string, format: Document
       anchor = () => ({ type: "slide", slide: 1, in_notes: false });
       break;
     case "xlsx":
+    case "xlsb":
       anchor = (i) => ({
         type: "sheet",
         sheet: "Tabelle1",

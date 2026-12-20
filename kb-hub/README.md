@@ -22,7 +22,7 @@ Vor dem ersten Kopieren oder Laden summiert `provide` die bekannten Restgrößen
 
 ## Arbeitsordner und Teil-Dateien (F-D4)
 
-Teil-Dateien und der Zwischenspeicher der Prüfsummen liegen im Modellordner im Arbeitsordner `partial files`. Der Name enthält ein Leerzeichen und kann deshalb keine `id` sein. Eine Teil-Datei liegt dort unter `<id>/<path>`, ihre erwartete Prüfsumme daneben in `<path> sha256`. Fertige Dateien liegen unter `<Modellordner>/<id>/<path>`. Eine Datei wird erst nach passender Prüfsumme in einem Schritt dorthin verschoben (gleiches Laufwerk, `MoveFileEx`); unter dem Zielnamen liegt also nie eine unvollständige Datei. Vor dem Verschieben wird die Teil-Datei auf die Platte geschrieben (`FlushFileBuffers`). Ein Freigabefehler beim Verschieben oder Löschen (Virenscanner, laufendes `llama-server`) wird bis zu 2 s wiederholt, dann `Io`.
+Teil-Dateien und der Zwischenspeicher der Prüfsummen liegen im Modellordner im Arbeitsordner `partial files`. Der Name enthält ein Leerzeichen und kann deshalb keine `id` sein. Eine Teil-Datei liegt dort unter `<id>/<path>`, ihre erwartete Prüfsumme daneben in `<path> sha256`. Fertige Dateien liegen unter `<Modellordner>/<id>/<path>`. Eine Datei wird erst nach passender Prüfsumme in einem Schritt dorthin verschoben (gleiches Laufwerk, `MoveFileEx`); unter dem Zielnamen liegt also nie eine unvollständige Datei. Vor dem Verschieben wird die Teil-Datei auf die Platte geschrieben (`FlushFileBuffers`). Ein Freigabefehler beim Verschieben oder Löschen (Virenscanner, laufendes `llama-server`) wird bis zu 2 s wiederholt, dann `ResourceBusy` bei Freigabe- oder Sperrverletzung und `Io` bei verweigertem Zugriff (ADR 0280, 0287).
 
 Nach dem Bereitstellen liegt zu den Dateien nichts mehr im Arbeitsordner; leere Unterordner werden entfernt.
 
@@ -52,7 +52,7 @@ Das erste `Copying` oder `Downloading` einer Datei nennt den schon vorhandenen T
 
 ## Zwei Prozesse (F-D16)
 
-Während ein Prozess eine Datei holt, hält er die Teil-Datei exklusiv geöffnet (Freigabemodus 0). Ein zweiter Prozess, der dieselbe Datei holen will, wartet bis zu 2 s und endet dann mit `Error::Io` („the file is being fetched by another process“), ohne die Teil-Datei zu verändern. Die Sperre endet mit dem Prozess, auch nach einem harten Abbruch.
+Während ein Prozess eine Datei holt, hält er die Teil-Datei exklusiv geöffnet (Freigabemodus 0). Ein zweiter Prozess, der dieselbe Datei holen will, wartet bis zu 2 s und endet dann mit `Error::ResourceBusy` („the file is being fetched by another process“, ADR 0280), ohne die Teil-Datei zu verändern. Die Sperre endet mit dem Prozess, auch nach einem harten Abbruch.
 
 ## Fehlerkategorien (F-D7)
 
@@ -65,7 +65,8 @@ Während ein Prozess eine Datei holt, hält er die Teil-Datei exklusiv geöffnet
 | HTTP 404, 410 (die Quelle hat die Datei nicht, `models.toml` ist falsch) | `Model`, Teil-Datei gelöscht | nein |
 | Datei ohne `sha256`, fehlende Datei ohne vollständige Quelle, Pfad zu lang | `Model` | – |
 | volle Platte (Windows-Fehler 112 und 39, Kontingent) | `StorageFull` | nein |
-| andere Schreib- und Lesefehler, Datei von anderem Prozess geladen, beschädigte Datei nicht löschbar | `Io` | nein |
+| Datei von einem anderen Programm oder Prozess gehalten (Freigabe- oder Sperrverletzung, Windows-Fehler 32 und 33), auch die Teil-Datei eines anderen Prozesses (ADR 0280, 0287) | `ResourceBusy` | nein |
+| andere Schreib- und Lesefehler, verweigerter Zugriff (Windows-Fehler 5), beschädigte Datei nicht löschbar ohne Freigabefehler | `Io` | nein |
 | falsche Prüfsumme nach Download oder Kopie | `ChecksumMismatch`, Teil-Datei gelöscht | nein |
 | Stufe, die die Hardware-Stufe nicht anbietet | `InvalidInput` | – |
 

@@ -243,6 +243,7 @@ export const ERROR_KINDS: readonly ErrorKind[] = [
   "model_missing",
   "generator",
   "store",
+  "resource_busy",
   "config",
   "io",
 ];

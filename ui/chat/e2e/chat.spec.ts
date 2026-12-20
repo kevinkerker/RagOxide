@@ -594,6 +594,66 @@ for (const scheme of ["light", "dark"] as const) {
   }
 }
 
+/** Whether the open menu lies fully in the window and nothing covers or clips its corners. */
+async function menuShown(page: Page) {
+  // Placing follows a change of the window size one frame later.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  return page.getByRole("menu").evaluate((menu) => {
+    const box = menu.getBoundingClientRect();
+    // 12px inside, past the rounded corners.
+    const corners = [
+      [box.left + 12, box.top + 12],
+      [box.right - 12, box.top + 12],
+      [box.left + 12, box.bottom - 12],
+      [box.right - 12, box.bottom - 12],
+    ];
+    return corners.every(([x, y]) => menu.contains(document.elementFromPoint(x, y)));
+  });
+}
+
+for (const width of [700, 800, 1100]) {
+  test(`KC65 the menu "Erneut fragen" is fully visible at ${width}px and after resizing`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await openChat(page, QUESTION);
+    await ask(page, `${QUESTION} mock:fail-read`);
+    const failed = page.locator("#answer article").last();
+    await expect(failed).toContainText(de.failed);
+    await failed.getByRole("button", { name: de.again.button }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    for (const next of [width, 960, 1440, 700]) {
+      await page.setViewportSize({ width: next, height: 900 });
+      expect(await menuShown(page), `${width} -> ${next}`).toBe(true);
+      const fit = await fits(page);
+      expect(fit.page, `${width} -> ${next}`).toBeLessThanOrEqual(0);
+      expect(fit.answer, `${width} -> ${next}`).toBeLessThanOrEqual(0);
+      expect(fit.outside, `${width} -> ${next}`).toBe(0);
+    }
+    // 150 % on a laptop: the menu scrolls, its entries keep their height.
+    await page.setViewportSize({ width: 960, height: 600 });
+    expect(await menuShown(page), "960 x 600").toBe(true);
+    const squeezed = await page
+      .getByRole("menu")
+      .evaluate(
+        (menu) => [...menu.children].filter((item) => item.clientHeight < item.scrollHeight).length,
+      );
+    expect(squeezed, "960 x 600").toBe(0);
+    // With its button scrolled out of the answer column, the menu is not left floating.
+    const thread = page.locator("#answer .thread");
+    const box = (await thread.boundingBox())!;
+    // Right edge of the column: the menu overlays its left part and would take the wheel.
+    await page.mouse.move(box.x + box.width - 6, box.y + box.height / 2);
+    await page.mouse.wheel(0, -2000);
+    await expect(page.getByRole("menu")).toBeHidden();
+    await page.mouse.wheel(0, 2000);
+    await expect(page.getByRole("menu")).toBeVisible();
+  });
+}
+
 test("KC66 English with ?mock-lang=en", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mock-lang=en");

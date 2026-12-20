@@ -179,7 +179,9 @@ pub trait Embedder: Send + Sync {
 pub trait Reranker: Send + Sync {
     /// Returns one relevance score per chunk, same order, each in `[0, 1]`
     /// (higher is more relevant). Scores are comparable across calls, so a fixed
-    /// threshold ([`PipelineConfig::min_relevance`](crate::PipelineConfig)) works.
+    /// threshold per model works ([`ModelEntry::min_relevance`](crate::ModelEntry),
+    /// used as [`PipelineConfig::min_relevance`](crate::PipelineConfig)); scores of
+    /// different rerankers are not comparable (ADR 0183, ADR 0197).
     /// Checks `cancel` at least between batches. An empty or whitespace-only query is
     /// `InvalidInput`.
     ///
@@ -255,7 +257,9 @@ pub trait Index: Send + Sync {
 /// ([`ModelManifest::answer_model`](crate::ModelManifest::answer_model) for the
 /// hardware tier), started with that context and, if that entry names a drafter, with
 /// multi-token prediction. Whether it does follows the manifest per hardware tier
-/// (`mtp_tiers`): below the minimum the fast model starts without it (ADR 0084).
+/// (`mtp_tiers`): below the minimum the fast model starts without it (ADR 0084). Each
+/// model is also started with the sampling values of its entry where set
+/// ([`ModelEntry::temperature`](crate::ModelEntry), `top_p`, `top_k`; ADR 0254).
 ///
 /// One answer model is loaded at a time (ADR 0055). A call for another level than the
 /// loaded one stops that model and loads the model of the level; in `generate` this is
@@ -302,7 +306,11 @@ pub trait Generator: Send + Sync {
     /// to the backend; dropping the stream aborts it too. If the backend crashes during
     /// streaming, the stream yields `Err(Generator)` as its last item, and the next call
     /// starts the backend again. Invalid requests and levels that cannot be used (see
-    /// [`Generator::check_level`]) are errors before streaming.
+    /// [`Generator::check_level`]) are errors before streaming, except a prompt that
+    /// does not fit `context_tokens` together with `max_tokens`: the backend can tell
+    /// only once the model is loaded, so the stream ends with `Err(InvalidInput)` as its
+    /// last item; the message names the token numbers where the backend reports them,
+    /// never the prompt.
     ///
     /// The backend runs with its default batch size (ADR 0101,
     /// `docs/analyse/spike-llama-server-fortschritt.md`): the progress of
@@ -399,8 +407,8 @@ pub trait Store: Send + Sync {
 ///
 /// Built from a [`Parser`], [`Chunker`], [`Embedder`], [`Index`] and [`Store`]. The
 /// scope is read from [`Store::settings`] when a run starts: the watched folders minus
-/// the exclusions ([`Settings::in_scope`]). A running `watch` keeps the scope it started
-/// with; after the user changes folders or exclusions, the caller restarts it.
+/// the exclusions ([`Settings::in_scope`]). A run reads the watched folders and
+/// exclusions at its start; a running `watch` uses them until its next run (ADR 0261).
 ///
 /// Skipped entries (ADR 0173 to 0175): below a watched folder a run neither reads nor
 /// enters (1) a file or folder with the attribute hidden or system; (2) a file whose
@@ -555,8 +563,10 @@ pub trait Ingestor: Send + Sync {
         cancel: CancellationToken,
     ) -> Result<Vec<FileResult>>;
 
-    /// Runs one synchronisation and then keeps the library in step: new, changed,
-    /// deleted, excluded and re-included files are handled as they appear. Folders that
+    /// Runs one synchronisation and then keeps the library in step: new, changed and
+    /// deleted files are handled as they appear. Changed watched folders or exclusions in
+    /// the settings take effect from the next run (a sync or a reconciliation that
+    /// `watch` starts); the caller restarts `watch` to apply them at once. Folders that
     /// were unavailable are checked again at least once a minute and synchronised when
     /// readable. Changes behind a followed junction are handled as well, under the path
     /// through the junction: its target is watched in addition, and what the watcher
@@ -580,11 +590,23 @@ pub trait Ingestor: Send + Sync {
 /// is relevant if `rerank_score >= min_relevance`. Without a reranker, hits keep the
 /// index order, `rerank_score` stays `None`, and a hit is relevant if
 /// `vector_score >= min_similarity` (see [`PipelineConfig`](crate::PipelineConfig)).
+///
+/// If the reranker fails in [`Answerer::ask`] (an error other than `Cancelled`, a number
+/// of scores other than the number of chunks, or a score that is not finite or lies
+/// outside `[0, 1]`), that question falls back to the rule without a reranker
+/// (ADR 0201): the first `max_sources` hits fetched from the index, in index order, with
+/// `rerank_score: None`, relevant if `vector_score >= min_similarity`. The answer goes on
+/// without `Failed`; no event and no field shows the fallback. A cancel while the
+/// reranker runs, and `Cancelled` returned by the reranker, end the answer in
+/// `Cancelled`, without fallback. [`Answerer::search`] does not fall back: there such a
+/// failure is an error of the call (`Error::Model` for a wrong number of scores or a
+/// score out of range).
 #[async_trait]
 pub trait Answerer: Send + Sync {
     /// Searches and ranks: with a reranker, fetches `max(request.limit,
     /// rerank_candidates)` hits from the index, reranks them and returns the best
-    /// `request.limit`; without one, returns the index hits. Empty query text and
+    /// `request.limit`; without one, returns the index hits. A failing reranker fails
+    /// the search; it does not fall back. Empty query text and
     /// `limit` 0 are `InvalidInput`. Cancelling `cancel` ends the search at once with
     /// `Cancelled`; embedding and index search are raced against the token.
     async fn search(
@@ -616,8 +638,8 @@ pub trait Answerer: Send + Sync {
     /// not passed on.
     ///
     /// Returns the stream without waiting for retrieval or the model; everything after
-    /// the validation of the question happens inside it, and every failure there ends
-    /// in a `Done` with [`AnswerOutcome::Failed`](crate::AnswerOutcome) instead of an
+    /// the validation of the question happens inside it, and every failure there, except
+    /// a failure of the reranker (see the trait), ends in a `Done` with [`AnswerOutcome::Failed`](crate::AnswerOutcome) instead of an
     /// error item, keeping the text written so far. Cancelling `cancel` ends in a `Done`
     /// with `Cancelled` at once, in every phase: the wait for the turn, the search
     /// (embedder and index take no token), counting, rewriting and the answer call are
@@ -637,7 +659,8 @@ pub trait Answerer: Send + Sync {
     /// within `prompt_token_budget`. Without a relevant source the answer model is not
     /// called and the answer has `no_sources: true` and a fixed notice in `language`.
     /// Every generation request sets `max_tokens` to
-    /// [`PipelineConfig::max_answer_tokens`](crate::PipelineConfig). The answer call's
+    /// [`PipelineConfig::max_answer_tokens`](crate::PipelineConfig). It leaves
+    /// `temperature` `None`, so the value of the model's entry applies (ADR 0254). The answer call's
     /// phases `ReadingSources` (with its progress unchanged) and `Writing` are passed on
     /// as `Status` events. Errors of this method: an empty question (`InvalidInput`) and
     /// the level check above. Citation rules, including the rewriting of `[1, 2]` and `[1-3]`,
