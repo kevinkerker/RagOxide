@@ -132,7 +132,7 @@ pub fn files_containing(folder: &Path, needle: &str) -> Vec<PathBuf> {
 pub fn record(id: &str, path: &str) -> DocumentRecord {
     DocumentRecord {
         id: DocumentId::new(id),
-        path: PathBuf::from(path),
+        path: kb_core::mock::fixtures::fixture_path(path),
         format: DocumentFormat::from_path(Path::new(path)).unwrap_or(DocumentFormat::Pdf),
         title: None,
         content_hash: None,
@@ -251,12 +251,12 @@ pub fn sample_chats() -> Vec<Chat> {
 pub fn sample_settings() -> Settings {
     Settings {
         watched_folders: vec![
-            PathBuf::from(r"C:\Ablage"),
+            kb_core::mock::fixtures::fixture_path(r"C:\Ablage"),
             PathBuf::from(r"\\nas\Freigabe\Prüfberichte"),
-            PathBuf::from(r"D:\Übergabe\Größen"),
+            kb_core::mock::fixtures::fixture_path(r"D:\Übergabe\Größen"),
         ],
         excluded: vec![
-            PathBuf::from(r"C:\Ablage\Entwürfe"),
+            kb_core::mock::fixtures::fixture_path(r"C:\Ablage\Entwürfe"),
             PathBuf::from(r"\\nas\Freigabe\Prüfberichte\alt.xyz"),
         ],
         answer_level: AnswerLevel::Thorough,
@@ -275,7 +275,7 @@ pub fn big_document(id: &str, elements: usize, chars: usize) -> Document {
     Document {
         source: SourceFile {
             document_id: DocumentId::new(id),
-            path: PathBuf::from(format!(r"C:\Ablage\{id}.xlsx")),
+            path: kb_core::mock::fixtures::fixture_path(&format!(r"C:\Ablage\{id}.xlsx")),
             name: format!("{id}.xlsx"),
             content_hash: "0".repeat(64),
         },

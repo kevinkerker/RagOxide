@@ -232,3 +232,151 @@ Last ist `Win32_Processor.LoadPercentage`. Parallel liefen Bauten anderer Agente
 - Get-Acl unter PowerShell 5.1 findet keine Pipes, pwsh ist nicht installiert. Die ACL habe ich ersatzweise über `.NET` ausgelesen.
 - Gegenproben 1–23 des BERICHT nicht wiederholt.
 - Aufräumen: Der eigene Prüfordner `j1-pruefung-1212` ist samt allen Targets gelöscht (danach 44 GB frei auf C:). Eigene Prozesse laufen keine mehr: keine Brenner, kein `mock_server`, kein `ragoxide-mcp`, keine Probeprogramme. Den Worktree habe ich nicht verändert (`git status` wie zu Beginn, HEAD 3d06d93).
+
+## Zweiter Durchgang (2026-12-19)
+
+- Datum: 2026-12-19
+- Commit/Bereich: Branch `paket-j-kb-mcp`, Commit fc3e70a. Geprüft ist `git diff main...paket-j-kb-mcp` mit Merge-Basis 61e1241: nur `kb-mcp/` (30 Dateien) und `Cargo.lock` (+278/−12). `main` steht bei e0cda35 und ist seit der Merge-Basis nur in `docs/` und `ui/e2e/frame.spec.ts` weitergelaufen, also ohne Rust- oder Lock-Änderung.
+- Spezifikation: `docs/abnahme-kb-mcp.md`, Fassung 4 (J01–J51, J56, F-J1–F-J17). Dazu ADR 0206–0216, 0258, 0279, 0280, 0284, 0288, 0292, 0293 und 0296.
+- Prüfort: zwei eigene Kopien aus `git archive fc3e70a` mit je eigenem Target. Kopie 1 diente den Prüfbefehlen, Kopie 2 den Gegenproben. Die Kopien sind gelöscht.
+- Umgebung: Windows 11, 22 logische Kerne, rustc und cargo 1.96.0, Test-Profil ohne Debug-Informationen (ADR 0149), `CARGO_BUILD_JOBS=6`. Parallel liefen andere Agenten. Die Fremdlast ohne meine Läufe lag nach `Win32_Processor.LoadPercentage` bei 54–100 %, die Werte stehen bei den Messungen.
+- Gesamtergebnis: **PASS unter Vorbehalt.** Kein FAIL. NICHT GEPRÜFT wegen der Zeitgrenze der Sitzung sind die J04-Zeitgrenze bei höchstens 50 % Fremdlast und der Lauf `cargo build --locked`.
+
+### Kriterien
+
+Testbefehl: `cargo test -p kb-mcp --locked -- --nocapture` ergibt 81 bestanden und 0 fehlgeschlagen, bei 86–99 % Fremdlast. Im Workspace-Lauf ist `kb-mcp` ebenfalls 81/0. „Gegenprobe Gxx“ verweist auf die Tabelle „Gegenproben“.
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| J01 | Nur `kb-mcp/` und `Cargo.lock`, Lock-Änderungen nur durch neue Abhängigkeiten | PASS | `git status --short --untracked-files=all` im Worktree ist leer. `git diff --stat main...paket-j-kb-mcp -- . ':!kb-mcp'` zeigt nur `Cargo.lock`. Im Lock kommen 22 Pakete neu hinzu (borrow-or-share, email_address, fancy-regex 0.20.2, fluent-uri, fraction, jiff/jiff-core/jiff-static 1.1.1, jsonschema/-regex/-value, referencing 0.63.2, micromap, num, num-cmp, num-iter, outref, process-wrap, rmcp 3.12.0, unicode-general-category, uuid-simd, vsimd). Dazu steigt regex/regex-automata/regex-syntax um eine Patch-Stufe. Das sind 28 geänderte `version`-Zeilen, genau wie im BERICHT. |
+| J02 | Bibliothek hängt nur von `kb-core` ohne `mock` ab | PASS | `cargo tree -p kb-mcp -e normal,features` zeigt `kb-core feature "default"` und kein `mock`. `rg -n mock src` ergibt keinen Treffer. |
+| J03 | Feste Versionen, eigener Kern (ADR 0296), rmcp nur als Dev-Abhängigkeit, kein HTTP, windows-sys nur unter cfg(windows), deny grün | PASS | `kb-mcp/Cargo.toml`: `tokio =1.54.1`, `windows-sys =0.61.2` nur unter `[target.'cfg(windows)'.dependencies]` mit 5 Features. `rmcp =3.12.0` steht nur unter `[dev-dependencies]` mit `default-features = false`, `client`, `transport-async-rw` und `transport-child-process`. `jsonschema =0.63.2` ist ohne Standard-Features. `cargo tree -p kb-mcp -e normal --locked` (96 Zeilen) liefert 0 Treffer für `rmcp\|hyper\|reqwest\|axum\|tower\|http`. Die Werkzeugliste steht nur in `catalog.rs`, Server und Programm nutzen sie gemeinsam. `cargo deny check` meldet `advisories ok, bans ok, licenses ok, sources ok` und 87 Hinweise `duplicate`. Auf `main` e0cda35 ist die Ausgabe identisch, gleiche 87 Hinweise, `diff` leer. Keine Meldung zu nicht mehr gepflegten Paketen. |
+| J04 | Kein Aufruf blockiert den Executor; Lastregel nach ADR 0293 | **Teilweise geprüft:** Lastzweig PASS, Zeitgrenze NICHT GEPRÜFT | **Fremdlast über 50 % (geprüft):** Ich habe 22 Lastprozesse aus je einem Prozess gestartet, jeder per Affinität auf einen eigenen Kern gelegt und mit eigener Frist. Sie fragen keine gemeinsame Sperre ab. Messung über `Win32_PerfRawData_PerfOS_Processor` je Kern über 3 s, vor und nach den Läufen: `cores=22 min=100 max=100 total=100`, jeder Kern 100. Darunter lief `cargo test -p kb-mcp --test load -- --nocapture` dreimal: 3/3 `J04: time check left out, load of other processes 99 % > 50 %`. Die Antworten wurden geprüft (1 MB, 8 Zitate je 100.000 Zeichen, `get_document`, `total` 100.001). Die beste Runde lag bei 478, 447 und 390 ms, der Test ist grün. Ein Lauf bei 86 % Fremdlast durch andere Agenten zeigte ebenfalls den Vermerk, Lücke 47,96 ms. **Zeitgrenze bei höchstens 50 % (NICHT GEPRÜFT):** Die Fremdlast fiel während der Sitzung nie unter 50 %, auch die Gegenprobe `blocking_call` habe ich deshalb nicht wiederholt. Der Bau nennt 15,9 und 17,8 ms bei 6–8 % sowie 130,6 ms (rot) für `blocking_call`. Das habe ich nicht nachgestellt. Codesuche: keine `std::sync`-Sperre in `src` (nur `Arc`, Atomics, `OnceLock`). Eine Laufzeit erzeugt nur `src/bin/ragoxide-mcp.rs`. Anmerkung siehe Kleinigkeit K1. |
+| J05 | `kb-core` unverändert | PASS | `git diff main...paket-j-kb-mcp -- kb-core Cargo.toml deny.toml` hat 0 Zeilen. |
+| J06 | Name, Version, Fähigkeiten, unbekannte Methoden | PASS | `j06_server_info_capabilities_and_unknown_methods` ist grün. Eigene Probe über `ragoxide-mcp` und den Kanal: `initialize` liefert `{'name': 'ragoxide', 'version': '0.1.0'}` und `2025-11-25`. |
+| J07 | `tools/list` fest | PASS | `j07_tool_list_is_fixed` ist grün, im Workspace-Lauf mit `preserve_order` ebenso. |
+| J08–J10 | `search` | PASS | `tests/search.rs` 4/4 grün. Eigene Probe über den Kanal: `search` „Kühlgeräte“ mit `limit` 3 ergibt `isError False`, 3 Treffer. |
+| J11–J15 | `ask` | PASS | `tests/ask.rs` 10/10 grün. Eigene Probe: `ask` endet `complete` mit 2 Zitaten. Die Gegenproben M03, M04 und M19 aus Durchgang 1 betreffen unveränderten Code: `tools.rs` hat seit 06aab5b keine Änderung. |
+| J16–J18 | `get_document`, `list_documents`, nur lesen | PASS | `tests/documents.rs` 7/7 grün. Die Codesuche nach J18 in `src` ergibt keinen Treffer. |
+| J19, J20 | Gemeinsame Schlange, Begrenzung je Verbindung | PASS | `tests/queue.rs` 12/12 grün. |
+| J21 | Pipe: Name, Rechte, Besitzerprüfung, Abschalten | PASS (ohne zweites Konto) | `tests/pipe.rs` 13/13 grün. **Eigenes Auslesen der ACL mit PowerShell 5.1** gegen eine Pipe der Kanal-Funktion (`serve_pipe_named`, eigenes Probe-Beispiel in der Kopie): `Get-Acl -Path "\\.\pipe\<Name>"` liefert `ItemNotFoundException`, PS 5.1 findet keine Pipes. Über .NET: `(New-Object System.IO.Pipes.NamedPipeClientStream('.', $Name)).Connect(3000); $c.GetAccessControl().GetSecurityDescriptorSddlForm('All')` ergibt `O:<SID des Benutzers>G:<SID des Benutzers>D:P(A;;FA;;;SY)(A;;FA;;;<SID des Benutzers>)`. `AreAccessRulesProtected=True`, zwei Regeln mit `inherited=False` und `rights=2032127` (FILE_ALL_ACCESS) für `S-1-5-18` und die eigene SID. Bei vier offenen Instanzen: `D:P(A;;FA;;;SY)(A;;FA;;;<SID des Benutzers>)`. Den Namen nach F-J1 habe ich unabhängig geprüft: Ein Probe-Kanal unter `ragoxide-mcp-` plus SHA-256[:16] eines Testnamens, mit Python berechnet, wird von `ragoxide-mcp` mit diesem `USERNAME` gefunden. Gegenprobe G07 (DACL ungeschützt, mit „Jeder“) macht `j21_rights_of_the_pipe` und `j21_four_connections_…` rot. |
+| J22, J23 | Programm `ragoxide-mcp`, ohne App | PASS | `j22_*` und `j23_*` sind grün. Eigene Probe über den Kanal: Ende von stdin ergibt Code 0 nach 2,3 ms, stderr leer. |
+| J24 | Abbruch | PASS | `j24_*` sind grün, Code unverändert seit Durchgang 1. |
+| J25 | Verbindungsende, auch beide Pipes zugleich geschlossen | PASS | Tests: `j25_end_of_connection_drops_the_streams`, `j25_end_of_stdin_while_a_question_runs`, `j25_example_…_closes_both` (10/10, 7–44 ms) und `j25_program_…_closes_both` (10/10) sind grün. **Eigene Probe** mit einem Python-Client, unabhängig von den Tests. Ablauf wie in der Spezifikation: Beim Beispiel mit `RAGOXIDE_MCP_EXAMPLE_DELAY_MS=20` Verbindungsaufbau, drei `list_documents` und `ask` mit `progressToken`. Beim Programm ohne Kanal 200 `tools/list`. Danach stdin und stdout direkt nacheinander schließen. Beispiel: 10/10 Code 0, genau 1 Zeile stderr `ragoxide-mcp: the client closed the connection before all answers were written`, 14,6–18,0 ms. Programm: 10/10, 6,8–9,4 ms. Zusätzlich je 30 Läufe in beiden Schließreihenfolgen (in/out und out/in), für Beispiel und Programm: 4×30/30 mit Code 0, 1 Zeile und unter 1 s. Fremdlast 66–91 %. Gegenproben G01–G03 und G08: rot. |
+| J26, J27 | Fortschritt, kein eigenes Zeitlimit | PASS | Tests grün, Code unverändert. |
+| J28 | Fehlerabbildung | PASS mit Anmerkung | `j28_every_kind_from_a_component` und `j28_protocol_errors_keep_the_connection` sind grün, mit 17 Arten von Fassung 12. **N3 `resource_busy`:** korrekt als offen dokumentiert (BERICHT „N3“ und offene Frage 5, Kommentar an `ALL_KINDS`). `ErrorKind` ist nicht `#[non_exhaustive]`, und `error_of` ist ein erschöpfendes `match`. Mit Fassung 13 übersetzt der Test nicht mehr, der Nachtrag wird also erzwungen. J28 knüpft den Teil ausdrücklich an das Zusammenführen mit Fassung 13. Diese Bedingung ist nicht eingetreten. Der Teil ist deshalb offen, aber kein Mangel. |
+| J29–J31 | Fehlerfälle | PASS | Tests grün. |
+| J32 | stdout nur Nachrichten | PASS | `j32_stdout_carries_only_messages` ist grün. `rg -n "\b(println\|print\|dbg)!" kb-mcp/src`: kein Treffer. `rg -n "std::io::stdout\|io::stdout\(" kb-mcp/src` trifft nur `lib.rs:77` und `bin:47`. |
+| J33 | Beide Protokollfassungen | PASS | `j33_*` (3) sind grün. Die Versionen von rmcp stehen im BERICHT. |
+| J34 | Kein Netz | PASS | Die Codesuche nach J34 in `src` ergibt keinen Treffer. Eigene Laufzeitprobe während `ragoxide-mcp` über den Kanal `search` und `ask` beantwortete: `Get-NetTCPConnection` und `Get-NetUDPEndpoint -OwningProcess` ergeben `ragoxide-mcp tcp=0 udp=0` und `probe_pipe tcp=0 udp=0` (zwei Kanalprozesse). Der Test `j37_…channel` prüft dasselbe selbst und war grün. |
+| J35 | Datenschutz | PASS | README-Abschnitt „Datenschutz“ gelesen, vollständig nach J35. Die Pfadmarke wird in `Client::next` bei jedem erfolgreichen Ergebnis geprüft. |
+| J36, J37 | Beispiel, Ende-zu-Ende mit rmcp | PASS | `j36_example_answers_sensibly`, `j37_end_to_end_with_the_example` und `j37_end_to_end_over_the_program_and_the_channel` sind grün. |
+| J38, J39 | Inspector, echter Client | offen (Phase 2) | Nicht Teil der Abnahme in Phase 1 (ADR 0213). |
+| J40 | Robust | PASS | `j40_robust_against_hostile_input` und `j40_memory_with_a_line_over_16_mib` sind grün. |
+| J41 | Keine Lecks | PASS | `j41_no_leaks_in_memory` und `j41_no_leaks_over_the_pipe` sind grün. Messzeilen stehen jetzt im BERICHT. |
+| J42 | Begrenzung je Verbindung | PASS | `j42_*` sind grün. |
+| J43 | Alles als Test, Gegenproben im BERICHT | PASS lokal, CI NICHT TESTBAR | 81 Tests ohne Modelle und Netz. Gegenproben 1–23 und die der Nacharbeit stehen im BERICHT. Nichts ist gepusht, deshalb kein CI-Lauf. |
+| J44 | fmt, clippy, test, doc | PASS lokal, CI NICHT TESTBAR | `cargo fmt --all --check`: Exit 0. `cargo clippy -p kb-mcp --all-targets --all-features --locked -- -D warnings`: Exit 0. `RUSTDOCFLAGS=-D warnings cargo doc -p kb-mcp --no-deps --locked`: Exit 0. `cargo test --workspace --no-fail-fast --locked`: Exit 0. `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: Exit 0, 0 Zeilen `warning` oder `error`. |
+| J45 | README | PASS | Alle Punkte vorhanden. Der Schalter ist nach ADR 0279 und 0284 beschrieben (README Z. 179: eigene Datei, `set_mcp_enabled`, kein Feld von `Settings`). Die Zeile `resource_busy` in der Fehlertabelle fehlt erwartungsgemäß bis Fassung 13 (N3). |
+| J46 | BERICHT | PASS | Die Messtabelle hat J41-Zeilen (Pipe und In-Memory). Antrag 1 ist als erledigt mit ADR 0279 und 0284 markiert. RUSTSEC-2026-0650 ist richtig benannt, 0659 nur als Berichtigung und als eigene Meldung. „Abweichungen“ nennt den eigenen Kern mit ADR 0296. „Nicht geprüft“ ist vollständig. |
+| J47 | Englische Bezeichner, deutsche Doku, keine Spuren | PASS | Suche nach BOM und CR in allen Dateien unter `kb-mcp/`: keine. Suche nach Hinweisen auf KI-Werkzeuge, Benutzer-, Temp- und Sitzungspfaden und dem Vornamen: keine. Der frühere Vorname in `tests/pipe.rs` ist jetzt `Testnutzer`. `missing_docs` ist `warn` und clippy mit `-D warnings` sauber. |
+| J48 | `unsafe` nur im Modul, auch in Kommentaren | PASS | (a) `rg -n "\bunsafe\b" kb-mcp -g "*.rs"` trifft nur `src/pipe_security.rs` (14 Treffer: 13 Blöcke und 1 Doc-Zeile). `rg -n unsafe_code kb-mcp` trifft nur Z. 17, `rg -n undocumented_unsafe_blocks kb-mcp` nur Z. 18. Die Kommentarsuche ist mit `tests/source.rs` als Test festgehalten. G04 und G05 (das Wort in einem Kommentar von `tests/pipe.rs` bzw. `examples/mock_server.rs`) machen `j48_keyword_only_in_the_module` rot. (b) Ein `unsafe {}`-Block in `src/render.rs`, im Programm, in `tests/search.rs` und im Beispiel lässt clippy je mit „error: usage of an `unsafe` block“ scheitern (Exit 101). Ein entfernter `// SAFETY:` ergibt „error: unsafe block missing a safety comment“ und macht `j48_every_block_has_a_safety_comment…` rot. Die saubere Fassung hat Exit 0. (c) Zeilenprüfung, alle 13 Blöcke ohne Mangel: `CloseHandle` (nur aus erfolgreichem Open, einmal), `LocalFree` (nur nicht-null), `ConvertSidToStringSidW` (Ausgabe lokal, bei Fehler null), Lesen des UTF-16-Strings (Zählen bis NUL, Slice vor der Freigabe verworfen), `OpenProcessToken` (Token sofort in den Wächter), `GetTokenInformation` für die Größe (`needed==0` ist Fehler), `GetTokenInformation` für die Daten (Puffer aus `u64`, 8-Byte-ausgerichtet, ≥ needed, Rückgabe geprüft), Lesen von `TOKEN_USER.User.Sid` (Puffer lebt bis nach `sid_text`), `GetCurrentProcess` (Pseudo-Handle, nicht geschlossen), `ConvertStringSecurityDescriptorToSecurityDescriptorW` (NUL-terminiert, Wächter), `create_with_security_attributes_raw` (Deskriptor lebt bis nach dem Aufruf, der Kern übernimmt ihn), `GetNamedPipeServerProcessId` (geliehenes Handle, Rückgabe geprüft), `OpenProcess` (null geprüft, Wächter). Kein `unsafe fn`, kein `unsafe impl`, Modul nur unter `cfg(windows)`. (d) Genau die zwei Aufgaben. `pipe_security.rs` ist seit Durchgang 1 unverändert. |
+| J49–J51 | Ressourcen | PASS | `tests/resources.rs` 6/6 grün. |
+| J56 | Regressionstest RUSTSEC-2026-0650 | PASS | `j56_raw_value_payload_over_stdio` und `…_over_the_program` sind grün, in `-p kb-mcp` und im Workspace-Lauf. **Gegenprobe:** In Kopie 2 `kb-models/Cargo.toml` auf `=1.0.154` gesetzt, `cargo update -p serde_json --precise 1.0.154` („Downgrading serde_json v1.0.157 -> v1.0.154“), Beispiel und Programm neu gebaut. `cargo test -p kb-mcp --test stdio j56` ergibt `0 passed; 2 failed` („an answer instead of a crash“). Eigene Probe mit derselben Nutzlast (5 Schichten zu je 120 Listen, 1.645 Bytes): Mit 1.0.154 enden Beispiel und Programm mit `0xc00000fd` und „thread 'main' has overflowed its stack“. Mit 1.0.157 antworten beide `-32700`, danach `tools/list`, Code 0. Danach Lock und `kb-models/Cargo.toml` zurückgesetzt (`sha256sum -c` OK, Kopie 2 gleich Kopie 1). Dass die Features in den Dev-Abhängigkeiten gesetzt sind, steht im BERICHT und im README. |
+
+### Festlegungen
+
+- **F-J1 bis F-J7, F-J9 bis F-J13, F-J15 bis F-J17:** durch die Kriterien oben abgedeckt. Kein Widerspruch gefunden.
+- **F-J8 (N1, ADR 0292): PASS.** `connection::serve` und `bridge::run` werten `BrokenPipe`, `ConnectionReset` und `ConnectionAborted` beim Schreiben als `Ending::ClientGone`. `serve_stdio` und `run_bridge` schreiben dann genau eine Zeile und geben `Ok` zurück. Die Reproduktion aus Durchgang 1 ergibt jetzt in 10 von 10 Läufen Code 0 statt Code 1, siehe J25. Mit G01 (`client_gone` immer falsch) ist das alte Verhalten zurück: `code Some(1)`, stderr „mock_server: Die Pipe wird gerade geschlossen. (os error 232)“ bzw. „ragoxide-mcp: connection to the client failed: BrokenPipe“.
+- **F-J14:** erledigt durch ADR 0279 und 0284. README und BERICHT sind nachgezogen.
+
+### Gegenproben
+
+Alle Gegenproben liefen in Kopie 2 mit eigenem Target. Je Probe eine Stelle geändert, Beispiel und Programm ausdrücklich neu gebaut, Tests oder clippy laufen lassen und die Datei aus Kopie 1 zurückkopiert. Am Ende ist `diff -rq` zwischen den Kopien leer. Einzige Abweichung ist `app/gen` in Kopie 1, das der Bau der App erzeugt.
+
+| Nr. | Bruch | Ergebnis |
+|---|---|---|
+| G01 | `client_gone` immer falsch | rot: `j25_end_of_connection_drops_the_streams`, `j25_example_…_closes_both`, `j25_program_…_closes_both` (Code 1) |
+| G02 | `serve_stdio` ohne Zeile auf stderr | rot: `j25_example_…_closes_both` |
+| G03 | `run_bridge` ohne Zeile auf stderr | rot: `j25_program_…_closes_both` |
+| G04 | Das Wort `unsafe` in einem Kommentar von `tests/pipe.rs` | rot: `j48_keyword_only_in_the_module` |
+| G05 | Das Wort `unsafe` in einem Kommentar von `examples/mock_server.rs` | rot: `j48_keyword_only_in_the_module` |
+| G06 | ein `// SAFETY:` entfernt | rot: `j48_every_block_has_a_safety_comment…`, clippy „unsafe block missing a safety comment“ |
+| G07 | DACL ohne `P`, dazu „Jeder“ lesend | rot: `j21_rights_of_the_pipe`, `j21_four_connections_share_the_queue_and_close_on_shutdown` |
+| G08 | Verbindungsende wartet auf laufende Anfragen | rot: `j25_end_of_connection_drops_the_streams` |
+| G09–G12 | `unsafe {}` in Bibliothek (`render.rs`), Programm, Test, Beispiel | clippy Exit 101: „usage of an `unsafe` block“ |
+| G13 | `serde_json` 1.0.154 | rot: beide `j56_*` |
+| sauber | Original | clippy Exit 0 |
+
+Nicht wiederholt: `blocking_call` (J04), weil die Fremdlast nie unter 50 % lag, und die Gegenproben 1–23 des BERICHT.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked -- -D warnings` | Exit 0 |
+| `RUSTDOCFLAGS=-D warnings cargo doc -p kb-mcp --no-deps --locked` | Exit 0 |
+| `cargo test -p kb-mcp --locked` | 81 bestanden, 0 fehlgeschlagen |
+| `cargo test --workspace --no-fail-fast --locked` | Exit 0: 813 bestanden, 0 fehlgeschlagen, 3 ignoriert (nicht `kb-mcp`), 100 Testziele; 10:02–10:47 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0, 0 Zeilen `warning` oder `error` |
+| `cargo build --locked` | **NICHT GEPRÜFT:** wegen der Zeitgrenze abgebrochen (stand bei `lance` 14.0.2) |
+| `cargo tree -p kb-mcp -e normal --locked` | ohne rmcp und ohne HTTP-Stack, siehe J03 |
+| `cargo deny check` (0.22.3) | `advisories ok, bans ok, licenses ok, sources ok`, wie auf `main` e0cda35 |
+
+### Messwerte mit Last
+
+| Wert | Messung | Last |
+|---|---|---|
+| J04, 22 angeheftete Lastprozesse | je Kern 100 % (22/22, vor und nach den Läufen). Test 3/3 grün mit Vermerk, Fremdlast laut Test 99 %. Beste Runde 478, 447 und 390 ms; einzeln `ask` 442–465 ms, `get_document` 79–169 ms, `list_documents` 280–301 ms | 100 % |
+| J04, Lauf ohne eigene Last | Vermerk „86 % > 50 %“, Lücke 47,96 ms; einzeln 38,1, 12,4 und 25,9 ms | 86 % (andere Agenten) |
+| J04 bei höchstens 50 % | nicht erreicht, NICHT GEPRÜFT | – |
+| J25, beide Pipes zu, Beispiel | 10/10 Code 0, 1 Zeile, 14,6–18,0 ms; dazu 2×30/30 | 66–91 % |
+| J25, beide Pipes zu, Programm | 10/10 Code 0, 1 Zeile, 6,8–9,4 ms; dazu 2×30/30 | 66–91 % |
+| J25 im Test | Beispiel 21,6–43,6 ms, Programm 5,9–22,4 ms, je 10/10 | 86–99 % |
+| Programm-Ende nach stdin (eigene Probe über den Kanal) | 2,3 ms, Code 0 | hoch |
+
+### Sicherheit
+
+- **Pipe-Rechte:** Die DACL ist geschützt. Vollzugriff haben nur SYSTEM und der eigene Benutzer, auch bei vier Instanzen. Belegt durch eigenes Auslesen und G07. Eine Probe mit zweitem Konto war nicht möglich.
+- **Besitzerprüfung:** Code unverändert seit Durchgang 1. Die Tests mit fremder SID sind grün. Das PID-Rennen ist wie in Durchgang 1 vernachlässigbar.
+- **RUSTSEC-2026-0650:** Mit 1.0.157 ist der Fehler behoben und durch J56 abgesichert (G13 rot mit 1.0.154).
+- **Meldungen und Protokoll:** stderr enthält bei Verbindungsende nur die feste Zeile ohne Inhalte. J31 und J32 sind grün.
+- **Netz:** Code und Laufzeit sind sauber.
+
+### Regressionen
+
+- Workspace: 813 grün, 0 rot, 3 ignoriert (kb-store, kb-ingest und ein weiteres Paket, alle „measurement“ oder „child only“). Rote Tests, die schon vor diesem Diff rot waren, gibt es nicht. Der Diff macht keinen Test rot.
+- Gegenüber `main` keine Änderung außerhalb von `kb-mcp/` und `Cargo.lock`. `cargo deny` liefert dasselbe Ergebnis wie auf `main`.
+
+### Befunde
+
+**Blocker**
+- Keine.
+
+**Kleinigkeiten**
+- **K1 (J04):** Der Test wertet weiterhin die beste von bis zu drei Runden (Auslegung 1 des BERICHT). Die Spezifikation verlangt einen längsten Abstand von höchstens 50 ms, von Runden steht dort nichts. Seit ADR 0293 deckt die Lastregel den Fall ab, für den die Runden eingeführt wurden. Die Runden lockern die Zeitprüfung also nur noch bei geringer Last. Durchgang 1 hat das hingenommen. Ich werte es nicht als FAIL, nenne es aber als offene Frage.
+- **K2:** Unter Fremdlast über 50 % kann J04 einen blockierenden Aufruf grundsätzlich nicht erkennen. Das ist die gewollte Folge von ADR 0293, CI-Läufe unter Last prüfen J04 also nur das Verhalten.
+- **K3:** Die Zeile auf stderr beginnt auch beim Beispielserver mit `ragoxide-mcp:`. Das ist harmlos.
+
+### Auslegungen
+
+- **J28 und N3:** PASS mit Anmerkung. Der Teil zu `resource_busy` greift nach dem Wortlaut erst „nach dem Zusammenführen mit `kb-core` Fassung 13“. Das erschöpfende `match` erzwingt den Nachtrag.
+- **J21:** `Get-Acl` unter PowerShell 5.1 findet keine Pipes. Die ACL habe ich in PowerShell über .NET gelesen, wie J21 es alternativ erlaubt.
+- **J43 und J44:** CI-Anteile NICHT TESTBAR, weil nichts gepusht ist.
+
+### Offene Fragen
+
+- **K1:** Soll J04 nach ADR 0293 die Runden aufgeben und nur noch eine Messung werten?
+- Mit `kb-core` Fassung 13: Nachtrag N3 (`ALL_KINDS`, `error_of`, Zeile im README) und erneute Prüfung von J28.
+
+### Nicht geprüft
+
+- **J04, Zeitgrenze bei höchstens 50 % Fremdlast, und die Gegenprobe `blocking_call`:** NICHT GEPRÜFT wegen der Zeitgrenze der Sitzung. Die Fremdlast anderer Agenten lag durchgehend über 50 %.
+- **`cargo build --locked`:** NICHT GEPRÜFT, wegen der Zeitgrenze abgebrochen. Workspace-Test und Workspace-Clippy mit `--locked` sind grün.
+- J38 und J39: Phase 2 (ADR 0213). Damit ist die Abnahme der Pakettabelle nur zur Hälfte geprüft.
+- J21 mit zweitem Benutzerkonto: kein Konto vorhanden.
+- CI-Lauf (J43, J44): nichts gepusht.
+- Echte App, echte Modelle, macOS: nicht im Umfang von Phase 1 oder nicht verfügbar.
+- Die Gegenproben 1–23 des BERICHT und M01–M21 aus Durchgang 1 habe ich nicht wiederholt. Der betroffene Code ist seit Durchgang 1 unverändert (`git diff 06aab5b fc3e70a` berührt nur `bridge.rs`, `connection.rs`, `diag.rs`, `lib.rs` und Tests).
+- Aufräumen: Der eigene Prüfordner ist samt beider Kopien und Targets gelöscht. Keine eigenen Prozesse mehr. Worktree unverändert (`git status` leer, HEAD fc3e70a). Frei auf C: 85 GB.

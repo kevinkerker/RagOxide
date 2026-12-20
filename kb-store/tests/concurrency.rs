@@ -13,7 +13,7 @@ use kb_core::*;
 use kb_store::SqliteStore;
 
 fn folder(n: usize) -> PathBuf {
-    PathBuf::from(format!(r"C:\Ablage\Ordner{n:03}"))
+    kb_core::mock::fixtures::fixture_path(&format!(r"C:\Ablage\Ordner{n:03}"))
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn fifty_concurrent_updates_give_fifty_folders() {
 
 /// Marker folder of the `save_settings` call `n`.
 fn marker(n: usize) -> PathBuf {
-    PathBuf::from(format!(r"C:\Gespeichert{n:02}"))
+    kb_core::mock::fixtures::fixture_path(&format!(r"C:\Gespeichert{n:02}"))
 }
 
 #[test]
@@ -231,7 +231,9 @@ fn many_tasks_call_every_method_concurrently_without_errors() {
                     document.source.document_id = DocumentId::new(&id);
                     let record = DocumentRecord {
                         id: DocumentId::new(&id),
-                        path: PathBuf::from(format!(r"C:\Ablage\{id}.pdf")),
+                        path: kb_core::mock::fixtures::fixture_path(&format!(
+                            r"C:\Ablage\{id}.pdf"
+                        )),
                         ..fixture_record.clone()
                     };
                     store.upsert_document(&record).await.unwrap();

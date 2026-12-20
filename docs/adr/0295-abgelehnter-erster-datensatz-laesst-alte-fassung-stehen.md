@@ -1,7 +1,7 @@
 # 0295: Lehnt der Speicher schon den ersten Datensatz einer neuen Fassung ab, bleibt die alte Fassung
 
 - **Datum:** 2026-12-12
-- **Status:** angenommen, ergänzt [0260](0260-abgelehnte-oder-unlesbare-datei-ist-dateifehler.md)
+- **Status:** angenommen, ergänzt [0260](0260-abgelehnte-oder-unlesbare-datei-ist-dateifehler.md); ergänzt durch [0297](0297-abgelehnter-datensatz-entfernt-alten-failed-h39-unter-lastregel.md) (alter `Failed`-Datensatz wird entfernt, Ausnahme nur für indexierte Dateien)
 
 ## Kontext
 

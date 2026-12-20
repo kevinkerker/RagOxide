@@ -1,8 +1,6 @@
 //! Input the store and the index refuse: a second record for a path (K42) and boxes or
 //! page sizes that are not finite (K43, K47). The fixed test data hold none of them.
 
-use std::path::{Path, PathBuf};
-
 use futures::executor::block_on;
 use kb_core::mock::*;
 use kb_core::*;
@@ -10,7 +8,7 @@ use kb_core::*;
 fn record(id: &str, path: &str) -> DocumentRecord {
     DocumentRecord {
         id: DocumentId::new(id),
-        path: PathBuf::from(path),
+        path: fixtures::fixture_path(path),
         format: DocumentFormat::Pdf,
         title: None,
         content_hash: None,
@@ -97,14 +95,14 @@ fn a_replacement_with_the_same_or_a_free_path_succeeds() {
         assert_eq!(store.documents().await.unwrap(), vec![moved.clone()]);
         assert_eq!(
             store
-                .document_by_path(Path::new(r"C:\Ablage\neu.pdf"))
+                .document_by_path(&fixtures::fixture_path(r"C:\Ablage\neu.pdf"))
                 .await
                 .unwrap(),
             Some(moved)
         );
         assert!(
             store
-                .document_by_path(Path::new(r"C:\Ablage\a.pdf"))
+                .document_by_path(&fixtures::fixture_path(r"C:\Ablage\a.pdf"))
                 .await
                 .unwrap()
                 .is_none()

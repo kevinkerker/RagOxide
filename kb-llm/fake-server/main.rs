@@ -148,7 +148,8 @@ fn record(fake: &Fake, file: &str, value: Value) {
     append(&fake.records.join(file), &value);
 }
 
-/// Opens the lock file without sharing, so a second live instance cannot.
+/// Opens the lock file without sharing, so a second live instance cannot. Unix has no
+/// share mode; an exclusive advisory lock, released when the process ends, does the same.
 fn open_exclusive(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.create(true).truncate(false).write(true);
@@ -157,7 +158,10 @@ fn open_exclusive(path: &Path) -> io::Result<File> {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(0);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    #[cfg(not(windows))]
+    file.try_lock().map_err(io::Error::other)?;
+    Ok(file)
 }
 
 fn main() {

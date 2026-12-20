@@ -1,0 +1,55 @@
+# Manifest of the test catalogue of kb-eval (F-N13), in the format of corpus/manifest.toml.
+# The files in documents/ are placeholders named like the seven test documents of the
+# kb-core mocks (C:\Ablage); the mock parser recognises them by file name. Only the fields
+# kb-eval reads are given (id, file, format, sha256), plus title.
+
+schema_version = 1
+
+[[documents]]
+id = "pruefordnung"
+file = "pruefordnung.pdf"
+title = "Test document pruefordnung"
+format = "pdf"
+sha256 = "70833ab122c77b0937055877bd3745efc0025617b89e3a5b2983d90cad85869d"
+
+[[documents]]
+id = "wartung-scan"
+file = "wartung-scan.png"
+title = "Test document wartung-scan"
+format = "png"
+sha256 = "45cad8b163302c8877244544e2d02bd65be95adcec37ecd661c39cc78de1db1a"
+
+[[documents]]
+id = "onboarding"
+file = "onboarding.docx"
+title = "Test document onboarding"
+format = "docx"
+sha256 = "5aa6d4a2ea692b2a165504bf26e505a72d2e108b6a6c298c2710ececcb348859"
+
+[[documents]]
+id = "faq"
+file = "faq.html"
+title = "Test document faq"
+format = "html"
+sha256 = "1f29680d60289f06240973a7d931af3fbd6fb0c095cc00833bdbc266b34f11a7"
+
+[[documents]]
+id = "notizen"
+file = "notizen.md"
+title = "Test document notizen"
+format = "markdown"
+sha256 = "98d26e939fa13c104c43dcf3196a11538c4b1105c639f68467e39fc960e39a6e"
+
+[[documents]]
+id = "schulung"
+file = "schulung.pptx"
+title = "Test document schulung"
+format = "pptx"
+sha256 = "422c2387fd7d5b4beece27216a9a84e882e05188d7e953eea4264073477151a8"
+
+[[documents]]
+id = "budget"
+file = "budget.xlsx"
+title = "Test document budget"
+format = "xlsx"
+sha256 = "84fc5387b953bd812c499a20e34a7bb1467d2e38966387bd608485dd362be00f"

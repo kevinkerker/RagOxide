@@ -208,7 +208,7 @@ fn crash_chat(turns: usize) -> Chat {
 }
 
 fn crash_folder(i: usize) -> PathBuf {
-    PathBuf::from(format!(r"C:\Absturz\{i:06}"))
+    kb_core::mock::fixtures::fixture_path(&format!(r"C:\Absturz\{i:06}"))
 }
 
 /// The child's endless loop of writes. It continues from the state it finds, redoing

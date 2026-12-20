@@ -61,7 +61,8 @@ fn child_process() {
         store.settings().await.expect("settings");
         store
             .update_settings(Box::new(|s| {
-                s.watched_folders.push(PathBuf::from(r"C:\Neu"));
+                s.watched_folders
+                    .push(kb_core::mock::fixtures::fixture_path(r"C:\Neu"));
                 Ok(())
             }))
             .await

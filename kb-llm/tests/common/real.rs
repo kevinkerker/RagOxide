@@ -68,21 +68,42 @@ pub fn sha256(path: &Path) -> std::io::Result<String> {
     if !path.is_file() {
         return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no file"));
     }
-    let output = Command::new("certutil")
-        .arg("-hashfile")
-        .arg(path)
-        .arg("SHA256")
-        .output()?;
-    let hash = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|line| line.replace(' ', "").to_ascii_lowercase())
-        .find(|line| line.len() == 64 && line.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or_else(|| std::io::Error::other("certutil printed no SHA-256"))?;
+    let hash = sha256_by_tool(path)?;
     hash_cache()
         .lock()
         .unwrap()
         .insert(path.to_path_buf(), hash.clone());
     Ok(hash)
+}
+
+/// SHA-256 of a file from `certutil`.
+#[cfg(windows)]
+fn sha256_by_tool(path: &Path) -> std::io::Result<String> {
+    let output = Command::new("certutil")
+        .arg("-hashfile")
+        .arg(path)
+        .arg("SHA256")
+        .output()?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.replace(' ', "").to_ascii_lowercase())
+        .find(|line| line.len() == 64 && line.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| std::io::Error::other("certutil printed no SHA-256"))
+}
+
+/// SHA-256 of a file from `shasum` (first word of its output).
+#[cfg(not(windows))]
+fn sha256_by_tool(path: &Path) -> std::io::Result<String> {
+    let output = Command::new("shasum")
+        .args(["-a", "256"])
+        .arg(path)
+        .output()?;
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .next()
+        .map(str::to_ascii_lowercase)
+        .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| std::io::Error::other("shasum printed no SHA-256"))
 }
 
 /// Checks one file against its expected SHA-256.

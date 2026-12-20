@@ -194,8 +194,14 @@ pub struct MockFiles {
 }
 
 impl MockFiles {
-    /// Folder that holds the fixture files in [`MockFiles::fixtures`].
+    /// Folder that holds the fixture files in [`MockFiles::fixtures`], in the form of
+    /// the current platform ([`fixtures::fixture_path`]).
+    #[cfg(windows)]
     pub const FIXTURE_FOLDER: &'static str = r"C:\Ablage";
+    /// Folder that holds the fixture files in [`MockFiles::fixtures`], in the form of
+    /// the current platform ([`fixtures::fixture_path`]).
+    #[cfg(not(windows))]
+    pub const FIXTURE_FOLDER: &'static str = "/Ablage";
 
     /// No files.
     pub fn new() -> Self {
@@ -434,10 +440,21 @@ impl MockFiles {
         self.add_link(folder, volume, LinkKind::Junction)
     }
 
-    /// `true` if `path` is absolute and names no folder, such as `E:\`.
+    /// `true` if `path` is absolute and names no folder, such as `E:\` or `/`; on macOS
+    /// also a mounted volume `/Volumes/<name>`.
     pub(crate) fn is_volume_root(path: &Path) -> bool {
-        canonical_path(path)
-            .is_ok_and(|p| !p.components().any(|c| matches!(c, Component::Normal(_))))
+        let Ok(path) = canonical_path(path) else {
+            return false;
+        };
+        let names: Vec<Component<'_>> = path
+            .components()
+            .filter(|c| matches!(c, Component::Normal(_)))
+            .collect();
+        match names.as_slice() {
+            [] => true,
+            [Component::Normal(volumes), _] => cfg!(not(windows)) && *volumes == "Volumes",
+            _ => false,
+        }
     }
 
     /// `true` if a link or junction on `path` points to nothing, with no unreachable
