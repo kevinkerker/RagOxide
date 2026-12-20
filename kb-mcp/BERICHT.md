@@ -185,7 +185,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 
 ## Auslegungen
 
-1. **J04, Messung in Runden.** Der Test misst zuerst jede der drei Anfragen allein und dann bis zu dreimal alle drei gleichzeitig; er besteht, wenn in mindestens einer gleichzeitigen Runde der längste Tick-Abstand höchstens 50 ms ist, und gibt jede Runde aus. Begründung: Unter voller Fremdlast (bis 100 % CPU durch parallele Bauten) verdrängt Windows den einzigen Thread der Serverlaufzeit für Zeitscheiben von 15 bis 60 ms, auch wenn der Server nichts blockiert; ein einzelner Lauf misst dann den Rechner, nicht den Executor. Drei Runden trennen beides, ohne die Grenze zu lockern: Ein echter blockierender Aufruf (Gegenprobe 20, `blocking_call`) überschreitet die 50 ms in jeder Runde.
+1. **J04, Messung in Runden.** Entfallen mit ADR 0299 (2026-12-20): Der Test misst „alle drei gleichzeitig“ nur noch einmal, Fremdlast regelt ADR 0293. Bisheriger Text: Der Test misst zuerst jede der drei Anfragen allein und dann bis zu dreimal alle drei gleichzeitig; er besteht, wenn in mindestens einer gleichzeitigen Runde der längste Tick-Abstand höchstens 50 ms ist, und gibt jede Runde aus. Begründung: Unter voller Fremdlast (bis 100 % CPU durch parallele Bauten) verdrängt Windows den einzigen Thread der Serverlaufzeit für Zeitscheiben von 15 bis 60 ms, auch wenn der Server nichts blockiert; ein einzelner Lauf misst dann den Rechner, nicht den Executor. Drei Runden trennen beides, ohne die Grenze zu lockern: Ein echter blockierender Aufruf (Gegenprobe 20, `blocking_call`) überschreitet die 50 ms in jeder Runde.
 2. **J04, Mittel gegen lange Polls.** Damit kein Poll länger als einige Millisekunden dauert: Die Antwortzeile großer Ergebnisse (`tools/call`, `resources/read`) wird auf dem Blocking-Pool serialisiert (`spawn_blocking`), große Werte (Dokument, Liste mit 100.000 Einträgen) werden dort freigegeben, nach jedem Element des Antwortstroms gibt `ask` den Executor einmal frei, und `response_line` baut die Hülle ohne tiefe Kopie. Die Testdoubles für J04 (`BigGenerator`, `TestIndex`, `TestStore` in `tests/common`) geben selbst zwischendurch frei, wie es echte Komponenten mit Ein- und Ausgabe tun; verbleibende längere Polls liegen in den Mocks von `kb-core` (`MockIndex` etwa 16 ms, `MockReranker` etwa 21 ms im Test-Profil), die gesperrt sind.
 3. **J24, später Abbruch.** Eine Anfrage gilt als fertig, sobald ihr Ergebnis vorliegt; ein `notifications/cancelled`, das danach eintrifft, während die Zeile noch serialisiert wird, wird wie der Abbruch einer fertigen Anfrage ignoriert, die Antwort kommt.
 4. **J21, Beenden mit laufenden Anfragen.** Nach dem Auslösen des Tokens werden laufende Anfragen abgebrochen und die Verbindungen geschlossen (1,2 ms gemessen). Eine Antwort, die vor dem Schließen schon fertig war, kann noch auf der Leitung stehen; der Test nimmt für die laufende Frage deshalb „keine Antwort“ oder eine Antwort mit `cancelled` an, beides vor dem Ende der Verbindung.
@@ -226,7 +226,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 - **J38, J39 (Phase 2):** MCP Inspector und ein echter MCP-Client (LM Studio, Jan) gegen die echte App; damit ist die Abnahme der Pakettabelle („Tools laufen mit dem MCP Inspector und in einem MCP-Client“) in Phase 1 nur zur Hälfte erfüllt (ADR 0213). Einziger Nachweis mit einem MCP-Client ist J37 mit `rmcp`.
 - **Echte App, echte Modelle:** In Phase 1 nur Mocks; Dauern je Stufe und das Verhalten beim Modellwechsel sind nicht gemessen.
 - **Zweites Benutzerkonto:** Ein zweites Konto stand nicht zur Verfügung; dass ein fremder Benutzer nicht verbinden kann und das Programm dessen Server ablehnt, ist nur über die DACL und die Besitzerprüfung mit fremder SID belegt.
-- **macOS und Linux:** nicht gebaut und nicht getestet; dort gibt es keinen Kanal.
+- **macOS und Linux:** Seit 2026-12-20 baut und testet das Paket auf macOS (siehe „Nacharbeit nach Prüfung 2“); Linux nicht gebaut. Unter unix gibt es keinen Kanal, die Kanaltests laufen nur unter Windows.
 - **CI auf `windows-latest`:** nicht ausgeführt (kein Push); alle Prüfungen liefen lokal.
 - **Release-Profil:** J04 nur im Test-Profil gemessen, wie J04 verlangt.
 
@@ -339,3 +339,41 @@ Am 2026-12-12, 14:24 bis 14:53, CPU-Last laut `Win32_Processor.LoadPercentage` 7
 | `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok`; mit `serde_json` 1.0.157 keine Meldung mehr. 87 Hinweise `duplicate` (keine Fehler), `fancy-regex` nicht darunter |
 
 Nach jedem Lauf: kein Prozess `mock_server` oder `ragoxide-mcp` und keine Pipe des Pakets offen.
+
+## Nacharbeit nach Prüfung 2 (macOS, ADR 0298 und 0299)
+
+Stand 2026-12-20, nach dem Merge von `main` (4ab807f, ohne Konflikte). MacBook (Apple Silicon, 12 Kerne), Test-Profil, `CARGO_BUILD_JOBS=6`, parallel lief der Bau eines anderen Agenten (Fremdlast laut Test 11–24 %).
+
+### macOS
+
+- Produktcode: nur `src/bridge.rs`, der Import `FutureExt` und die Konstante `APP_LINE_LIMIT` stehen unter `cfg(windows)`, weil nur das Öffnen der Pipe sie braucht (sonst Warnungen unter unix). Verhalten unverändert.
+- Testpfade: `FOLDER` bleibt in Windows-Form, `folder()` in `tests/common/mod.rs` bildet ihn über `kb_core::mock::fixtures::fixture_path` ab (ADR 0298). Fehlermeldungen mit `{FOLDER}` bleiben Text.
+- Nur unter Windows (Kanal, unter unix keine Umsetzung, Phase 3): `tests/pipe.rs` (13 Tests), `j33_both_versions_over_the_program` und `j37_end_to_end_over_the_program_and_the_channel` mit J34. `j25_program_…` und `j56_…_over_the_program` laufen jetzt überall, weil das Programm ohne Kanal selbst antwortet.
+- J40: Die Spitze des Arbeitsspeichers liest der Test unter macOS aus `/usr/bin/time -l` (Beispiel als Kind von `time`), unter Windows unverändert über PowerShell. Gemessen: 24.690.688 Bytes.
+- J04: `tests/common/load.rs` misst die Fremdlast unter macOS mit einem Thread, der `top -l 2 -n 0 -s 1` wiederholt (Last je Sekunde), abzüglich der Prozessorzeit des Testprozesses aus `ps -o time=`. Unter Windows unverändert. Auf anderen Plattformen wird nicht gemessen, die Grenze gilt.
+
+### J04, eine Messung (ADR 0299, K1 des Prüfberichts)
+
+Die Runden sind aufgegeben. Messwerte auf dem Mac:
+
+| Lauf | Fremdlast | längster Abstand, alle drei gleichzeitig | Ergebnis |
+|---|---|---|---|
+| 10 Läufe nacheinander | 11–15 % | 9,4–19,5 ms | 10/10 grün |
+| 12 Prozesse `yes` | 97 % | 29,1 ms | Zeitprüfung entfallen mit Vermerk, grün |
+| Gegenprobe `blocking_call` (120 ms in `get_document`) | 14 % | 128–144 ms | 3/3 rot |
+
+Eine Messung ohne Fremdlast war nicht möglich (paralleler Bau eines anderen Agenten).
+
+### Schlusslauf
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` | sauber |
+| `cargo build --locked` | sauber, 3 min 23 s |
+| `cargo test -p kb-mcp --locked` | 66 bestanden, 0 fehlgeschlagen (die übrigen 15 nur unter Windows) |
+| `cargo test --workspace --locked --no-fail-fast` | 842 bestanden, 0 fehlgeschlagen, 3 ignoriert, 108 Testziele; keine der bekannten Wackler trat auf |
+
+Nicht ausgeführt: die Tests unter Windows (kein Windows-Rechner in dieser Sitzung, CI nicht angestoßen).
+

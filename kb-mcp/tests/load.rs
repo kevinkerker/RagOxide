@@ -12,7 +12,6 @@ mod common;
 mod load_check;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -73,7 +72,7 @@ fn j04_no_call_blocks_the_executor() {
         let mut records: Vec<DocumentRecord> = (0..100_000)
             .map(|i| DocumentRecord {
                 id: DocumentId::new(format!("doc-{i:06}")),
-                path: Path::new(FOLDER).join(format!("datei-{i:06}.md")),
+                path: folder().join(format!("datei-{i:06}.md")),
                 format: DocumentFormat::Markdown,
                 title: None,
                 content_hash: None,
@@ -134,7 +133,7 @@ fn j04_no_call_blocks_the_executor() {
         .build()
         .unwrap();
     let mut checks = load_check::TimeChecks::start("J04");
-    let rounds = client_runtime.block_on(async {
+    let (took, gap) = client_runtime.block_on(async {
         let (read, write) = tokio::io::split(client_end);
         let mut client = Client::new(read, write);
         // Warm up, then each request alone (for the report), then all at once.
@@ -157,35 +156,24 @@ fn j04_no_call_blocks_the_executor() {
                 Duration::from_micros(max_gap.load(Ordering::SeqCst))
             );
         }
-        // All three at once, up to three rounds: a round counts when no gap exceeds
-        // 50 ms. A gap the scheduler of the system causes under load of other
-        // processes is not one of the executor, while a blocking call shows in every
-        // round. Every round checks the answers.
-        let mut rounds = Vec::new();
-        for _ in 0..3 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            max_gap.store(0, Ordering::SeqCst);
-            let started = Instant::now();
-            all_three(&mut client).await;
-            let gap = Duration::from_micros(max_gap.load(Ordering::SeqCst));
-            rounds.push((started.elapsed(), gap));
-            if gap <= Duration::from_millis(50) {
-                break;
-            }
-        }
+        // All three at once, measured once (ADR 0299): the load of other processes is
+        // handled by the load rule of ADR 0293, not by repeating the measurement.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        max_gap.store(0, Ordering::SeqCst);
+        let started = Instant::now();
+        all_three(&mut client).await;
+        let gap = Duration::from_micros(max_gap.load(Ordering::SeqCst));
+        let took = started.elapsed();
         client.close().await;
-        rounds
+        (took, gap)
     });
     stop.store(true, Ordering::SeqCst);
     server_thread.join().unwrap();
-    for (took, gap) in &rounds {
-        eprintln!("J04: three requests answered in {took:?}, longest gap between ticks {gap:?}");
-    }
+    eprintln!("J04: three requests answered in {took:?}, longest gap between ticks {gap:?}");
     eprintln!("J04: {} ticks", ticks.load(Ordering::SeqCst));
-    let best = rounds.iter().map(|(_, gap)| *gap).min().unwrap();
     checks.record(
-        &format!("longest gap between ticks, best of {} rounds", rounds.len()),
-        best,
+        "longest gap between ticks, all three at once",
+        gap,
         Duration::from_millis(50),
     );
     checks.finish();

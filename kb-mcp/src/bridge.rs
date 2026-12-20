@@ -13,10 +13,12 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::time::Duration;
 
+#[cfg(windows)]
+use futures::FutureExt;
+use futures::StreamExt;
 use futures::channel::mpsc::{self, UnboundedSender};
 use futures::future::BoxFuture;
 use futures::stream::BoxStream;
-use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -29,6 +31,7 @@ use crate::protocol::{
 use crate::tools::{self, ToolResult, UNAVAILABLE, UNAVAILABLE_MESSAGE};
 
 /// Longest line accepted from the app (results with whole documents are large).
+#[cfg(windows)]
 const APP_LINE_LIMIT: usize = 256 * 1024 * 1024;
 
 /// How long queued lines may take to reach the client after stdin ended.

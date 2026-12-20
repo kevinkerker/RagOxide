@@ -32,6 +32,11 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader
 /// Folder of the test library; holds the [`FOLDER_MARK`] so that tests can check that no
 /// path leaves the server (J35).
 pub const FOLDER: &str = r"C:\Ablage-Ordnerkennung7Qz\Unterordner";
+
+/// [`FOLDER`] as a path of the running platform (ADR 0298).
+pub fn folder() -> PathBuf {
+    kb_core::mock::fixtures::fixture_path(FOLDER)
+}
 /// A text that appears only in the folder names of the test library.
 pub const FOLDER_MARK: &str = "Ordnerkennung7Qz";
 /// Reply of the default answer model: cites the first two sources.
@@ -794,7 +799,7 @@ impl Default for Options {
             generator: Arc::new(MockGenerator::new(REPLY)),
             query_embedder: None,
             documents: fixture_documents(None),
-            folder: PathBuf::from(FOLDER),
+            folder: folder(),
             language: UiLanguage::German,
             level: AnswerLevel::Fast,
             config: PipelineConfig::default(),
@@ -942,7 +947,7 @@ pub fn document(
     format: kb_core::DocumentFormat,
     elements: Vec<kb_core::Element>,
 ) -> Document {
-    let path = Path::new(FOLDER).join(name);
+    let path = folder().join(name);
     let id = DocumentId::new(format!(
         "doc-{}",
         Path::new(name)
@@ -977,7 +982,7 @@ pub fn many_records(n: usize) -> Vec<DocumentRecord> {
             };
             DocumentRecord {
                 id: DocumentId::new(format!("doc-{i:05}")),
-                path: Path::new(FOLDER).join(format!("datei-{i:05}.pdf")),
+                path: folder().join(format!("datei-{i:05}.pdf")),
                 format: DocumentFormat::Pdf,
                 title: (i % 2 == 0).then(|| format!("Titel {i}")),
                 content_hash: None,

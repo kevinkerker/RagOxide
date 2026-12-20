@@ -9,10 +9,12 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+#[cfg(windows)]
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::*;
+#[cfg(windows)]
 use kb_core::mock::MockGenerator;
 use kb_mcp::LOG_VARIABLE;
 use serde_json::{Value, json};
@@ -56,7 +58,11 @@ struct Child {
 
 /// Starts `path` with only the given test variables set.
 fn spawn(path: &Path, vars: &[(&str, &str)]) -> Child {
-    let mut command = tokio::process::Command::new(path);
+    spawn_command(tokio::process::Command::new(path), vars)
+}
+
+/// Starts `command` with only the given test variables set.
+fn spawn_command(mut command: tokio::process::Command, vars: &[(&str, &str)]) -> Child {
     command
         .env_remove(LOG_VARIABLE)
         .env_remove(DELAY)
@@ -185,7 +191,7 @@ async fn j25_example_ends_with_code_0_when_the_client_closes_both() {
     closes_both_ten_times(&example(), &[(DELAY, "20")], &lines).await;
 }
 
-#[cfg(windows)]
+// Runs on every platform: the program answers `tools/list` itself, without the channel.
 #[tokio::test]
 async fn j25_program_ends_with_code_0_when_the_client_closes_both() {
     let user = test_user("closes-both");
@@ -492,17 +498,27 @@ async fn j56_raw_value_payload_over_stdio() {
     survives_raw_value_payload(spawn(&example(), &[])).await;
 }
 
-#[cfg(windows)]
+// Runs on every platform: without the channel the program answers `unavailable`.
 #[tokio::test]
 async fn j56_raw_value_payload_over_the_program() {
     let user = test_user("raw-value");
     survives_raw_value_payload(spawn(&program(), &[("USERNAME", &user)])).await;
 }
 
+// The peak is read with PowerShell on Windows and with `/usr/bin/time -l` on macOS.
+#[cfg(any(windows, target_os = "macos"))]
 #[tokio::test]
 async fn j40_memory_with_a_line_over_16_mib() {
+    #[cfg(windows)]
     let mut child = spawn(&example(), &[]);
+    #[cfg(target_os = "macos")]
+    let mut child = {
+        let mut command = tokio::process::Command::new("/usr/bin/time");
+        command.arg("-l").arg(example());
+        spawn_command(command, &[])
+    };
     child.client.initialize().await;
+    #[cfg(windows)]
     let pid = child.process.id().unwrap();
     let long = format!(
         r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"search","arguments":{{"query":"{}"}}}}}}"#,
@@ -519,13 +535,30 @@ async fn j40_memory_with_a_line_over_16_mib() {
             .get("result")
             .is_some()
     );
-    let peak = peak_memory(pid).await;
+    #[cfg(windows)]
+    let (peak, exit) = (peak_memory(pid).await, child.end().await);
+    #[cfg(target_os = "macos")]
+    let (peak, exit) = {
+        let exit = child.end().await;
+        (peak_from_time(&exit.stderr), exit)
+    };
     eprintln!("J40: peak working set of the server with a 17 MiB line: {peak} bytes");
     assert!(peak < 200 * 1024 * 1024, "{peak}");
-    assert_eq!(child.end().await.code, Some(0));
+    assert_eq!(exit.code, Some(0), "{}", exit.stderr);
+}
+
+/// The peak resident set in bytes from the report of `/usr/bin/time -l` on stderr.
+#[cfg(target_os = "macos")]
+fn peak_from_time(stderr: &str) -> u64 {
+    stderr
+        .lines()
+        .find_map(|line| line.trim().strip_suffix("maximum resident set size"))
+        .and_then(|bytes| bytes.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no report of /usr/bin/time: {stderr}"))
 }
 
 /// The peak working set of process `pid` in bytes (PowerShell `Get-Process`).
+#[cfg(windows)]
 async fn peak_memory(pid: u32) -> u64 {
     let output = tokio::process::Command::new("powershell.exe")
         .args([
@@ -713,7 +746,6 @@ async fn wait_for_pipe(name: &str) {
 
 /// A user name of its own for the program, so that it looks for a pipe of this test
 /// and never for the channel of a real RagOxide.
-#[cfg(windows)]
 fn test_user(tag: &str) -> String {
     format!("ragoxide-test-{tag}-{}", std::process::id())
 }

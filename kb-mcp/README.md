@@ -184,6 +184,8 @@ Nur für Tests liest das Beispiel zwei Umgebungsvariablen: `RAGOXIDE_MCP_EXAMPLE
 
 Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wissensbasis mit und ohne `MockReranker`, aufzeichnender `Answerer` und `Store`, Tore, Generatoren für besondere Phasen und große Antworten, scheiternde Komponenten. Als Client roh JSON-Zeilen und der MCP-Client von `rmcp` (nur unter `[dev-dependencies]`), als Schemaprüfer `jsonschema` ohne Standard-Features. Zeitmessungen laufen über In-Memory-Verbindungen; Kindprozesse (Beispiel, Programm) prüfen Verhalten mit Grenzen von 1 bis 5 s. Pipes haben je Test eindeutige Namen; das Programm sucht in Tests über einen eigenen Benutzernamen (`USERNAME`) eine Pipe des Tests, nie den Kanal einer echten App. Die Rechte der Pipe liest ein PowerShell-Kindprozess über .NET aus.
 
+Unter macOS (ADR 0298) laufen die Tests mit den Testpfaden in der Form der Plattform (`kb_core::mock::fixtures::fixture_path`). Nur unter Windows laufen die Tests, die den Kanal brauchen (`tests/pipe.rs`, in `tests/stdio.rs` J33 und J37 über das Programm und J34), weil es für den Kanal unter unix noch keine Umsetzung gibt (Phase 3). Das Programm ohne App (J25, J56) läuft überall. J40 liest die Spitze des Arbeitsspeichers unter macOS aus `/usr/bin/time -l`.
+
 ## Abhängigkeiten (J03)
 
 | Abhängigkeit | Version | Art | Zweck | Lizenz |
@@ -201,9 +203,9 @@ Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wis
 
 `rmcp` dient nur als Client in Tests; der Server ist eine eigene schmale Schicht (Begründung im BERICHT unter „Abweichungen“). Unter den normalen Abhängigkeiten steht kein HTTP-Stack.
 
-## Zeittest unter Last (J04, ADR 0293)
+## Zeittest unter Last (J04, ADR 0293, ADR 0299)
 
-`j04_no_call_blocks_the_executor` misst während seiner Messung die Auslastung des Rechners durch andere Prozesse (`tests/common/load.rs`, übernommen aus den Tests von `kb-ingest` nach ADR 0258): Leerlauf des Rechners und Prozessorzeit des Testprozesses aus den Leistungszählern, vorher und nachher über PowerShell. Bis 50 % Fremdlast gilt die Grenze von 50 ms zwischen zwei Ticks. Darüber prüft der Test nur, dass alle drei Antworten vollständig und richtig sind, und schreibt in seine Ausgabe `J04: time check left out, load of other processes <Wert> % > 50 %` mit den gemessenen Zeiten. Die Ausgabe sieht man mit `cargo test -p kb-mcp --test load -- --nocapture`. Gemessen wird im Test-Profil ohne Debug-Informationen; ein Lauf im Release-Profil ist in Phase 1 nicht verlangt.
+`j04_no_call_blocks_the_executor` misst alle drei Anfragen gleichzeitig genau einmal (ADR 0299) und während seiner Messung die Auslastung des Rechners durch andere Prozesse (`tests/common/load.rs`, übernommen aus den Tests von `kb-ingest` nach ADR 0258): unter Windows Leerlauf des Rechners und Prozessorzeit des Testprozesses aus den Leistungszählern, vorher und nachher über PowerShell; unter macOS die Last jeder Sekunde aus `top` und die Prozessorzeit des Testprozesses aus `ps` (ADR 0298). Bis 50 % Fremdlast gilt die Grenze von 50 ms zwischen zwei Ticks. Darüber prüft der Test nur, dass alle drei Antworten vollständig und richtig sind, und schreibt in seine Ausgabe `J04: time check left out, load of other processes <Wert> % > 50 %` mit den gemessenen Zeiten. Die Ausgabe sieht man mit `cargo test -p kb-mcp --test load -- --nocapture`. Gemessen wird im Test-Profil ohne Debug-Informationen; ein Lauf im Release-Profil ist in Phase 1 nicht verlangt.
 
 ## Regressionstest RUSTSEC-2026-0650 (J56)
 
