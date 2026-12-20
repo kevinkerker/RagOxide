@@ -356,6 +356,9 @@ fn a_dropped_call_leaves_no_folder_behind() {
     );
 }
 
+// The sweep runs on Windows only (`sweep` in src/parser.rs); the busy folder relies on
+// a marker file held without sharing.
+#[cfg(windows)]
 #[test]
 fn folders_left_by_earlier_runs_are_removed_if_they_are_ours() {
     let config = config(temp_dir("no-models"));
@@ -408,17 +411,37 @@ fn folders_left_by_earlier_runs_are_removed_if_they_are_ours() {
     drop(held);
 }
 
+/// A stand-in for the worker program in `dir`: a batch file with `windows` on Windows, a
+/// shell script with `unix` elsewhere.
+fn fake_worker(dir: &Path, windows: &str, unix: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let _ = unix;
+        let fake = dir.join("fake-worker.cmd");
+        std::fs::write(&fake, windows).unwrap();
+        fake
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = windows;
+        let fake = dir.join("fake-worker.sh");
+        std::fs::write(&fake, format!("#!/bin/sh\n{unix}")).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        fake
+    }
+}
+
 #[test]
 fn a07_the_worker_gets_two_workers_and_two_threads() {
     // A stand-in for the worker program that writes down the settings it was started
     // with; the call then fails, as with a crashed worker.
     let dir = temp_dir("fake-worker");
-    let fake = dir.join("fake-worker.cmd");
-    std::fs::write(
-        &fake,
+    let fake = fake_worker(
+        &dir,
         "@>\"%~dp0settings.txt\" echo %DOCLING_RS_PDF_WORKERS% %DOCLING_RS_PDF_INTRA%\r\n",
-    )
-    .unwrap();
+        "echo \"$DOCLING_RS_PDF_WORKERS $DOCLING_RS_PDF_INTRA\" > \"$(dirname \"$0\")/settings.txt\"\n",
+    );
     let mut config = config(temp_dir("no-models"));
     config.worker = fake;
     let parser = DoclingParser::new(config);
@@ -452,15 +475,16 @@ fn dummy_models() -> PathBuf {
 /// Returns the parser and the log.
 fn logging_parser(seconds: u32) -> (Arc<DoclingParser>, PathBuf) {
     let dir = temp_dir("logging-worker");
-    let fake = dir.join("fake-worker.cmd");
-    std::fs::write(
-        &fake,
-        format!(
+    let fake = fake_worker(
+        &dir,
+        &format!(
             "@>>\"%~dp0log.txt\" echo start %~n1\r\n@ping -n {} 127.0.0.1 >nul\r\n@>>\"%~dp0log.txt\" echo end %~n1\r\n",
             seconds + 1
         ),
-    )
-    .unwrap();
+        &format!(
+            "log=\"$(dirname \"$0\")/log.txt\"\nname=$(basename \"$1\")\nname=${{name%.*}}\necho \"start $name\" >> \"$log\"\nsleep {seconds}\necho \"end $name\" >> \"$log\"\n"
+        ),
+    );
     let mut config = config(dummy_models());
     config.worker = fake;
     (Arc::new(DoclingParser::new(config)), dir.join("log.txt"))

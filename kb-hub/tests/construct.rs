@@ -10,12 +10,67 @@ use kb_core::{Error, HardwareTier, ModelHub, canonical_path};
 use kb_hub::LocalModelHub;
 use support::*;
 
-fn powershell(command: &str) -> String {
-    let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", command])
-        .output()
-        .unwrap();
+/// Trimmed standard output of `program` with `args`.
+fn run(program: &str, args: &[&str]) -> String {
+    let output = Command::new(program).args(args).output().unwrap();
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+#[cfg(windows)]
+fn powershell(command: &str) -> String {
+    run(
+        "powershell.exe",
+        &["-NoProfile", "-NonInteractive", "-Command", command],
+    )
+}
+
+/// Physical memory as the operating system reports it, independent of the hub.
+#[cfg(windows)]
+fn total_memory() -> u64 {
+    powershell("(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory")
+        .parse()
+        .unwrap()
+}
+
+#[cfg(not(windows))]
+fn total_memory() -> u64 {
+    run("sysctl", &["-n", "hw.memsize"]).parse().unwrap()
+}
+
+/// Logical processors as the operating system reports them, independent of the hub.
+#[cfg(windows)]
+fn logical_processors() -> u32 {
+    std::env::var("NUMBER_OF_PROCESSORS")
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[cfg(not(windows))]
+fn logical_processors() -> u32 {
+    run("sysctl", &["-n", "hw.logicalcpu"]).parse().unwrap()
+}
+
+/// Bytes free for the user on the volume of `dir`, independent of the hub.
+#[cfg(windows)]
+fn free_space(dir: &Path) -> u64 {
+    let text = dir.to_string_lossy();
+    powershell(&format!("(Get-PSDrive {}).Free", &text[..1]))
+        .parse()
+        .unwrap()
+}
+
+#[cfg(not(windows))]
+fn free_space(dir: &Path) -> u64 {
+    let df = run("df", &["-k", &dir.to_string_lossy()]);
+    let available: u64 = df
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(3))
+        .unwrap()
+        .parse()
+        .unwrap();
+    available * 1024
 }
 
 fn hub_at(dir: &Path) -> LocalModelHub {
@@ -31,15 +86,8 @@ fn hardware_reports_the_memory_and_processors_of_windows_quickly() {
     let took = started.elapsed();
     assert!(took <= Duration::from_millis(100), "{took:?}");
 
-    let wmi: u64 = powershell("(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory")
-        .parse()
-        .unwrap();
-    assert_eq!(info.total_ram_bytes, wmi);
-    let processors: u32 = std::env::var("NUMBER_OF_PROCESSORS")
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert_eq!(info.logical_cpus, processors);
+    assert_eq!(info.total_ram_bytes, total_memory());
+    assert_eq!(info.logical_cpus, logical_processors());
     // The tier comes only from the contract's function.
     let tier = HardwareTier::from_total_ram(info.total_ram_bytes);
     assert_eq!(
@@ -54,21 +102,22 @@ fn storage_names_the_folder_in_canonical_form_and_the_free_space_of_the_user() {
     let dir = base.path().join("Modelle mit Leerzeichen");
     std::fs::create_dir(&dir).unwrap();
     let text = dir.to_string_lossy().into_owned();
-    let forms = [
+    let mut forms = vec![
         PathBuf::from(text.replace('\\', "/")),
-        PathBuf::from(format!("{text}\\")),
-        PathBuf::from(format!(r"\\?\{text}")),
         PathBuf::from(format!("{}{}", text[..1].to_lowercase(), &text[1..])),
         dir.clone(),
     ];
+    // A trailing backslash and the verbatim prefix are Windows spellings; elsewhere
+    // they are part of a name or make the path relative.
+    if cfg!(windows) {
+        forms.push(PathBuf::from(format!("{text}\\")));
+        forms.push(PathBuf::from(format!(r"\\?\{text}")));
+    }
     let canonical = canonical_path(&dir).unwrap();
-    let drive = &text[..1];
     for form in forms {
         let storage = hub_at(&form).storage().unwrap();
         assert_eq!(storage.dir, canonical, "{}", form.display());
-        let free: u64 = powershell(&format!("(Get-PSDrive {drive}).Free"))
-            .parse()
-            .unwrap();
+        let free = free_space(&dir);
         let storage = hub_at(&form).storage().unwrap();
         assert!(
             storage.free_bytes.abs_diff(free) <= 100_000_000,

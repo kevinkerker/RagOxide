@@ -439,6 +439,7 @@ async fn the_end_of_the_server_is_known_before_its_pipes_close() {
 /// time of its `Exited` event, which fires when the process object is signalled, after
 /// the process has been torn down; the `ExitTime` of Windows is taken earlier, when the
 /// termination begins.
+#[cfg(windows)]
 async fn process_times<F: std::future::Future<Output = ()>>(
     dir: &std::path::Path,
     body: F,
@@ -488,10 +489,14 @@ async fn process_times<F: std::future::Future<Output = ()>>(
 /// for the end shows a margin of 1 to 10 ms on most switches, a switch that does not
 /// wait creates the new process 25 to 50 ms before the old one has ended on every switch
 /// (counter-check). At most this many of the nine switches may show a negative margin.
+#[cfg(windows)]
 const MAX_LATE_SIGNALS: usize = 3;
 
 /// F11, F-F5: on every switch the old process has ended before the new one is created
 /// (exit time of the old against the creation time of the new, from Windows).
+// Windows only: the times come from Windows process objects (PowerShell); elsewhere the
+// lock of the stand-in (`overlaps`) checks the order.
+#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_old_server_ends_before_the_new_one_starts() {
     let setup = Setup::new();
@@ -581,6 +586,8 @@ async fn dropping_the_generator_ends_the_server() {
 
 /// F30: a process holding a generator with a running server is killed hard; the job
 /// object ends the server within 5 s.
+// Windows only: the job object is what ends the server after a hard kill.
+#[cfg(windows)]
 #[test]
 fn a_hard_kill_of_the_app_ends_the_server() {
     let setup = Setup::new();
@@ -611,6 +618,8 @@ fn a_hard_kill_of_the_app_ends_the_server() {
     println!("server ended {took:?} after the hard kill");
 }
 
+// Child of `a_hard_kill_of_the_app_ends_the_server`, Windows only like it.
+#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn child_holds_a_server() {
     if !is_child() {
@@ -749,6 +758,7 @@ async fn idle_models_of_the_large_levels_are_unloaded() {
 }
 
 /// Handles and threads of this process (PowerShell `Get-Process`).
+#[cfg(windows)]
 fn handles_and_threads() -> (u64, u64) {
     let output = std::process::Command::new("powershell")
         .args([
@@ -764,6 +774,25 @@ fn handles_and_threads() -> (u64, u64) {
     let text = String::from_utf8_lossy(&output.stdout);
     let mut numbers = text.split_whitespace().map(|n| n.parse::<u64>().unwrap());
     (numbers.next().unwrap(), numbers.next().unwrap())
+}
+
+/// Open file descriptors (`/dev/fd`) and threads (`ps -M` on macOS, `/proc/self/task`
+/// elsewhere) of this process.
+#[cfg(not(windows))]
+fn handles_and_threads() -> (u64, u64) {
+    let descriptors = std::fs::read_dir("/dev/fd").unwrap().count() as u64;
+    #[cfg(target_os = "macos")]
+    let threads = {
+        let output = std::process::Command::new("ps")
+            .args(["-M", "-p", &std::process::id().to_string()])
+            .output()
+            .unwrap();
+        // One header line, then one line per thread.
+        String::from_utf8_lossy(&output.stdout).lines().count() as u64 - 1
+    };
+    #[cfg(not(target_os = "macos"))]
+    let threads = std::fs::read_dir("/proc/self/task").unwrap().count() as u64;
+    (descriptors, threads)
 }
 
 /// F43: 100 alternating calls in two levels leave no process, handles or threads

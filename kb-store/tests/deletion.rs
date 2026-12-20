@@ -25,7 +25,8 @@ fn secret_chat() -> Chat {
 
 fn secret_document() -> (DocumentRecord, Document) {
     let mut document = fixtures::documents().remove("notizen.md").unwrap();
-    let path = PathBuf::from(format!(r"C:\Ablage\Personal\{DOC_MARKER}-akte.md"));
+    let path =
+        kb_core::mock::fixtures::fixture_path(&format!(r"C:\Ablage\Personal\{DOC_MARKER}-akte.md"));
     document.source =
         SourceFile::new(DocumentId::new("doc-secret"), &path, "c".repeat(64)).unwrap();
     for (i, element) in document.elements.iter_mut().enumerate() {

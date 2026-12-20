@@ -370,6 +370,7 @@ fn spawn_process(launch: &Launch<'_>) -> io::Result<Started> {
     }
     let mut command = tokio::process::Command::from(command);
     command.kill_on_drop(true);
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut child = command.spawn()?;
     #[cfg(windows)]
     let job = match assign_job(&child) {

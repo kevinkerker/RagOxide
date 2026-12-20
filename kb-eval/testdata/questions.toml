@@ -1,0 +1,194 @@
+# Test catalogue of kb-eval (F-N13), in the format of corpus/questions.toml (schema 1).
+# Over the seven test documents of the kb-core mocks (placeholders in documents/, see
+# manifest.toml). Every anchor variant: page (pdf, and the scan image), slide with and
+# without in_notes (pptx), sheet and cells (xlsx), heading_path (docx, html, markdown);
+# a question with two parts, one with alternatives, three unanswerable ones with near
+# misses. The hand-computed values for this catalogue are in expected.md.
+
+schema_version = 1
+
+[[questions]]
+id = "de-01"
+language = "de"
+question = "Wie oft werden Geräte geprüft?"
+answerable = true
+kind = "fact"
+features = ["inflection"]
+answer = "Mindestens einmal jährlich."
+shared_terms = []
+term_variants = ["geprüft -> Prüffristen"]
+
+[[questions.evidence]]
+part = 1
+document = "pruefordnung"
+page = 2
+quote = "Jedes Gerät wird mindestens einmal jährlich geprüft."
+
+[[questions]]
+id = "de-02"
+language = "de"
+question = "Was steht auf dem Wartungsprotokoll?"
+answerable = true
+kind = "fact"
+features = ["scan"]
+answer = "Das Datum der Wartung."
+shared_terms = []
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "wartung-scan"
+page = 1
+quote = "Wartung durchgeführt"
+
+[[questions]]
+id = "de-03"
+language = "de"
+question = "Was wurde notiert und was zeigt die Schulung dazu?"
+answerable = true
+kind = "multi_part"
+features = ["cross_document"]
+answer = "Die Notizen zur Prüfung und Folie 2 der Schulung."
+shared_terms = []
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "notizen"
+heading_path = ["notizen zur PRÜFUNG"]
+quote = "Notiz"
+
+[[questions.evidence]]
+part = 2
+document = "schulung"
+slide = 2
+quote = "Folie zwei"
+
+[[questions]]
+id = "de-04"
+language = "de"
+question = "Was sagt der Vortragende zu Folie 2?"
+answerable = true
+kind = "fact"
+features = ["speaker_notes", "office"]
+answer = "Steht in den Notizen."
+shared_terms = []
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "schulung"
+slide = 2
+in_notes = true
+quote = "Notizen zur Folie"
+
+[[questions]]
+id = "en-01"
+language = "en"
+question = "What is the budget value?"
+answerable = true
+kind = "table_value"
+features = ["digital_table", "office"]
+answer = "The value in C4."
+shared_terms = ["budget"]
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "budget"
+sheet = "Budget"
+cells = "C4"
+quote = "42"
+
+[[questions]]
+id = "en-02"
+language = "en"
+question = "When does the first day start?"
+answerable = true
+kind = "fact"
+features = ["office", "multiple_locations"]
+answer = "At nine, see the guide or the opening hours."
+shared_terms = []
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "onboarding"
+heading_path = ["First Day"]
+quote = "Day one"
+
+[[questions.evidence]]
+part = 1
+document = "faq"
+heading_path = ["Opening Hours"]
+quote = "Open at nine"
+parallel = true
+
+[[questions]]
+id = "en-03"
+language = "en"
+question = "What are the opening hours?"
+answerable = true
+kind = "fact"
+features = ["office"]
+answer = "Nine to five."
+shared_terms = []
+term_variants = []
+
+[[questions.evidence]]
+part = 1
+document = "faq"
+heading_path = ["Opening Hours"]
+quote = "Open at nine"
+
+[[questions]]
+id = "de-05"
+language = "de"
+question = "Wer hat die Prüfordnung unterschrieben?"
+answerable = false
+kind = "unanswerable"
+features = []
+answer = "Das steht nicht in den Dokumenten."
+shared_terms = []
+term_variants = []
+
+[[questions.near_miss]]
+document = "pruefordnung"
+page = 1
+quote = "Prüfordnung"
+reason = "Title page without a signature."
+
+[[questions]]
+id = "en-04"
+language = "en"
+question = "Who approved the budget?"
+answerable = false
+kind = "unanswerable"
+features = []
+answer = "The documents do not say."
+shared_terms = ["budget"]
+term_variants = []
+
+[[questions.near_miss]]
+document = "budget"
+sheet = "Notes"
+cells = "A1"
+quote = "Notes"
+reason = "Notes sheet without an approval."
+
+[[questions]]
+id = "en-05"
+language = "en"
+question = "What is on the last slide of the training?"
+answerable = false
+kind = "unanswerable"
+features = []
+answer = "The documents do not say."
+shared_terms = []
+term_variants = []
+
+[[questions.near_miss]]
+document = "schulung"
+slide = 3
+quote = "Slide three"
+reason = "Not the content asked for."

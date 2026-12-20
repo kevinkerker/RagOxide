@@ -266,7 +266,7 @@ fn deleted_text_is_in_no_file_after_a_migration() {
     let mut document = fixtures::documents().remove("notizen.md").unwrap();
     document.source = SourceFile::new(
         DocumentId::new("doc-geheim"),
-        Path::new(&format!(r"C:\Ablage\{DOC}.md")),
+        &kb_core::mock::fixtures::fixture_path(&format!(r"C:\Ablage\{DOC}.md")),
         "d".repeat(64),
     )
     .unwrap();

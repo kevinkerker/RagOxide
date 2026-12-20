@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use common::*;
@@ -191,7 +191,9 @@ fn records_are_found_by_path_in_every_spelling() {
         }
         assert!(
             store
-                .document_by_path(Path::new(r"C:\Ablage\fehlt.pdf"))
+                .document_by_path(&kb_core::mock::fixtures::fixture_path(
+                    r"C:\Ablage\fehlt.pdf"
+                ))
                 .await
                 .unwrap()
                 .is_none()
@@ -207,6 +209,8 @@ fn records_are_found_by_path_in_every_spelling() {
 #[cfg(windows)]
 #[test]
 fn documents_are_sorted_by_path_key_like_the_mock() {
+    use std::path::PathBuf;
+
     // G10
     let paths = [
         r"C:\Ablage\z.pdf",
@@ -588,7 +592,8 @@ fn update_settings_saves_and_returns_or_keeps_everything_on_error() {
         let saved = store
             .update_settings(Box::new(|s| {
                 s.color_scheme = ColorScheme::Dark;
-                s.watched_folders.push(PathBuf::from(r"C:\Ablage"));
+                s.watched_folders
+                    .push(kb_core::mock::fixtures::fixture_path(r"C:\Ablage"));
                 Ok(())
             }))
             .await
@@ -622,14 +627,20 @@ fn update_settings_saves_and_returns_or_keeps_everything_on_error() {
 fn level_and_exclusions_survive_a_restart_unchanged() {
     // G26
     let scratch = Scratch::new();
-    let odd_file = PathBuf::from(r"C:\Ablage\Notizen\liste.xyz");
+    let odd_file = kb_core::mock::fixtures::fixture_path(r"C:\Ablage\Notizen\liste.xyz");
     run(async {
         {
             let store: Arc<dyn Store> = Arc::new(open(&scratch.db()).await);
             let kb = knowledge_base(Arc::clone(&store), Arc::new(MockClock::new(Timestamp(1))));
-            kb.add_folder(Path::new(r"C:\Ablage")).await.unwrap();
+            kb.add_folder(&kb_core::mock::fixtures::fixture_path(r"C:\Ablage"))
+                .await
+                .unwrap();
             kb.exclude(&odd_file).await.unwrap();
-            kb.exclude(Path::new(r"C:\Ablage\Entwürfe")).await.unwrap();
+            kb.exclude(&kb_core::mock::fixtures::fixture_path(
+                r"C:\Ablage\Entwürfe",
+            ))
+            .await
+            .unwrap();
             // Thorough is stored as chosen, even where the tier would not offer it.
             store
                 .update_settings(Box::new(|s| {
@@ -644,11 +655,17 @@ fn level_and_exclusions_survive_a_restart_unchanged() {
         assert_eq!(settings.answer_level, AnswerLevel::Thorough);
         assert_eq!(
             settings.excluded,
-            [odd_file.clone(), PathBuf::from(r"C:\Ablage\Entwürfe")]
+            [
+                odd_file.clone(),
+                kb_core::mock::fixtures::fixture_path(r"C:\Ablage\Entwürfe")
+            ]
         );
         let kb = knowledge_base(Arc::clone(&store), Arc::new(MockClock::new(Timestamp(1))));
         let after = kb.include(&odd_file).await.unwrap();
-        assert_eq!(after.excluded, [PathBuf::from(r"C:\Ablage\Entwürfe")]);
+        assert_eq!(
+            after.excluded,
+            [kb_core::mock::fixtures::fixture_path(r"C:\Ablage\Entwürfe")]
+        );
         assert_eq!(store.settings().await.unwrap(), after);
     });
 }

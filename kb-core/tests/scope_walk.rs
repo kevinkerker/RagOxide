@@ -42,7 +42,7 @@ impl Outcome {
     fn status(&self, path: &str) -> Option<&FileStatus> {
         self.results
             .iter()
-            .find(|r| key(&r.path) == key(Path::new(path)))
+            .find(|r| key(&r.path) == key(&p(path)))
             .map(|r| &r.status)
     }
 
@@ -69,13 +69,14 @@ fn key(path: &Path) -> String {
 }
 
 fn keys(paths: &[&str]) -> Vec<String> {
-    let mut keys: Vec<String> = paths.iter().map(|p| key(Path::new(p))).collect();
+    let mut keys: Vec<String> = paths.iter().map(|path| key(&p(path))).collect();
     keys.sort();
     keys
 }
 
+/// A test path, written for Windows, on the current platform.
 fn p(path: &str) -> PathBuf {
-    PathBuf::from(path)
+    kb_core::mock::fixtures::fixture_path(path)
 }
 
 impl Lib {
@@ -111,7 +112,7 @@ impl Lib {
     }
 
     fn file(&self, path: &str) {
-        self.files.add_file(Path::new(path)).unwrap();
+        self.files.add_file(&p(path)).unwrap();
     }
 
     fn files(&self, paths: &[&str]) {
@@ -121,9 +122,7 @@ impl Lib {
     }
 
     fn junction(&self, path: &str, target: &str) {
-        self.files
-            .add_junction(Path::new(path), Path::new(target))
-            .unwrap();
+        self.files.add_junction(&p(path), &p(target)).unwrap();
     }
 
     fn set_watched(&self, watched: &[&str]) {
@@ -183,7 +182,7 @@ impl Lib {
     }
 
     fn record(&self, path: &str) -> Option<DocumentRecord> {
-        block_on(self.store.document_by_path(Path::new(path))).unwrap()
+        block_on(self.store.document_by_path(&p(path))).unwrap()
     }
 
     /// Hits of a vector search restricted to `id`.
@@ -226,7 +225,7 @@ fn k49_1_hidden_system_and_lock_files_are_passed_over() {
     for path in skipped.iter().chain(&others) {
         lib.file(path);
     }
-    lib.files.set_hidden(Path::new(&skipped[0]), true).unwrap();
+    lib.files.set_hidden(&p(&skipped[0]), true).unwrap();
     lib.files
         .set_hidden(&p(&format!(r"{w}\Versteckt")), true)
         .unwrap();
@@ -237,7 +236,7 @@ fn k49_1_hidden_system_and_lock_files_are_passed_over() {
     let run = lib.sync();
     let mentioned = run.mentioned();
     for path in &skipped {
-        let k = key(Path::new(path));
+        let k = key(&p(path));
         assert!(!lib.library().contains(&k), "{path} has a record");
         assert!(!mentioned.contains(&k), "{path} has an event or result");
     }
@@ -266,7 +265,7 @@ fn k49_2_a_hidden_or_system_watched_folder_and_one_below_a_hidden_folder_are_rea
     for folder in folders {
         assert!(
             run.scope.iter().any(|e| matches!(e,
-                ScopeEvent::FolderAvailable { folder: f } if key(f) == key(Path::new(folder)))),
+                ScopeEvent::FolderAvailable { folder: f } if key(f) == key(&p(folder)))),
             "{folder}: {:?}",
             run.scope
         );
@@ -590,7 +589,7 @@ fn invalid_name(prefix: &str) -> std::ffi::OsString {
 #[cfg(windows)]
 #[test]
 fn k51_1_a_file_or_folder_whose_name_is_not_valid_unicode_is_passed_over() {
-    let w = Path::new(MockFiles::FIXTURE_FOLDER);
+    let w = &p(MockFiles::FIXTURE_FOLDER);
     let lib = Lib::with_files(MockFiles::fixtures(), &[MockFiles::FIXTURE_FOLDER]);
     let mut bad_file = invalid_name("bericht");
     bad_file.push(".pdf");
@@ -612,7 +611,7 @@ fn k51_1_a_file_or_folder_whose_name_is_not_valid_unicode_is_passed_over() {
 #[cfg(windows)]
 #[test]
 fn k51_2_a_watched_folder_whose_path_is_not_valid_unicode_is_available_but_not_read() {
-    let folder = Path::new(r"C:\").join(invalid_name("Ablage"));
+    let folder = p(r"C:\").join(invalid_name("Ablage"));
     let lib = Lib::new(&[]);
     lib.files.add_file(&folder.join("notizen.md")).unwrap();
     let watched = vec![folder.clone()];
@@ -849,7 +848,7 @@ fn fixture_library() -> (Lib, String) {
 #[test]
 fn k54_1_a_full_run_does_not_hash_an_indexed_file_only_available_online() {
     let (lib, online) = fixture_library();
-    lib.files.set_online_only(Path::new(&online), true).unwrap();
+    lib.files.set_online_only(&p(&online), true).unwrap();
     let hashes = lib.files.hash_count();
     let run = lib.sync_with(SyncMode::Full);
     assert!(
@@ -864,7 +863,7 @@ fn k54_1_a_full_run_does_not_hash_an_indexed_file_only_available_online() {
 #[test]
 fn k54_2_a_normal_run_takes_the_shortcut_for_it_as_before() {
     let (lib, online) = fixture_library();
-    lib.files.set_online_only(Path::new(&online), true).unwrap();
+    lib.files.set_online_only(&p(&online), true).unwrap();
     let hashes = lib.files.hash_count();
     let run = lib.sync();
     assert!(matches!(
@@ -877,8 +876,8 @@ fn k54_2_a_normal_run_takes_the_shortcut_for_it_as_before() {
 #[test]
 fn k54_3_a_changed_file_only_available_online_is_hashed_in_a_full_run() {
     let (lib, online) = fixture_library();
-    lib.files.set_online_only(Path::new(&online), true).unwrap();
-    lib.files.modify(Path::new(&online)).unwrap();
+    lib.files.set_online_only(&p(&online), true).unwrap();
+    lib.files.modify(&p(&online)).unwrap();
     let hashes = lib.files.hash_count();
     let run = lib.sync_with(SyncMode::Full);
     assert_eq!(lib.files.hash_count() - hashes, run.results.len());
@@ -899,7 +898,7 @@ fn k54_4_a_failed_or_queued_file_only_available_online_is_no_exception() {
         record.status = status.clone();
         record.content_hash = None;
         block_on(lib.store.upsert_document(&record)).unwrap();
-        lib.files.set_online_only(Path::new(&online), true).unwrap();
+        lib.files.set_online_only(&p(&online), true).unwrap();
         let hashes = lib.files.hash_count();
         let run = lib.sync_with(SyncMode::Full);
         assert_eq!(

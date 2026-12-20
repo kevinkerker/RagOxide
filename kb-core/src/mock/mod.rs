@@ -92,15 +92,19 @@ pub(crate) async fn or_cancel<T>(
 /// digits derived from the [`path_key`] of `path` (FNV-1a), the format of a SHA-256
 /// but not one. The fixtures use the same values.
 pub fn placeholder_hash(path: &Path) -> Result<String> {
-    let key = path_key(path)?;
-    Ok((0_u64..4)
+    Ok(hash_of_key(&path_key(path)?))
+}
+
+/// [`placeholder_hash`] of a path key.
+pub(crate) fn hash_of_key(key: &str) -> String {
+    (0_u64..4)
         .map(|seed| {
             let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64 ^ seed, |h, b| {
                 (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
             });
             format!("{hash:016x}")
         })
-        .collect())
+        .collect()
 }
 
 /// Lower-cased alphanumeric words of `text`, the tokenisation the search mocks share.

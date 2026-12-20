@@ -2,7 +2,7 @@
 //! contract.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use futures::executor::block_on;
@@ -30,7 +30,7 @@ fn every_mock_is_usable_as_trait_object() {
             total_ram_bytes: 16 << 30,
             logical_cpus: 8,
         },
-        PathBuf::from(r"C:\Modelle"),
+        fixtures::fixture_path(r"C:\Modelle"),
     ));
     let _ingestor: Arc<dyn Ingestor> = Arc::new(MockIngestor::new(
         parser,
@@ -50,7 +50,7 @@ fn every_mock_is_usable_as_trait_object() {
 }
 
 fn source(name: &str) -> SourceFile {
-    let path = Path::new(r"D:\Eingang").join(name);
+    let path = fixtures::fixture_path(r"D:\Eingang").join(name);
     let hash = placeholder_hash(&path).unwrap();
     SourceFile::new(DocumentId::new("doc-42"), &path, hash).unwrap()
 }
@@ -772,7 +772,7 @@ fn token_counter_counts_words() {
 fn record(id: &str, path: &str) -> DocumentRecord {
     DocumentRecord {
         id: DocumentId::new(id),
-        path: PathBuf::from(path),
+        path: fixtures::fixture_path(path),
         format: DocumentFormat::Pdf,
         title: None,
         content_hash: None,
@@ -803,7 +803,7 @@ fn store_keeps_documents_and_finds_them_by_path() {
             .collect();
         assert_eq!(order, ["a", "b"], "sorted by path_key, not by byte order");
         let found = store
-            .document_by_path(Path::new("c:/ablage/./b.PDF"))
+            .document_by_path(&fixtures::fixture_path("c:/ablage/./b.PDF"))
             .await
             .unwrap();
         assert_eq!(found.unwrap().id.as_str(), "b");
@@ -867,7 +867,7 @@ fn model_hub_provides_one_model_per_role_of_the_tier() {
             total_ram_bytes: 8_000_000_000,
             logical_cpus: 4,
         };
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"));
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"));
         let tier = HardwareTier::from_total_ram(hub.hardware().unwrap().total_ram_bytes);
         assert_eq!(tier, HardwareTier::BelowMinimum);
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -887,7 +887,10 @@ fn model_hub_provides_one_model_per_role_of_the_tier() {
             .find(|m| m.entry.role == ModelRole::Generator)
             .unwrap();
         assert_eq!(generator.entry.id, "gemma-4-e2b");
-        assert_eq!(generator.dir, PathBuf::from(r"C:\Modelle\gemma-4-e2b"));
+        assert_eq!(
+            generator.dir,
+            fixtures::fixture_path(r"C:\Modelle\gemma-4-e2b")
+        );
         let files: usize = models.iter().map(|m| m.entry.files.len()).sum();
         let ready = events
             .lock()
@@ -987,6 +990,8 @@ fn document_format_from_path() {
 #[cfg(windows)]
 #[test]
 fn canonical_path_and_key_on_windows() {
+    use std::path::PathBuf;
+
     let canonical = |p: &str| canonical_path(Path::new(p)).unwrap();
     assert_eq!(
         canonical(r"c:/Ablage/./Berichte/../Prüfplan.PDF"),
@@ -1234,7 +1239,7 @@ fn model_hub_reports_missing_files_per_level_without_providing() {
             total_ram_bytes: 16 << 30,
             logical_cpus: 8,
         };
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"));
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"));
         let tier = HardwareTier::Supported;
         let missing = hub.missing(tier, AnswerLevel::Fast).await.unwrap();
         let files: usize = manifest()
@@ -1361,9 +1366,9 @@ fn model_hub_reports_storage_copies_from_a_package_and_names_a_full_disk() {
             total_ram_bytes: 16 << 30,
             logical_cpus: 8,
         };
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"));
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"));
         let storage = hub.storage().unwrap();
-        assert_eq!(storage.dir, PathBuf::from(r"C:\Modelle"));
+        assert_eq!(storage.dir, fixtures::fixture_path(r"C:\Modelle"));
         assert!(storage.free_bytes > 0);
 
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -1371,7 +1376,7 @@ fn model_hub_reports_storage_copies_from_a_package_and_names_a_full_disk() {
         hub.provide(
             HardwareTier::Supported,
             AnswerLevel::Fast,
-            Some(PathBuf::from(r"E:\RagOxide-Modelle")),
+            Some(fixtures::fixture_path(r"E:\RagOxide-Modelle")),
             Arc::new(move |e| sink.lock().unwrap().push(e)),
             CancellationToken::new(),
         )
@@ -1385,7 +1390,7 @@ fn model_hub_reports_storage_copies_from_a_package_and_names_a_full_disk() {
                 .any(|e| matches!(e.status, ModelFileStatus::Copying { .. }))
         );
 
-        let full = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"))
+        let full = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"))
             .with_free_bytes(1_000_000_000);
         let error = full
             .provide(
@@ -1408,7 +1413,7 @@ fn models_are_provided_in_role_order_so_ingestion_can_start_early() {
             total_ram_bytes: 16 << 30,
             logical_cpus: 8,
         };
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"));
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"));
         let missing = hub
             .missing(HardwareTier::Supported, AnswerLevel::Balanced)
             .await
@@ -1714,7 +1719,7 @@ fn overlapping_provide_calls_fetch_each_file_once() {
             logical_cpus: 8,
         };
         let gate = Gate::new();
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"))
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"))
             .with_fetch_gate(gate.clone());
         let tier = HardwareTier::Supported;
         let recorder = || {
@@ -1791,7 +1796,7 @@ fn overlapping_provide_calls_fetch_each_file_once() {
 
         // Both calls run to their end: every shared file is still fetched once.
         let gate = Gate::new();
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"))
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"))
             .with_fetch_gate(gate.clone());
         let mut fast = hub.provide(
             tier,
@@ -1868,7 +1873,7 @@ fn a_partial_file_is_continued_by_the_next_call() {
             logical_cpus: 8,
         };
         let gate = Gate::new();
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"))
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"))
             .with_fetch_gate(gate.clone());
         let tier = HardwareTier::Supported;
         let first = manifest().models_for(tier, AnswerLevel::Fast).unwrap()[0].clone();
@@ -1929,7 +1934,7 @@ fn a_partial_file_is_continued_by_the_next_call() {
         hub.provide(
             tier,
             AnswerLevel::Fast,
-            Some(PathBuf::from(r"E:\RagOxide-Modelle")),
+            Some(fixtures::fixture_path(r"E:\RagOxide-Modelle")),
             Arc::new(move |e| sink.lock().unwrap().push(e)),
             CancellationToken::new(),
         )
@@ -1954,7 +1959,7 @@ fn below_the_minimum_the_hub_neither_lists_nor_provides_the_drafter() {
             total_ram_bytes: 8 << 30,
             logical_cpus: 4,
         };
-        let hub = MockModelHub::new(manifest(), hardware, PathBuf::from(r"C:\Modelle"));
+        let hub = MockModelHub::new(manifest(), hardware, fixtures::fixture_path(r"C:\Modelle"));
         let drafter = "mtp-gemma-4-E2B-it.gguf";
         let files = |tier| {
             let hub = &hub;

@@ -271,7 +271,7 @@ fn library_search_and_document() {
 fn exclude_and_include_change_the_library_through_the_watcher() {
     let setup = setup();
     let backend = &setup.backend;
-    let excluded = PathBuf::from(r"C:\Ablage\notizen.md");
+    let excluded = kb_core::mock::fixtures::fixture_path(r"C:\Ablage\notizen.md");
     let scope = block_on(backend.exclude(&excluded)).unwrap();
     assert_eq!(scope.excluded, vec![excluded.clone()]);
     setup.wait_for(|e| {
@@ -304,7 +304,7 @@ fn exclude_and_include_change_the_library_through_the_watcher() {
 fn folders_are_added_and_removed_and_report_their_state() {
     let setup = setup();
     let backend = &setup.backend;
-    let other = PathBuf::from(r"D:\Projekte");
+    let other = kb_core::mock::fixtures::fixture_path(r"D:\Projekte");
     setup.files.add_file(&other.join("faq.html")).unwrap();
     backend.allow_picked(FolderPurpose::Watch, &other);
     let scope = block_on(backend.add_folder(&other)).unwrap();
@@ -354,7 +354,10 @@ fn an_unreachable_folder_is_reported_and_keeps_its_documents() {
 fn update_settings_keeps_the_scope_and_broadcasts() {
     let setup = setup();
     let backend = &setup.backend;
-    block_on(backend.exclude(Path::new(r"C:\Ablage\faq.html"))).unwrap();
+    block_on(backend.exclude(&kb_core::mock::fixtures::fixture_path(
+        r"C:\Ablage\faq.html",
+    )))
+    .unwrap();
     let settings = block_on(backend.update_settings(SettingsChange {
         ui_language: UiLanguage::English,
         color_scheme: ColorScheme::Dark,
@@ -479,7 +482,7 @@ fn the_chosen_level_is_remembered_and_a_question_does_not_change_it() {
 fn dropped_exclusions_are_kept_until_acknowledged() {
     // The watcher drops an exclusion whose path is gone, here before anyone listens.
     let setup = setup();
-    let gone = PathBuf::from(r"C:\Ablage\entfernt");
+    let gone = kb_core::mock::fixtures::fixture_path(r"C:\Ablage\entfernt");
     block_on(setup.backend.exclude(&gone)).unwrap();
     setup.wait_for(|e| {
         matches!(e, Event::ScopeChanged(n)
@@ -489,7 +492,9 @@ fn dropped_exclusions_are_kept_until_acknowledged() {
     // Acknowledged in another spelling of the same path.
     setup
         .backend
-        .acknowledge_removed_exclusions(&[PathBuf::from(r"c:\ablage\.\Entfernt")]);
+        .acknowledge_removed_exclusions(&[kb_core::mock::fixtures::fixture_path(
+            r"c:\ablage\.\Entfernt",
+        )]);
     assert!(setup.backend.removed_exclusions().is_empty());
 }
 
@@ -592,7 +597,7 @@ fn setup_state_names_the_model_folder_and_free_space() {
 fn only_folders_from_the_dialog_for_that_purpose_are_accepted() {
     let setup = setup();
     let backend = &setup.backend;
-    let other = PathBuf::from(r"D:\Projekte");
+    let other = kb_core::mock::fixtures::fixture_path(r"D:\Projekte");
     let error = block_on(backend.add_folder(&other)).unwrap_err();
     assert_eq!(error.kind, ErrorKind::InvalidInput);
     // Chosen as offline package or for an exclusion: not released for watching.
@@ -602,9 +607,9 @@ fn only_folders_from_the_dialog_for_that_purpose_are_accepted() {
     assert_eq!(error.kind, ErrorKind::InvalidInput);
     // The same folder, written differently, counts as chosen once the dialog returned it.
     backend.allow_picked(FolderPurpose::Watch, &other);
-    block_on(backend.add_folder(Path::new(r"d:\projekte\."))).unwrap();
+    block_on(backend.add_folder(&kb_core::mock::fixtures::fixture_path(r"d:\projekte\."))).unwrap();
 
-    let package = PathBuf::from(r"E:\RagOxide-Offline");
+    let package = kb_core::mock::fixtures::fixture_path(r"E:\RagOxide-Offline");
     backend.allow_picked(FolderPurpose::Watch, &package);
     let provide = |op_id, source| {
         block_on(backend.provide_models(op(op_id), AnswerLevel::Fast, Some(source)))
@@ -628,7 +633,14 @@ fn every_synchronisation_run_ends_with_ingest_finished() {
     // A restarted watcher ends the run of the previous one.
     setup.backend.start();
     let before = setup.events().len();
-    block_on(setup.backend.exclude(Path::new(r"C:\Ablage\faq.html"))).unwrap();
+    block_on(
+        setup
+            .backend
+            .exclude(&kb_core::mock::fixtures::fixture_path(
+                r"C:\Ablage\faq.html",
+            )),
+    )
+    .unwrap();
     assert!(setup.events()[before..].contains(&Event::IngestFinished(IngestFinished { op: None })));
 }
 

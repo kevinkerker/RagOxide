@@ -28,12 +28,14 @@ fn set_readonly(dir: &Path, readonly: bool) {
 fn odd_forms(path: &Path) -> Vec<PathBuf> {
     let text = path.to_string_lossy().into_owned();
     let lower = format!("{}{}", text[..1].to_lowercase(), &text[1..]);
-    vec![
-        PathBuf::from(text.replace('\\', "/")),
-        PathBuf::from(format!("{text}\\")),
-        PathBuf::from(format!(r"\\?\{text}")),
-        PathBuf::from(lower),
-    ]
+    let mut forms = vec![PathBuf::from(text.replace('\\', "/")), PathBuf::from(lower)];
+    // A trailing backslash and the verbatim prefix are Windows spellings; elsewhere
+    // they are part of a name or make the path relative.
+    if cfg!(windows) {
+        forms.push(PathBuf::from(format!("{text}\\")));
+        forms.push(PathBuf::from(format!(r"\\?\{text}")));
+    }
+    forms
 }
 
 async fn provide(
