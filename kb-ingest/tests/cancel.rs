@@ -1,5 +1,4 @@
 //! Cancel, dropping and hard cuts (H30 to H33).
-#![cfg(windows)]
 
 mod common;
 

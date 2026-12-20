@@ -1,6 +1,6 @@
 # Bericht Paket H, kb-ingest
 
-Stand 2026-12-19, nach der Nacharbeit zum ersten bis vierten Prüfdurchgang, zu `docs/abnahme-kb-ingest.md` Fassung 5 und zum 6. Durchgang (Abschnitte „Nacharbeit nach …“; Bau 2026-12-11). Zahlen in „Ergebnis der Prüfläufe“ gelten für den Stand nach der Nacharbeit zum vierten Prüfdurchgang; die aktuellen Zahlen stehen im Abschnitt „Nacharbeit nach dem 6. Durchgang“. Gebaut nach `docs/abnahme-kb-ingest.md` Fassung 4 mit `docs/abnahme-kb-core.md` Fassung 12. Fassung 12 von `kb-core` (K49 bis K56, ADR 0188 bis 0194) ist auf `main` (f868d7f). Der Satz der Spezifikation, sie sei „noch nicht umgesetzt“, ist damit überholt. Branch `paket-h-kb-ingest`.
+Stand 2026-12-20 (Abgleich mit ADR 0298), nach der Nacharbeit zum ersten bis vierten Prüfdurchgang, zu `docs/abnahme-kb-ingest.md` Fassung 5 und zum 6. Durchgang (Abschnitte „Nacharbeit nach …“; Bau 2026-12-11). Zahlen in „Ergebnis der Prüfläufe“ gelten für den Stand nach der Nacharbeit zum vierten Prüfdurchgang; die aktuellen Zahlen stehen im Abschnitt „Nacharbeit nach dem 6. Durchgang“. Gebaut nach `docs/abnahme-kb-ingest.md` Fassung 4 mit `docs/abnahme-kb-core.md` Fassung 12. Fassung 12 von `kb-core` (K49 bis K56, ADR 0188 bis 0194) ist auf `main` (f868d7f). Der Satz der Spezifikation, sie sei „noch nicht umgesetzt“, ist damit überholt. Branch `paket-h-kb-ingest`.
 
 ## Was gebaut wurde
 
@@ -161,7 +161,7 @@ Wo die Spezifikation offen ist, habe ich die Variante gewählt, die mir am beste
 |---|---|---|---|
 | `tokio` | `=1.54.1` | Blocking-Pool, Zeitgeber, Semaphore (F10, gleich `kb-store`) | MIT |
 | `futures` | `=0.3.34` | geteilte Futures, Kanäle, `select` | MIT OR Apache-2.0 |
-| `notify` | `=9.0.0` | Dateiüberwachung | CC0-1.0 |
+| `notify` | `=9.0.0` | Dateiüberwachung (unter macOS mit Feature `macos_fsevent`) | CC0-1.0 |
 | `junction` | `=2.1.0` (Windows) | Junction oder Link, Ziel lesen | MIT |
 | `tempfile` | `=3.27.0` (dev) | Testordner | MIT OR Apache-2.0 |
 
@@ -180,7 +180,7 @@ Gegenüber `main` sind nur Zeilen hinzugekommen, keine geändert oder entfernt (
 - **im Eintrag `kb-ingest`:** die Abhängigkeiten `futures`, `junction`, `kb-ingest` (Selbstbezug der Dev-Abhängigkeit mit Feature `test-support`), `notify`, `tempfile` und `tokio`;
 - **im Eintrag `mio`:** die neue Abhängigkeit `log`. `notify` schaltet unter Linux und BSD bei `mio` das Feature `log` ein; `log` selbst lag schon im Lock.
 
-Die Nacharbeit hat das Lock nicht geändert: `junction` bleibt Abhängigkeit (siehe B2).
+Die Nacharbeit hat das Lock nicht geändert: `junction` bleibt Abhängigkeit (siehe B2). Der Abgleich mit ADR 0298 fügt für macOS `objc2-core-services` 0.3.2 hinzu (Abschnitt „Abgleich mit `main` und macOS“).
 
 Beim ersten Auflösen hatte Cargo nebenbei die `syn`-Abhängigkeit von `cssparser-macros` von `syn 2.0.119` auf `syn 3.0.10` umgestellt. Das gehört nicht zu diesem Paket, deshalb habe ich die Zeile zurückgesetzt. Danach läuft `cargo check --workspace --all-targets --locked` ohne Änderung durch.
 
@@ -828,6 +828,27 @@ Am 2026-12-19, mit `CARGO_BUILD_JOBS=6` und `CARGO_TARGET_DIR` als Windows-Pfad 
 
 Neu sind zwei Tests (123 auf 125): `h22_a_rejected_record_also_removes_an_old_failed_record` und `h36_c_a_folder_available_again_is_read_in_the_new_scope`; `h22_a_rejected_first_record_…` hat einen zweiten Fall. Im Temp-Ordner liegt kein `kb-ingest-test-*`.
 
+## Abgleich mit `main` und macOS (ADR 0298)
+
+Am 2026-12-20 auf dem MacBook (macOS, Apple Silicon): `main` (4ab807f, ADR 0298) ist ohne Konflikte hineingemerged, danach ist `kb-ingest` auf macOS bau- und testbar nach dem Muster von ADR 0298. N6-1 und N6-2 waren mit c917ff3 schon erledigt (`h36_c_a_folder_available_again_is_read_in_the_new_scope`; README und Bericht nennen ADR 0294, 0295 und 0297).
+
+- **Bau unter macOS:** `notify` 9.0.0 baut ohne Standard-Features unter macOS nicht, denn sein FSEvents-Modul wird trotzdem übersetzt und braucht die Crates des Features `macos_fsevent`. `Cargo.toml` schaltet das Feature nur für `cfg(target_os = "macos")` ein; unter Windows ändert sich nichts. `Cargo.lock`: neues Paket `objc2-core-services` 0.3.2 (Zlib OR Apache-2.0 OR MIT), im Eintrag `notify` die Abhängigkeiten `objc2-core-foundation` (lag schon im Lock) und `objc2-core-services`. Von Hand eingetragen, weil `cargo update -p notify` nebenbei `syn` und `windows-sys` anderer Pakete umgestellt hätte; `cargo metadata --locked` passt.
+- **Testpfade:** `Lib::p` bildet die relativen Pfade in Windows-Form über `fixture_path` ab, ebenso die Einheitentests zu `key_within` und `is_volume_root` und die Ausschlüsse `Q:\…` in H09.
+- **Plattformneutral ersetzt:** `Lib::deny`/`allow` per `chmod` statt `icacls`; `working_set` (H47) per `ps -o rss=` statt `tasklist`; symbolische Links per `std::os::unix::fs::symlink`. In H23 ist die gesperrte Datei unter macOS ungesperrt und wird eingelesen; in H24 ersetzt dort fehlendes Leserecht die Sperre.
+- **Nur unter Windows (`#[cfg(windows)]`), 38 Tests:** `special` 35 (Attribute versteckt, System, „Offline“, Junctions, `mountvol`, Analysepunkte offen gehalten, Recht per `icacls /L` am Link, Ordnername ohne gültiges Unicode); `scope` F6 (APFS lehnt Namen ohne gültiges UTF-8 ab) und F7 (APFS hält NFC und NFD für dieselbe Datei); der Einheitentest zu `\\?\`- und UNC-Schreibweisen. Teilweise: H06 (Schreibweisen `\\?\` und `\.\sub\..`), H43 (1) (unter macOS nur die Sperrdatei `~$`), H48 (Attribut und Junction).
+- **Fremdlast:** `TimeChecks` misst sie nur unter Windows (PowerShell/CIM). Unter macOS ist sie „nicht gemessen“, die Zeitgrenzen gelten dann immer (wie bisher bei nicht messbarer Last, ADR 0258).
+- **Produktcode:** unverändert, außer `Cargo.toml` (siehe oben).
+
+| Prüfung (macOS) | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-ingest --all-targets --all-features --target x86_64-pc-windows-msvc -- -D warnings` | sauber (Windows-Pfade übersetzen) |
+| `cargo test -p kb-ingest --locked` | 88 bestanden, 0 fehlgeschlagen, 1 ignoriert: Einheitentests 6, `cancel` 11, `contract` 2, `executor` 4 (+1), `mock_parity` 1, `process` 26, `progress` 7, `scope` 14, `special` 3, `watch` 13, `watch_pieces` 1 |
+| `cargo test --workspace --locked` (`CARGO_BUILD_JOBS=6`) | 864 bestanden, 0 fehlgeschlagen, 4 ignoriert |
+
+Unter Windows sind es jetzt 126 Tests in `kb-ingest` (der Einheitentest zu `is_volume_root` ist geteilt). Der Windows-Lauf selbst ist auf dem Mac nicht möglich; geprüft ist dort nur, dass alles für `x86_64-pc-windows-msvc` übersetzt und clippy sauber ist.
+
 ## Nicht geprüft und warum
 
 - **H44, echter Platzhalter eines Cloud-Speichers:** NICHT TESTBAR im Rahmen des Pakets, der Test lief nicht. Ein Platzhalter entsteht nur im synchronisierten Ordner eines Cloud-Dienstes, und die Tests dürfen nichts außerhalb ihrer Testordner berühren (H05). In einem Temp-Ordner lässt sich ohne den Cloud-Dienst keiner anlegen. Belegt ist der Fall über das Attribut „Offline“ (`attrib +O`), das `only_online` gleich behandelt, und über den Einheitentest für alle drei Attribute.
@@ -835,7 +856,8 @@ Neu sind zwei Tests (123 auf 125): `h22_a_rejected_record_also_removes_an_old_fa
 - **Eingehängtes Laufwerk:** nicht echt eingehängt (Adminrechte), sondern über die Junction auf den Volume-GUID-Pfad (Auslegung 11).
 - **Netzlaufwerke, FAT-Laufwerke, Ruhezustand:** nicht getestet, kein solches Laufwerk im Test. Steht unter „Bekannte Grenzen“ im README.
 - **Überlauf der Windows-Überwachung:** Er lässt sich nicht gezielt auslösen. Der Pfad „Meldungen verloren“ ist über `pause_reports` (H41) und den Test mit 5.000 Dateien belegt, nicht über eine echte Überlaufmeldung.
-- **macOS und Linux:** nicht gebaut und nicht getestet (ADR 0056). Die Integrationstests sind `#[cfg(windows)]`, außer `contract.rs`.
+- **macOS:** gebaut und getestet seit dem Abgleich mit ADR 0298 (Abschnitt „Abgleich mit `main` und macOS“); 38 Tests prüfen Windows-Eigenheiten und laufen nur unter Windows. Linux: nicht gebaut und nicht getestet (ADR 0056).
+- **Windows nach dem Abgleich mit ADR 0298:** auf dem Mac nur übersetzt und mit clippy geprüft, nicht ausgeführt; der Testlauf unter Windows steht aus.
 - **`cargo deny check`:** bis zur vierten Nacharbeit lokal nicht installiert; nach Fassung 5 gelaufen und grün (siehe dort).
 - **Zeitgrenzen bei Fremdlast über 50 %:** entfallen nach ADR 0258, 0294 und 0297; in diesen Läufen ist nur das Verhalten geprüft.
 - **N6-3, symbolischer Link als `Unknown`:** Ein gesperrter symbolischer Link mit dem kleinsten `path_key` belegt das Ziel einer Junction; ADR 0259 deckt das ab. Nicht getestet, denn der Test bräuchte einen symbolischen Link, der exklusiv offen gehalten wird.
@@ -861,7 +883,7 @@ Außerdem:
 - **H38:** Geprüft ist der Beginn der Verarbeitung nach ADR 0285. Das Schreiben der 5.000 Dateien dauert auf diesem Rechner 2,0 bis 2,4 s, unter voller Last bis 7,8 s (Auslegung 10); daran hängt kein Kriterium mehr.
 - **Kandidaten an `kb-core`:** siehe Abschnitt „Änderungsantrag an `kb-core`“, beide zur Entscheidung des Inhabers, keiner bindet H.
 - **Unabhängige Prüfung:** Der erste Durchgang ergab FAIL (B1, B2), der zweite FAIL (B3), der dritte FAIL (B4, dazu N5). Der vierte bestätigte B4 und N5 für einen Lauf und fand die Testlücken NB1 und NB2, nachgezogen nach dem vierten Durchgang. Der sechste ergab FAIL mit dem geringen Befund B6-1, behoben nach dem 6. Durchgang. Eine erneute Prüfung steht aus (ADR 0006).
-- **Basis des Branches:** `main` ist hineingemerged (be48cc5, Stand e0cda35). Die Nacharbeit nach dem 6. Durchgang ändert nur Dateien unter `kb-ingest/`.
+- **Basis des Branches:** `main` ist hineingemerged (zuletzt Stand 4ab807f, ADR 0298). Außerhalb von `kb-ingest/` ändert der Branch nur `Cargo.lock`.
 
 ## Aufgeräumt
 

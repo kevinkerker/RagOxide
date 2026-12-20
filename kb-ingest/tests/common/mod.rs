@@ -16,6 +16,7 @@ pub use track::*;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -161,10 +162,7 @@ pub struct Lib {
 impl Drop for Lib {
     fn drop(&mut self) {
         for path in self.denied.lock().unwrap().drain(..) {
-            let _ = Command::new("icacls")
-                .arg(&path)
-                .args(["/remove:d", &user()])
-                .output();
+            give_back(&path);
         }
         if let Some(dir) = self.dir.take() {
             // Attributes do not block removal; a missing folder is fine.
@@ -175,6 +173,22 @@ impl Drop for Lib {
 
 pub fn user() -> String {
     std::env::var("USERNAME").unwrap_or_default()
+}
+
+/// Gives the own user the rights back that [`Lib::deny`] took away.
+#[cfg(windows)]
+fn give_back(path: &Path) {
+    let _ = Command::new("icacls")
+        .arg(path)
+        .args(["/remove:d", &user()])
+        .output();
+}
+
+#[cfg(not(windows))]
+fn give_back(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if path.is_dir() { 0o755 } else { 0o644 };
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
 }
 
 /// The mock chain without wrappers.
@@ -313,11 +327,12 @@ impl Lib {
     }
 
     /// Absolute path of `rel` in the test folder.
+    /// `rel` is written in Windows form (`W\\a.md`), as [`fixture_path`] maps it.
     pub fn p(&self, rel: &str) -> PathBuf {
         if rel.is_empty() {
             self.root.clone()
         } else {
-            self.root.join(rel)
+            self.root.join(fixtures::fixture_path(rel))
         }
     }
 
@@ -378,6 +393,7 @@ impl Lib {
     }
 
     /// A junction at `rel` to `target` (relative to the test folder unless absolute).
+    #[cfg(windows)]
     pub fn junction(&self, rel: &str, target: &str) {
         let target_path = if Path::new(target).is_absolute() {
             PathBuf::from(target)
@@ -394,17 +410,26 @@ impl Lib {
     pub fn symlink_dir(&self, rel: &str, target: &str) -> bool {
         let path = self.p(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::os::windows::fs::symlink_dir(self.p(target), &path).is_ok()
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_dir(self.p(target), &path);
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(self.p(target), &path);
+        made.is_ok()
     }
 
     pub fn symlink_file(&self, rel: &str, target: &str) -> bool {
         let path = self.p(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::os::windows::fs::symlink_file(self.p(target), &path).is_ok()
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(self.p(target), &path);
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(self.p(target), &path);
+        made.is_ok()
     }
 
     /// Sets attributes with `attrib` (`+h`, `-h`, `+s`, `+o`, ...), on the entry itself
     /// (`/L`: a link or junction, not its target).
+    #[cfg(windows)]
     pub fn attrib(&self, rel: &str, flags: &[&str]) {
         let status = Command::new("attrib")
             .args(flags)
@@ -416,6 +441,7 @@ impl Lib {
     }
 
     /// Takes away the right to list (folder) or read (file) for the own user.
+    #[cfg(windows)]
     pub fn deny(&self, rel: &str) {
         let path = self.p(rel);
         let rights = if path.is_dir() { "(RD)" } else { "(R)" };
@@ -428,13 +454,20 @@ impl Lib {
         self.denied.lock().unwrap().push(path);
     }
 
+    /// Takes away the right to list (folder) or read (file) for the own user: on unix
+    /// all rights of the entry (`chmod 000`).
+    #[cfg(not(windows))]
+    pub fn deny(&self, rel: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.p(rel);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        self.denied.lock().unwrap().push(path);
+    }
+
     /// Gives the right back.
     pub fn allow(&self, rel: &str) {
         let path = self.p(rel);
-        let _ = Command::new("icacls")
-            .arg(&path)
-            .args(["/remove:d", &user()])
-            .output();
+        give_back(&path);
         self.denied.lock().unwrap().retain(|p| *p != path);
     }
 

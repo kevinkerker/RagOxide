@@ -381,12 +381,18 @@ mod tests {
 
     #[test]
     fn volume_roots_name_no_folder() {
-        assert!(is_volume_root(Path::new(r"C:\")));
+        use kb_core::mock::fixtures::fixture_path;
+        assert!(is_volume_root(&fixture_path(r"C:\")));
+        assert!(!is_volume_root(&fixture_path(r"C:\Daten")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn volume_roots_in_windows_spellings_name_no_folder() {
         assert!(is_volume_root(Path::new(r"\\?\C:\")));
         assert!(is_volume_root(Path::new(
             r"\\?\Volume{a3e53843-cbad-4b40-9f64-bda43d07c4c0}\"
         )));
-        assert!(!is_volume_root(Path::new(r"C:\Daten")));
         assert!(!is_volume_root(Path::new(r"\\server\share\x")));
     }
 }

@@ -1,6 +1,5 @@
 //! Steps 1 to 4 over real folders: checking watched folders, dropping exclusions,
 //! removing and what is processed (H06 to H13, H42, F6, F7).
-#![cfg(windows)]
 
 mod common;
 
@@ -9,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::*;
+use kb_core::mock::fixtures::fixture_path;
 use kb_core::*;
 
 /// H06: one folder in seven spellings is checked and reported once, each file once.
@@ -20,15 +20,18 @@ fn h06_a_folder_in_many_spellings_is_checked_and_read_once() {
     let text = folder.to_str().unwrap().to_owned();
     let lower_drive = format!("{}{}", text[..1].to_lowercase(), &text[1..]);
     let nfd = text.replace('Ö', "O\u{308}");
-    let spellings: Vec<PathBuf> = vec![
+    let mut spellings: Vec<PathBuf> = vec![
         folder.clone(),
         PathBuf::from(format!("{}/", text.replace('\\', "/"))),
         PathBuf::from(lower_drive),
+    ];
+    // The prefix `\\?\` and `.` and `..` written with `\` exist only on Windows.
+    #[cfg(windows)]
+    spellings.extend([
         PathBuf::from(format!(r"\\?\{text}")),
         PathBuf::from(format!(r"{text}\.\sub\..")),
-        PathBuf::from(text.to_uppercase()),
-        PathBuf::from(nfd),
-    ];
+    ]);
+    spellings.extend([PathBuf::from(text.to_uppercase()), PathBuf::from(nfd)]);
     lib.update(move |s| s.watched_folders = spellings);
     let run = lib.sync();
     assert_eq!(run.available(), vec![folder.clone()], "{:?}", run.scope);
@@ -198,7 +201,7 @@ fn h09_exclusions_of_vanished_paths_are_dropped_unless_their_absence_cannot_be_s
     lib.exclude("W\\Archiv\\notizen.md");
     lib.exclude("W\\Leer");
     lib.exclude("W\\Foto.bmp");
-    lib.update(|s| s.excluded.push(PathBuf::from(r"Q:\Anderswo\.\x.pdf")));
+    lib.update(|s| s.excluded.push(fixture_path(r"Q:\Anderswo\.\x.pdf")));
     // Outside every watched folder, although it exists.
     lib.file("Daneben\\faq.html");
     lib.exclude("Daneben");
@@ -219,7 +222,7 @@ fn h09_exclusions_of_vanished_paths_are_dropped_unless_their_absence_cannot_be_s
         dropped,
         vec![
             lib.p("W\\weg.md"),
-            PathBuf::from(r"Q:\Anderswo\x.pdf"),
+            fixture_path(r"Q:\Anderswo\x.pdf"),
             lib.p("Daneben")
         ]
     );
@@ -564,7 +567,9 @@ fn h42_paths_in_every_spelling_are_read_and_handed_out_canonically() {
     assert!(lib.record(&format!("{deep}\\tief.md")).is_some());
 }
 
-/// F6: a file or folder whose name is not valid Unicode gets nothing.
+/// F6: a file or folder whose name is not valid Unicode gets nothing. Only on Windows:
+/// APFS refuses names that are not valid UTF-8.
+#[cfg(windows)]
 #[test]
 fn f6_names_that_are_not_valid_unicode_are_passed_over() {
     use std::os::windows::ffi::OsStringExt;
@@ -590,7 +595,9 @@ fn f6_names_that_are_not_valid_unicode_are_passed_over() {
 }
 
 /// F7: of two files with the same path key (NFC and NFD), only the canonical path that
-/// comes first byte-wise is processed; the other gets nothing.
+/// comes first byte-wise is processed; the other gets nothing. Only on Windows: APFS
+/// takes both spellings for the same name, so there is only one file.
+#[cfg(windows)]
 #[test]
 fn f7_of_two_files_with_the_same_path_key_the_first_byte_wise_is_processed() {
     let lib = Lib::build(|p| p.parser = Arc::new(FormatParser::new()), |i| i);

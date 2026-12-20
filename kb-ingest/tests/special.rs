@@ -1,16 +1,21 @@
 //! Hidden, system and lock files, files only available online, junctions and symbolic
 //! links over the real file system (H43 to H45, the counterparts of K49 to K54).
-#![cfg(windows)]
 
 mod common;
 
+#[cfg(windows)]
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::process::Command;
+#[cfg(windows)]
 use std::sync::Arc;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicU32, Ordering};
+#[cfg(windows)]
 use std::time::Duration;
 
 use common::*;
+#[cfg(windows)]
 use kb_core::*;
 
 fn lib() -> Lib {
@@ -18,6 +23,7 @@ fn lib() -> Lib {
 }
 
 /// The library keys of `rels`, sorted.
+#[cfg(windows)]
 fn lib_keys(lib: &Lib, rels: &[&str]) -> Vec<String> {
     lib.keys(rels)
 }
@@ -28,12 +34,16 @@ fn lib_keys(lib: &Lib, rels: &[&str]) -> Vec<String> {
 #[test]
 fn h43_1_hidden_system_and_lock_files_are_passed_over() {
     let lib = lib();
+    // Hidden and system exist only on Windows; elsewhere only the lock file is checked.
+    #[cfg(windows)]
     let skipped = [
         "W\\notizen.md",
         "W\\Versteckt\\faq.html",
         "W\\System\\schulung.pptx",
         "W\\~$budget.xlsx",
     ];
+    #[cfg(not(windows))]
+    let skipped = ["W\\~$budget.xlsx"];
     let others = [
         "W\\budget.xlsx",
         "W\\onboarding.docx",
@@ -42,9 +52,12 @@ fn h43_1_hidden_system_and_lock_files_are_passed_over() {
     ];
     lib.files(&skipped);
     lib.files(&others);
-    lib.attrib("W\\notizen.md", &["+H"]);
-    lib.attrib("W\\Versteckt", &["+H"]);
-    lib.attrib("W\\System", &["+S"]);
+    #[cfg(windows)]
+    {
+        lib.attrib("W\\notizen.md", &["+H"]);
+        lib.attrib("W\\Versteckt", &["+H"]);
+        lib.attrib("W\\System", &["+S"]);
+    }
     lib.set_watched(&["W"]);
     let run = lib.sync();
     let mentioned = run.mentioned();
@@ -60,6 +73,7 @@ fn h43_1_hidden_system_and_lock_files_are_passed_over() {
 
 /// H43 (2), K49 (2): a hidden and a system watched folder, and one below a hidden
 /// folder, are read normally.
+#[cfg(windows)]
 #[test]
 fn h43_2_hidden_or_system_watched_folders_are_read() {
     let lib = lib();
@@ -80,6 +94,7 @@ fn h43_2_hidden_or_system_watched_folders_are_read() {
 
 /// H43 (3), K53 (1), K53 (2), K49 (3): a file made hidden and a folder made system lose
 /// their documents; a file made visible again comes back.
+#[cfg(windows)]
 #[test]
 fn h43_3_files_made_hidden_or_system_are_removed_and_come_back_when_visible() {
     let lib = lib();
@@ -118,6 +133,7 @@ fn h43_3_files_made_hidden_or_system_are_removed_and_come_back_when_visible() {
 }
 
 /// K53 (7): a folder made hidden and unreadable loses its documents.
+#[cfg(windows)]
 #[test]
 fn h43_a_folder_made_hidden_and_unreadable_loses_its_documents() {
     let lib = lib();
@@ -132,6 +148,7 @@ fn h43_a_folder_made_hidden_and_unreadable_loses_its_documents() {
 }
 
 /// K53 (9): the exclusion of an existing hidden file stays.
+#[cfg(windows)]
 #[test]
 fn h43_the_exclusion_of_an_existing_hidden_file_stays() {
     let lib = lib();
@@ -150,12 +167,14 @@ fn h43_the_exclusion_of_an_existing_hidden_file_stays() {
 
 // ---------------------------------------------------------------- H44 (ADR 0174, 0191)
 
+#[cfg(windows)]
 fn online_failure(status: Option<&FileStatus>) -> bool {
     matches!(status, Some(FileStatus::Failed { kind: ErrorKind::Io, message })
         if message.contains("file content is only available online"))
 }
 
 /// H44: a new file only available online is not read and fails with `Io`, in every run.
+#[cfg(windows)]
 #[test]
 fn h44_a_new_file_only_available_online_is_not_read() {
     let lib = lib();
@@ -178,6 +197,7 @@ fn h44_a_new_file_only_available_online_is_not_read() {
 
 /// H44, K54: an indexed file that is now only online stays `Unchanged` without hashing,
 /// in a normal and a full run; changed, it fails with `Io` also in a full run.
+#[cfg(windows)]
 #[test]
 fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
     let lib = lib();
@@ -214,6 +234,7 @@ fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
 }
 
 /// H44, K54 (4): a failed or queued file only available online is no exception.
+#[cfg(windows)]
 #[test]
 fn h44_a_failed_or_queued_file_only_available_online_fails_with_io() {
     for status in [
@@ -245,6 +266,7 @@ fn h44_a_failed_or_queued_file_only_available_online_fails_with_io() {
 // ---------------------------------------------------------------- H45 (ADR 0175, 0188 to 0194)
 
 /// H45 (1), K50 (1): files behind a junction keep the path through it.
+#[cfg(windows)]
 #[test]
 fn h45_01_files_behind_a_junction_keep_the_path_through_it() {
     let lib = lib();
@@ -266,6 +288,7 @@ fn h45_01_files_behind_a_junction_keep_the_path_through_it() {
 
 /// H45 (2), K50 (2): a junction to an ancestor of its own folder is not entered, below
 /// a watched folder and in the target of another junction.
+#[cfg(windows)]
 #[test]
 fn h45_02_a_junction_to_its_own_ancestor_is_not_entered() {
     let lib = lib();
@@ -288,6 +311,7 @@ fn h45_02_a_junction_to_its_own_ancestor_is_not_entered() {
 }
 
 /// H45 (3), K50 (3): a junction to a subfolder of a watched folder is not entered.
+#[cfg(windows)]
 #[test]
 fn h45_03_a_junction_into_a_watched_folder_is_not_entered() {
     let lib = lib();
@@ -300,6 +324,7 @@ fn h45_03_a_junction_into_a_watched_folder_is_not_entered() {
 
 /// H45 (4), K50 (4): of two junctions to one target the smallest path key is entered,
 /// although the walk finds the other one first.
+#[cfg(windows)]
 #[test]
 fn h45_04_of_two_junctions_to_one_target_the_smallest_path_key_wins() {
     let lib = lib();
@@ -312,6 +337,7 @@ fn h45_04_of_two_junctions_to_one_target_the_smallest_path_key_wins() {
 }
 
 /// The volume GUID path of drive C: (`mountvol C: /L`), as a mounted drive is linked.
+#[cfg(windows)]
 fn volume_of_c() -> PathBuf {
     let output = Command::new("mountvol")
         .args(["C:", "/L"])
@@ -323,6 +349,7 @@ fn volume_of_c() -> PathBuf {
 
 /// H45 (5), K50 (5): a junction to a drive root and a mounted volume (a junction to a
 /// volume GUID path, as `mountvol` links a drive) are not entered.
+#[cfg(windows)]
 #[test]
 fn h45_05_a_drive_root_and_a_mounted_volume_are_not_entered() {
     let volume = volume_of_c();
@@ -360,6 +387,7 @@ fn h45_06_symbolic_links_are_not_followed() {
 }
 
 /// H45 (7), K53 (3): a junction replaced by a symbolic link loses its documents.
+#[cfg(windows)]
 #[test]
 fn h45_07_a_junction_replaced_by_a_symbolic_link_loses_its_documents() {
     let lib = lib();
@@ -377,6 +405,7 @@ fn h45_07_a_junction_replaced_by_a_symbolic_link_loses_its_documents() {
 
 /// H45 (8), K50 (7), K53 (8): documents below a missing or unreadable target stay, and no
 /// folder is reported unavailable.
+#[cfg(windows)]
 #[test]
 fn h45_08_documents_below_a_missing_or_unreadable_target_stay() {
     let lib = lib();
@@ -399,6 +428,7 @@ fn h45_08_documents_below_a_missing_or_unreadable_target_stay() {
 
 /// H45 (9): `watch` reads a change behind a junction without a restart, with the path
 /// through the junction.
+#[cfg(windows)]
 #[test]
 fn h45_09_watch_reads_changes_behind_a_junction() {
     let lib = Lib::build(|_| {}, |i| i.with_quiet_period(Duration::from_millis(200)));
@@ -433,6 +463,7 @@ fn h45_09_watch_reads_changes_behind_a_junction() {
 
 /// H45 (10), K50 (8): a watched folder that is a junction or a symbolic link is read;
 /// one whose target is missing is not found.
+#[cfg(windows)]
 #[test]
 fn h45_10_a_watched_folder_that_is_a_junction_or_link_is_read() {
     let lib = lib();
@@ -459,6 +490,7 @@ fn h45_10_a_watched_folder_that_is_a_junction_or_link_is_read() {
 
 /// H45 (11), K50 (9), K53 (5): a watched folder in a target is read only under its own
 /// path; registered later, its documents move there.
+#[cfg(windows)]
 #[test]
 fn h45_11_a_watched_folder_in_a_target_is_read_under_its_own_path() {
     let lib = lib();
@@ -482,6 +514,7 @@ fn h45_11_a_watched_folder_in_a_target_is_read_under_its_own_path() {
 }
 
 /// H45 (12), K50 (10): a target in an exclusion is not entered.
+#[cfg(windows)]
 #[test]
 fn h45_12_a_target_in_an_exclusion_is_not_entered() {
     let lib = lib();
@@ -496,6 +529,7 @@ fn h45_12_a_target_in_an_exclusion_is_not_entered() {
 
 /// H45 (13), K50 (11): of nested targets in one round the outer one is entered, although
 /// the walk finds the inner one first; every file once.
+#[cfg(windows)]
 #[test]
 fn h45_13_of_nested_targets_the_outer_one_is_entered() {
     let lib = lib();
@@ -512,6 +546,7 @@ fn h45_13_of_nested_targets_the_outer_one_is_entered() {
 
 /// H45 (14), K50 (12), K53 (6): an exclusion through one junction applies under another
 /// that is entered, and removes documents read there before.
+#[cfg(windows)]
 #[test]
 fn h45_14_an_exclusion_through_one_junction_applies_under_another() {
     let lib = lib();
@@ -538,6 +573,7 @@ fn h45_14_an_exclusion_through_one_junction_applies_under_another() {
 /// H45 (15), K50 (13): the attributes of the junction itself count; the clarification
 /// of K50: a target below a passed-over folder of an entered target is entered by the
 /// other rules, also deeper and below an unreadable folder.
+#[cfg(windows)]
 #[test]
 fn h45_15_the_attributes_of_the_junction_itself_count() {
     let lib = lib();
@@ -578,6 +614,7 @@ fn h45_15_the_attributes_of_the_junction_itself_count() {
 }
 
 /// H45 (16), K50 (14): a file only available online is no link; it is handled by H44.
+#[cfg(windows)]
 #[test]
 fn h45_16_a_file_only_available_online_is_no_link() {
     let lib = lib();
@@ -595,6 +632,7 @@ fn h45_16_a_file_only_available_online_is_no_link() {
 }
 
 /// H45 (17), K50 (15): a loop over three junctions ends and reads everything once.
+#[cfg(windows)]
 #[test]
 fn h45_17_a_loop_over_three_junctions_reads_everything_once() {
     let lib = lib();
@@ -620,6 +658,7 @@ fn h45_17_a_loop_over_three_junctions_reads_everything_once() {
 
 /// Four junctions across: `to_p_in` leads to `P\in`, in it `to_q` to `Q`; `to_q_in`
 /// leads to `Q\in`, in it `to_p` to `P`.
+#[cfg(windows)]
 fn across(to_p_in: &str, to_q_in: &str, to_q: &str, to_p: &str) -> (Lib, Vec<String>) {
     let lib = lib();
     lib.files(&[
@@ -639,6 +678,7 @@ fn across(to_p_in: &str, to_q_in: &str, to_q: &str, to_p: &str) -> (Lib, Vec<Str
 }
 
 /// H45 (18), K50 (16): four junctions across give exactly one result in any order.
+#[cfg(windows)]
 #[test]
 fn h45_18_four_junctions_across_give_one_result_in_any_order() {
     let (lib, library) = across("a", "b", "x", "y");
@@ -670,6 +710,7 @@ fn h45_18_four_junctions_across_give_one_result_in_any_order() {
 }
 
 /// K53 (4): a junction now pointing into a watched folder loses its documents.
+#[cfg(windows)]
 #[test]
 fn h45_a_junction_now_pointing_into_a_watched_folder_loses_its_documents() {
     let lib = lib();
@@ -689,6 +730,7 @@ fn h45_a_junction_now_pointing_into_a_watched_folder_loses_its_documents() {
 }
 
 /// K50 rule (1): an unreadable target is compared by its resolved path.
+#[cfg(windows)]
 #[test]
 fn h45_rule_1_an_unreadable_target_is_compared_by_its_resolved_path() {
     let lib = lib();
@@ -705,6 +747,7 @@ fn h45_rule_1_an_unreadable_target_is_compared_by_its_resolved_path() {
 }
 
 /// K50 rule (2): an unreadable target is compared with the resolved exclusions.
+#[cfg(windows)]
 #[test]
 fn h45_rule_2_an_unreadable_target_is_compared_with_resolved_exclusions() {
     let lib = lib();
@@ -726,6 +769,7 @@ fn h45_rule_2_an_unreadable_target_is_compared_with_resolved_exclusions() {
 }
 
 /// K51 (2): a watched folder whose path is not valid Unicode is available but not read.
+#[cfg(windows)]
 #[test]
 fn h45_a_watched_folder_whose_path_is_not_valid_unicode_is_not_read() {
     use std::os::windows::ffi::OsStringExt;
@@ -760,6 +804,7 @@ fn h45_a_new_file_never_takes_over_the_record_of_another_path() {
 
 /// The ingestor tells a junction from a symbolic link by the reparse tag: both are
 /// `is_symlink` for `DirEntry::file_type`.
+#[cfg(windows)]
 #[test]
 fn h45_junction_and_symbolic_link_look_alike_to_the_standard_library() {
     let lib = lib();
@@ -782,6 +827,7 @@ fn h45_junction_and_symbolic_link_look_alike_to_the_standard_library() {
 
 /// Opens the reparse point at `path` itself, with the default sharing, as another
 /// program or another run does while it looks at a junction.
+#[cfg(windows)]
 fn hold_reparse_point(path: &std::path::Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
@@ -795,6 +841,7 @@ fn hold_reparse_point(path: &std::path::Path) -> std::fs::File {
 
 /// H45, F13: a junction that another handle holds open is not taken for a symbolic
 /// link; its documents stay, and once it is free again the run reads it as before.
+#[cfg(windows)]
 #[test]
 fn h45_a_junction_held_open_by_another_handle_keeps_its_documents() {
     let lib = lib();
@@ -824,6 +871,7 @@ fn h45_a_junction_held_open_by_another_handle_keeps_its_documents() {
 
 /// H45, H28: two runs at once over twenty junctions, many times over, remove nothing
 /// (each run opens every junction to tell its kind).
+#[cfg(windows)]
 #[test]
 fn h45_two_runs_at_once_over_twenty_junctions_remove_nothing() {
     let lib = lib();
@@ -869,12 +917,14 @@ fn h45_two_runs_at_once_over_twenty_junctions_remove_nothing() {
 
 /// Failed attempt (counted from 1) at which the test releases the held junction: the
 /// fifth, so that only the sixth and last attempt of the check can succeed.
+#[cfg(windows)]
 const RELEASED_AT: u32 = 5;
 
 /// H45, F13: a junction held open for a moment (shorter than the retries of the check)
 /// is still told apart; the run reads a new file behind it (R8 of the review, B4 of the
 /// third review). Ten rounds, each with a new file. The handle is released by a hook at
 /// the fifth failed attempt, not after a wait, so the result does not depend on load.
+#[cfg(windows)]
 #[test]
 fn h45_a_junction_held_open_for_a_moment_is_read_after_a_retry() {
     let lib = lib();
@@ -913,8 +963,10 @@ fn h45_a_junction_held_open_for_a_moment_is_read_after_a_retry() {
 
 /// Takes away the right to read from the junction or link `path` itself (`/L`), and
 /// gives it back when dropped.
+#[cfg(windows)]
 struct DeniedLink(PathBuf);
 
+#[cfg(windows)]
 impl DeniedLink {
     fn new(path: PathBuf) -> Self {
         let output = Command::new("icacls")
@@ -927,6 +979,7 @@ impl DeniedLink {
     }
 }
 
+#[cfg(windows)]
 impl Drop for DeniedLink {
     fn drop(&mut self) {
         let _ = Command::new("icacls")
@@ -939,6 +992,7 @@ impl Drop for DeniedLink {
 /// H45, H12: a junction whose own rights forbid reading it cannot be told apart from a
 /// symbolic link; it counts as a folder that cannot be read, and its documents stay
 /// (R16 of the review).
+#[cfg(windows)]
 #[test]
 fn h45_a_junction_that_cannot_be_opened_keeps_its_documents() {
     let lib = lib();
@@ -967,6 +1021,7 @@ fn h45_a_junction_that_cannot_be_opened_keeps_its_documents() {
 /// same target, or into it, is not entered in this run. Case 1: `W\c` to the same
 /// target; case 2: `W\c` to a folder in it. Before the hold, `W\a` (the outer target or
 /// the smallest path key) is followed and `W\c` passed over.
+#[cfg(windows)]
 #[test]
 fn h45_19_a_junction_of_unknown_kind_holds_its_target() {
     for other in ["D\\X", "D\\X\\Sub"] {
@@ -1017,6 +1072,7 @@ fn h45_19_a_junction_of_unknown_kind_holds_its_target() {
 /// H45, K53: passing over goes first. A hidden junction is passed over even while
 /// another handle holds it open (its kind is then unknown); its documents leave the
 /// library (R5 of the review).
+#[cfg(windows)]
 #[test]
 fn h45_a_hidden_junction_held_open_is_passed_over_first() {
     let lib = lib();

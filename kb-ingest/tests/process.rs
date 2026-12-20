@@ -1,6 +1,5 @@
 //! Step 4 and 5 over real files: records, the shortcut, full runs, resuming, failures of
 //! single files and errors of the call (H14 to H24).
-#![cfg(windows)]
 
 mod common;
 
@@ -972,16 +971,25 @@ fn h22_a_rejected_record_also_removes_an_old_failed_record() {
 /// H23: a file of 0 bytes, a locked file, a file without read right.
 #[test]
 fn h23_empty_locked_and_unreadable_files_fail_alone() {
-    use std::os::windows::fs::OpenOptionsExt;
     let lib = Lib::new();
     lib.files(&["W\\notizen.md", "W\\budget.xlsx", "W\\schulung.pptx"]);
     lib.write("W\\faq.html", b"");
     lib.set_watched(&["W"]);
-    let _locked = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(lib.p("W\\budget.xlsx"))
-        .unwrap();
+    // Opening without sharing exists only on Windows; elsewhere the file is not locked
+    // and is read like any other.
+    #[cfg(windows)]
+    let _locked = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(lib.p("W\\budget.xlsx"))
+            .unwrap()
+    };
+    #[cfg(windows)]
+    let failing = ["W\\budget.xlsx", "W\\schulung.pptx"];
+    #[cfg(not(windows))]
+    let failing = ["W\\schulung.pptx"];
     lib.deny("W\\schulung.pptx");
     let run = lib.sync();
     assert!(
@@ -990,7 +998,9 @@ fn h23_empty_locked_and_unreadable_files_fail_alone() {
         run.results
     );
     assert!(indexed(run.status(&lib.p("W\\notizen.md"))));
-    for locked in ["W\\budget.xlsx", "W\\schulung.pptx"] {
+    #[cfg(not(windows))]
+    assert!(indexed(run.status(&lib.p("W\\budget.xlsx"))));
+    for locked in failing {
         let Some(FileStatus::Failed { kind, message }) = run.status(&lib.p(locked)) else {
             panic!("{locked}: {:?}", run.results)
         };
@@ -1177,17 +1187,24 @@ fn h24_error_texts_never_contain_file_content() {
         checked += messages.len();
     }
     // The texts formed by the ingestor itself: unreadable file, vector count, panic.
-    use std::os::windows::fs::OpenOptionsExt;
     let hooks = Arc::new(Hooks::default());
     let lib = format_lib(&hooks);
     lib.write("W\\gesperrt.md", SECRET.as_bytes());
     lib.write("W\\vektoren.md", SECRET.as_bytes());
     lib.set_watched(&["W"]);
-    let _locked = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(lib.p("W\\gesperrt.md"))
-        .unwrap();
+    // Locked on Windows; elsewhere, where opening without sharing does not exist,
+    // without read right.
+    #[cfg(windows)]
+    let _locked = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(lib.p("W\\gesperrt.md"))
+            .unwrap()
+    };
+    #[cfg(not(windows))]
+    lib.deny("W\\gesperrt.md");
     hooks.drop_vector.store(true, Ordering::SeqCst);
     let run = lib.sync();
     for name in ["W\\gesperrt.md", "W\\vektoren.md"] {

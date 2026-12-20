@@ -1,7 +1,6 @@
 //! H38, F8: a file written in pieces under `watch`. In a test binary of its own, so that
 //! no other test of the same process (such as the one with 5,000 files) takes the
 //! machine while the pieces are written.
-#![cfg(windows)]
 
 mod common;
 

@@ -1,5 +1,4 @@
 //! `watch` over real folders with shortened times (H34 to H41).
-#![cfg(windows)]
 
 mod common;
 

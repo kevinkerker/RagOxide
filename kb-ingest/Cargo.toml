@@ -38,5 +38,10 @@ tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-m
 # Creates the junctions of the tests.
 junction = { version = "=2.1.0", default-features = false }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Without default features notify 9.0.0 does not build on macOS: its FSEvents module is
+# compiled anyway and needs the crates of this feature (ADR 0298, tests on macOS).
+notify = { version = "=9.0.0", default-features = false, features = ["macos_fsevent"] }
+
 [lints]
 workspace = true

@@ -1,6 +1,5 @@
 //! The same sequence over the `MockIngestor` and over this crate gives the same
 //! library (H49).
-#![cfg(windows)]
 
 mod common;
 

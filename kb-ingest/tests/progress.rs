@@ -1,6 +1,5 @@
 //! Progress, results, callbacks, the shared queue and the limit of two files
 //! (H25 to H29).
-#![cfg(windows)]
 
 mod common;
 

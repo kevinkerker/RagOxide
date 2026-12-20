@@ -1,6 +1,5 @@
 //! The executor, memory and the files themselves (H46 to H48), and the measurements of
 //! H56 (ignored by default, run with `--ignored`).
-#![cfg(windows)]
 
 mod common;
 
@@ -141,6 +140,7 @@ fn h46_the_executor_is_never_blocked() {
 }
 
 /// Working set of this process in bytes, read with `tasklist`.
+#[cfg(windows)]
 fn working_set() -> u64 {
     let output = Command::new("tasklist")
         .args([
@@ -157,6 +157,17 @@ fn working_set() -> u64 {
     let field = text.trim().rsplit("\",\"").next().unwrap_or_default();
     let digits: String = field.chars().filter(char::is_ascii_digit).collect();
     digits.parse::<u64>().unwrap_or(0) * 1024
+}
+
+/// Resident set of this process in bytes, read with `ps`.
+#[cfg(not(windows))]
+fn working_set() -> u64 {
+    let output = Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.trim().parse::<u64>().unwrap_or(0) * 1024
 }
 
 /// Hashes a file of 512 MB (a full run over its indexed record) and samples the working
@@ -254,8 +265,11 @@ fn h48_the_ingestor_changes_no_file() {
         "D\\X\\ziel.md",
     ]);
     lib.write("W\\leer.md", b"");
-    lib.attrib("W\\notiz.txt", &["+H"]);
-    lib.junction("W\\j", "D\\X");
+    #[cfg(windows)]
+    {
+        lib.attrib("W\\notiz.txt", &["+H"]);
+        lib.junction("W\\j", "D\\X");
+    }
     lib.set_watched(&["W"]);
     let before = snapshot(&lib.root);
     lib.sync();

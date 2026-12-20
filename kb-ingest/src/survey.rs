@@ -384,9 +384,14 @@ mod tests {
 
     #[test]
     fn key_within_compares_whole_components() {
-        assert!(key_within(r"c:\w\a", r"c:\w"));
-        assert!(key_within(r"c:\w", r"c:\w"));
-        assert!(!key_within(r"c:\wa", r"c:\w"));
-        assert!(!key_within(r"c:\w", r"c:\w\a"));
+        let key = |windows: &str| {
+            kb_core::mock::fixtures::fixture_path(windows)
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert!(key_within(&key(r"c:\w\a"), &key(r"c:\w")));
+        assert!(key_within(&key(r"c:\w"), &key(r"c:\w")));
+        assert!(!key_within(&key(r"c:\wa"), &key(r"c:\w")));
+        assert!(!key_within(&key(r"c:\w"), &key(r"c:\w\a")));
     }
 }
