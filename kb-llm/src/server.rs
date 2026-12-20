@@ -40,7 +40,9 @@ pub(crate) struct Launch<'a> {
 }
 
 /// The command line of the server (F-F2). Without `-b` (ADR 0101), without `--metrics`
-/// and without any option that downloads; `-ngl 0` always (ADR 0160).
+/// and without any option that downloads; `-ngl 0` always (ADR 0160). `--temp`,
+/// `--top-p` and `--top-k` only for the values the model's entry sets (ADR 0254, ADR
+/// 0276).
 pub(crate) fn arguments(launch: &Launch<'_>, port: u16, key: &str) -> Vec<OsString> {
     let threads = launch.threads.to_string();
     let mut args: Vec<OsString> = vec![
@@ -78,6 +80,16 @@ pub(crate) fn arguments(launch: &Launch<'_>, port: u16, key: &str) -> Vec<OsStri
             "-ngld".into(),
             "0".into(),
         ]);
+    }
+    let sampling = &launch.files.sampling;
+    if let Some(temperature) = sampling.temperature {
+        args.extend(["--temp".into(), temperature.to_string().into()]);
+    }
+    if let Some(top_p) = sampling.top_p {
+        args.extend(["--top-p".into(), top_p.to_string().into()]);
+    }
+    if let Some(top_k) = sampling.top_k {
+        args.extend(["--top-k".into(), top_k.to_string().into()]);
     }
     args
 }
@@ -438,11 +450,13 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::config::Sampling;
 
     fn files(draft: bool) -> ModelFiles {
         ModelFiles {
             model: PathBuf::from(r"C:\Models\m\model.bin"),
             draft: draft.then(|| PathBuf::from(r"C:\Models\m\draft.bin")),
+            sampling: Sampling::default(),
         }
     }
 

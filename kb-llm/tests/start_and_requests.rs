@@ -1,5 +1,5 @@
 //! With the stand-in server: levels, construction, the command line, start and its
-//! failures, counting tokens and the request body (F07 to F10, F14 to F17, F22 to F24).
+//! failures, counting tokens and the request body (F07 to F10, F14 to F17, F22 to F24, F47).
 
 mod common;
 
@@ -203,7 +203,87 @@ async fn command_line_follows_f_f2() {
                     assert!(!has_arg(&start, absent), "{absent}");
                 }
             }
+            assert_sampling(&start, entry.temperature, entry.top_p, entry.top_k);
         }
+    }
+}
+
+/// The switches `--temp`, `--top-p` and `--top-k` of a start: each present with exactly
+/// the value of the entry if it sets one, absent otherwise (F47).
+fn assert_sampling(
+    start: &serde_json::Value,
+    temperature: Option<f32>,
+    top_p: Option<f32>,
+    top_k: Option<u32>,
+) {
+    let float = |name| arg(start, name).map(|v| v.parse::<f32>().unwrap());
+    assert_eq!(float("--temp"), temperature, "--temp");
+    assert_eq!(float("--top-p"), top_p, "--top-p");
+    assert_eq!(
+        arg(start, "--top-k").map(|v| v.parse::<u32>().unwrap()),
+        top_k,
+        "--top-k"
+    );
+    for (name, set) in [
+        ("--temp", temperature.is_some()),
+        ("--top-p", top_p.is_some()),
+        ("--top-k", top_k.is_some()),
+    ] {
+        let count = start["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| *a == name)
+            .count();
+        assert_eq!(count, usize::from(set), "{name}");
+    }
+}
+
+/// F47: the server starts with the sampling of the entry `answer_model(tier, level)`
+/// returns: all three values, only one of them, none. A `temperature` in the request
+/// still goes into the request body (F22).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sampling_switches_follow_the_entry() {
+    let cases = [
+        (Some(0.35), Some(0.85), Some(37)),
+        (Some(0.35), None, None),
+        (None, Some(0.85), None),
+        (None, None, Some(37)),
+        (None, None, None),
+    ];
+    for (temperature, top_p, top_k) in cases {
+        let setup = Setup::new();
+        let mut manifest = manifest();
+        let tier = HardwareTier::Supported;
+        let level = AnswerLevel::Fast;
+        let id = manifest.answer_model(tier, level).unwrap().id;
+        let entry = manifest.models.iter_mut().find(|m| m.id == id).unwrap();
+        entry.temperature = temperature;
+        entry.top_p = top_p;
+        entry.top_k = top_k;
+        manifest.validate().unwrap();
+        let generator = LlamaGenerator::new(GeneratorConfig::new(
+            manifest,
+            &setup.model_dir,
+            tier,
+            CONTEXT,
+            fake_server(),
+            4,
+        ))
+        .unwrap();
+        let request = GenerationRequest {
+            level,
+            messages: vec![user("Frage")],
+            max_tokens: None,
+            temperature: Some(0.25),
+        };
+        let (_, error) = run(&generator, request).await;
+        assert!(error.is_none());
+        let starts = setup.starts();
+        assert_eq!(starts.len(), 1);
+        assert_sampling(&starts[0], temperature, top_p, top_k);
+        let sent = setup.requests_to("/v1/chat/completions").pop().unwrap();
+        assert_eq!(sent["body"]["temperature"].as_f64(), Some(0.25));
     }
 }
 
