@@ -283,8 +283,8 @@ async fn a_file_fetched_by_another_process_is_io_and_its_part_stays_untouched() 
             )
             .await
         {
-            Err(kb_core::Error::Io(error)) => {
-                assert!(error.to_string().contains("another process"), "{error}")
+            Err(kb_core::Error::ResourceBusy(message)) => {
+                assert!(message.contains("another process"), "{message}")
             }
             other => panic!("{other:?}"),
         }

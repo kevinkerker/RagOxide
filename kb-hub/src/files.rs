@@ -15,7 +15,7 @@ use kb_core::{Error, Result};
 use tokio_util::sync::CancellationToken;
 
 use crate::cache::{ChecksumCache, Stamp};
-use crate::errors::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION, io_error, is_in_use};
+use crate::errors::{io_error, is_held, is_in_use};
 use crate::layout::{EXPECTED_SUFFIX, expected_file};
 use crate::options::WriteFault;
 
@@ -131,7 +131,7 @@ pub(crate) struct PartFile {
 impl PartFile {
     /// Opens or creates the partial file at `path` for the file `label` and writes
     /// `expected` next to it. A partial file kept for another checksum starts over.
-    /// Another process holding the file is `Error::Io`.
+    /// Another process holding the file is `Error::ResourceBusy` (ADR 0280).
     pub fn open(
         path: &Path,
         label: &str,
@@ -150,19 +150,11 @@ impl PartFile {
                 Ok(file) => break file,
                 // Another call removed the empty folder in between: create it again.
                 Err(e) if e.kind() == io::ErrorKind::NotFound && tries < 5 => tries += 1,
-                Err(e)
-                    if matches!(
-                        e.raw_os_error(),
-                        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
-                    ) =>
-                {
+                Err(e) if is_held(&e) => {
                     if start.elapsed() >= IN_USE_RETRY {
-                        return Err(Error::Io(io::Error::new(
-                            io::ErrorKind::ResourceBusy,
-                            format!(
-                                "{label}: the file is being fetched by another process ({})",
-                                path.display()
-                            ),
+                        return Err(Error::ResourceBusy(format!(
+                            "{label}: the file is being fetched by another process ({})",
+                            path.display()
                         )));
                     }
                     thread::sleep(Duration::from_millis(50));
@@ -326,13 +318,15 @@ fn remove_empty_parents(path: &Path, stop: &Path) {
 /// Deletes a damaged file under its target name (F-D14).
 pub(crate) fn remove_damaged(path: &Path, label: &str) -> Result<()> {
     retry_in_use(|| fs::remove_file(path)).map_err(|e| {
-        Error::Io(io::Error::new(
-            e.kind(),
-            format!(
-                "{label}: the damaged file {} cannot be deleted: {e}",
-                path.display()
-            ),
-        ))
+        let message = format!(
+            "{label}: the damaged file {} cannot be deleted: {e}",
+            path.display()
+        );
+        if is_held(&e) {
+            Error::ResourceBusy(message)
+        } else {
+            Error::Io(io::Error::new(e.kind(), message))
+        }
     })
 }
 

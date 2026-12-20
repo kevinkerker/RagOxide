@@ -964,7 +964,7 @@ pub fn url_path(model: &str, file: &str) -> String {
 /// The manifest of `models`, validated.
 pub fn manifest(models: &[ModelDef]) -> ModelManifest {
     let manifest = ModelManifest {
-        schema_version: 4,
+        schema_version: 5,
         runtimes: Vec::new(),
         models: models
             .iter()
@@ -978,6 +978,10 @@ pub fn manifest(models: &[ModelDef]) -> ModelManifest {
                 dimension: (m.role == ModelRole::Embedding).then_some(8),
                 mtp_draft: m.mtp.as_ref().map(|(d, _)| d.clone()),
                 mtp_tiers: m.mtp.as_ref().map(|(_, t)| t.clone()).unwrap_or_default(),
+                min_relevance: (m.role == ModelRole::Reranker).then_some(0.1),
+                temperature: None,
+                top_p: None,
+                top_k: None,
                 license: "MIT".to_owned(),
                 source: "test".to_owned(),
                 files: m
