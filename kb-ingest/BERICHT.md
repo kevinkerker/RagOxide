@@ -857,7 +857,7 @@ Unter Windows sind es jetzt 126 Tests in `kb-ingest` (der Einheitentest zu `is_v
 - **Netzlaufwerke, FAT-Laufwerke, Ruhezustand:** nicht getestet, kein solches Laufwerk im Test. Steht unter „Bekannte Grenzen“ im README.
 - **Überlauf der Windows-Überwachung:** Er lässt sich nicht gezielt auslösen. Der Pfad „Meldungen verloren“ ist über `pause_reports` (H41) und den Test mit 5.000 Dateien belegt, nicht über eine echte Überlaufmeldung.
 - **macOS:** gebaut und getestet seit dem Abgleich mit ADR 0298 (Abschnitt „Abgleich mit `main` und macOS“); 38 Tests prüfen Windows-Eigenheiten und laufen nur unter Windows. Linux: nicht gebaut und nicht getestet (ADR 0056).
-- **Windows nach dem Abgleich mit ADR 0298:** auf dem Mac nur übersetzt und mit clippy geprüft, nicht ausgeführt; der Testlauf unter Windows steht aus.
+- **Windows nach dem Abgleich mit ADR 0298:** in der CI (Lauf 50617771885, 2026-12-20) grün: `kb-ingest` 126 bestanden, 1 ignoriert.
 - **`cargo deny check`:** bis zur vierten Nacharbeit lokal nicht installiert; nach Fassung 5 gelaufen und grün (siehe dort).
 - **Zeitgrenzen bei Fremdlast über 50 %:** entfallen nach ADR 0258, 0294 und 0297; in diesen Läufen ist nur das Verhalten geprüft.
 - **N6-3, symbolischer Link als `Unknown`:** Ein gesperrter symbolischer Link mit dem kleinsten `path_key` belegt das Ziel einer Junction; ADR 0259 deckt das ab. Nicht getestet, denn der Test bräuchte einen symbolischen Link, der exklusiv offen gehalten wird.
@@ -882,7 +882,7 @@ Außerdem:
 
 - **H38:** Geprüft ist der Beginn der Verarbeitung nach ADR 0285. Das Schreiben der 5.000 Dateien dauert auf diesem Rechner 2,0 bis 2,4 s, unter voller Last bis 7,8 s (Auslegung 10); daran hängt kein Kriterium mehr.
 - **Kandidaten an `kb-core`:** siehe Abschnitt „Änderungsantrag an `kb-core`“, beide zur Entscheidung des Inhabers, keiner bindet H.
-- **Unabhängige Prüfung:** Der erste Durchgang ergab FAIL (B1, B2), der zweite FAIL (B3), der dritte FAIL (B4, dazu N5). Der vierte bestätigte B4 und N5 für einen Lauf und fand die Testlücken NB1 und NB2, nachgezogen nach dem vierten Durchgang. Der sechste ergab FAIL mit dem geringen Befund B6-1, behoben nach dem 6. Durchgang. Eine erneute Prüfung steht aus (ADR 0006).
+- **Unabhängige Prüfung:** Der erste Durchgang ergab FAIL (B1, B2), der zweite FAIL (B3), der dritte FAIL (B4, dazu N5). Der vierte bestätigte B4 und N5 für einen Lauf und fand die Testlücken NB1 und NB2, nachgezogen nach dem vierten Durchgang. Der sechste ergab FAIL mit dem geringen Befund B6-1, behoben nach dem 6. Durchgang. Der siebte (2026-12-20, mit dem Abgleich nach ADR 0298) ergab PASS.
 - **Basis des Branches:** `main` ist hineingemerged (zuletzt Stand 4ab807f, ADR 0298). Außerhalb von `kb-ingest/` ändert der Branch nur `Cargo.lock`.
 
 ## Aufgeräumt
