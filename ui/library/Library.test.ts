@@ -953,6 +953,7 @@ test("L29 the kinds in the test are all the kinds there are", () => {
     model_missing: true,
     generator: true,
     store: true,
+    resource_busy: true,
     config: true,
     io: true,
   };

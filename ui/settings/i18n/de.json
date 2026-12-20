@@ -100,6 +100,7 @@
       "model_missing": "Ein Modell fehlt.",
       "generator": "Interner Fehler beim Bereitstellen der Modelle.",
       "store": "Interner Fehler beim Bereitstellen der Modelle.",
+      "resource_busy": "Eine Modelldatei wird gerade von einem anderen Programm verwendet.",
       "config": "Interner Fehler beim Bereitstellen der Modelle.",
       "io": "Eine Datei ließ sich nicht lesen oder schreiben."
     },

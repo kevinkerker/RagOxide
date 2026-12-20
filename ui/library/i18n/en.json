@@ -53,6 +53,7 @@
       "model_missing": "Internal error while checking the folder.",
       "generator": "Internal error while checking the folder.",
       "store": "Internal error while checking the folder.",
+      "resource_busy": "Another program is using the folder right now. Try again later.",
       "config": "Internal error while checking the folder.",
       "io": "Unreachable or no access: the drive is disconnected, the computer is not on the network, or you lack the permission."
     }
@@ -79,6 +80,7 @@
     "model_missing": "A model is missing. Open the setup and provide the models.",
     "generator": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
     "store": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
+    "resource_busy": "Another program is using the file right now. Close it there and try again.",
     "config": "Internal error while reading. Try again; if it stays, pass on the technical text under “Details”.",
     "io": "The file could not be read; the app tries again by itself at every synchronisation. Possible causes: the file is open or locked, you lack access, or its content is only available online. Then “Always keep on this device” in Explorer helps."
   },
