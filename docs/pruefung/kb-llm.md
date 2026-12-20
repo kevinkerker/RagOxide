@@ -339,3 +339,70 @@ Alle im Worktree mit `CARGO_BUILD_JOBS=6`.
 - F31 (kein Fenster), F33 und F34 (Netz): nicht wiederholt. Die Nacharbeit ändert daran nichts außer dem Ort, an dem der Start läuft; `creation_flags` und Host stehen unverändert in `spawn_process`.
 - Messprotokoll F38: nicht wiederholt.
 - Der Workspace-Clippy prüfte die anderen Crates nur aus dem Cache.
+
+# Prüfbericht Paket F (kb-llm), Nacharbeit nach `kb-core` Fassung 13
+
+## Prüfdurchgang Nacharbeit (2026-12-20)
+
+Geprüft: Branch `paket-f-nacharbeit`, Kopf b5cbd3c (der Auftrag nannte 62bc1f8; dieses Objekt gibt es im Repo nicht, b5cbd3c ist gleich `origin/paket-f-nacharbeit` und der Stand des CI-Laufs). Diff `git diff origin/main...HEAD`: `kb-llm/src/config.rs`, `kb-llm/src/server.rs`, `kb-llm/tests/start_and_requests.rs`, `kb-llm/README.md`, `kb-llm/BERICHT.md`, `docs/todo.md`. Grundlage: `docs/abnahme-kb-llm.md` (F-F2, F-F3, F04, F09, F22, F44, F47), ADR 0196, 0254, 0276. Geprüft auf macOS; der Prüfer hat nichts gebaut und nichts korrigiert.
+
+### Gesamtergebnis
+
+**PASS** für F09, F22, F44 und F47, jeweils für den Teil, der mit dem Ersatzserver prüfbar ist. Die Teile mit dem echten `llama-server` `b12359` unter Windows sind NICHT TESTBAR (siehe unten). Keine Blocker.
+
+### Kriterien
+
+| Kriterium | Thema | Ergebnis | Beleg |
+|---|---|---|---|
+| F04 | keine Werte und Modellnamen im Code | PASS | Suche in `kb-llm/src` nach den ganzen Wörtern `gemma`, `qwen`, `gguf`, `b12359`, `huggingface`, `unsloth` (ohne Groß- und Kleinschreibung) und nach 40- und 64-stelligen Hexfolgen: kein Treffer. Keine Sampling-Werte im Code; `config.rs` übernimmt nur `entry.temperature`, `entry.top_p`, `entry.top_k` des Eintrags aus `answer_model(tier, level)`, `server.rs` verzweigt nicht nach Modell. |
+| F09 | Kommandozeile nach F-F2 | PASS (Ersatzserver); echter Server mit `LLAMA_ARG_HOST` NICHT TESTBAR | `command_line_follows_f_f2` prüft für alle Stufen beider Hardware-Stufen zusätzlich `--temp`, `--top-p`, `--top-k` gegen den Eintrag in `models.toml` (Wert und Anzahl). Die übrigen Prüfungen nach F-F2 sind unverändert. Gegenproben M1 bis M5, M7 bis M9 fangen. |
+| F22 | Anfrage-Body | PASS (Ersatzserver); `max_tokens` 5 mit echtem Server NICHT TESTBAR | `the_request_carries_the_messages_unchanged` und der Einheitentest `body_has_the_fields_of_f_f3` grün; `sampling_switches_follow_the_entry` prüft, dass eine `temperature` 0,25 der Anfrage neben den Startschaltern im Body steht. Gegenprobe M10 macht alle drei rot. |
+| F44 | README | PASS | `kb-llm/README.md` nennt `[--temp <temperature>] [--top-p <top_p>] [--top-k <top_k>]` im Start und eine Tabellenzeile mit Herkunft (`answer_model(tier, level)`), „je nur, wenn gesetzt“, Standard des Servers ohne Wert, ADR 0196/0254/0276, K59, und dass eine `temperature` der Anfrage für diese Anfrage vor dem Startwert gilt. Werte stehen nicht im README, nur der Hinweis auf `models.toml`. Die übrigen Punkte von F44 sind unverändert (erster Durchgang). |
+| F47 | Sampling je Antwortmodell | PASS (Ersatzserver); Wirkung im echten Server NICHT TESTBAR | `sampling_switches_follow_the_entry`: Manifest des Repos, Eintrag für `Fast` auf `Supported` geändert, nach `validate`; Fälle alle drei (0.35/0.85/37), nur `temperature`, nur `top_p`, nur `top_k`, keiner. Je Fall genau ein Start, Wert und Anzahl jedes Schalters (genau einmal bzw. gar nicht). Werte aus dem Eintrag von `answer_model(tier, level)`. README (F44) und Bericht mit Werten je Antwortmodell vorhanden; Gegenproben unten. |
+
+**Abgleich Bericht und `models.toml`:** Die Tabelle in `kb-llm/BERICHT.md` stimmt mit `models.toml` überein: `gemma-4-e2b` (`fast`, `supported`/`below_minimum`), `gemma-4-e4b` (`balanced`, `supported`), `gemma-4-12b` (`thorough`, `supported`) je `temperature = 1.0`, `top_p = 0.95`, `top_k = 64`; `qwen3.5-4b` (`fast`, Vorzug 2, `supported`/`below_minimum`) `0.7`, `0.8`, `20`. Die Angabe `--temp 1` statt `1.0` entspricht `Display` von `f32`.
+
+### Gegenproben
+
+Alle im Worktree, je Mutation nur `cargo test -p kb-llm --test start_and_requests` (bei M10 zusätzlich `--lib`), danach `git checkout` der Datei. Endkontrolle: SHA-256 von `server.rs`, `config.rs`, `protocol.rs` gleich vorher, `git status --porcelain` leer.
+
+| # | Mutation | Ergebnis |
+|---|---|---|
+| M1 | alle drei `args.extend` für das Sampling entfernt | rot: `sampling_switches_follow_the_entry`, `command_line_follows_f_f2` (`--temp` left `None`) |
+| M2 | nur `--temp` entfernt | rot: beide Tests (`--temp`) |
+| M3 | nur `--top-p` entfernt | rot: beide Tests (`--top-p`) |
+| M4 | nur `--top-k` entfernt | rot: beide Tests (`--top-k`) |
+| M5 | in `config.rs` `temperature` und `top_p` vertauscht | rot: beide Tests (`--temp` left `Some(0.95)`) |
+| M6 | `--top-k` immer, ohne Wert 40 | rot: `sampling_switches_follow_the_entry` (`--top-k` left `Some(40)`); `command_line_follows_f_f2` grün, weil jeder Antwortmodell-Eintrag in `models.toml` `top_k` setzt (erwartbar) |
+| M7 | `sampling: Sampling::default()` statt der Werte des Eintrags | rot: beide Tests |
+| M8 | Schalternamen `--temp` und `--top-p` vertauscht | rot: beide Tests |
+| M9 | `--temp` doppelt angehängt | rot: beide Tests (Anzahl 2) |
+| M10 | `temperature` der Anfrage nicht in den Body | rot: `sampling_switches_follow_the_entry`, `the_request_carries_the_messages_unchanged`, `protocol::tests::body_has_the_fields_of_f_f3` |
+
+Nicht als Mutation ausgeführt: Werte aus einem anderen Eintrag als dem von `answer_model` (etwa dem Ausweichmodell). Der Test ändert nur den gewählten Eintrag auf 0.35/0.85/37; jeder andere Eintrag hat andere Werte, M7 zeigt, dass ein Abweichen davon rot wird.
+
+### Prüfbefehle mit Zahlen (macOS, 2026-12-20)
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Exit 0 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | Exit 0 |
+| `cargo test --workspace --locked --no-fail-fast` | 884 grün, 1 rot, 4 ignoriert, 3:18 min. Rot: `kb-hub` `concurrency` `overlapping_calls_share_every_file_and_a_cancel_ends_only_its_own_call` („both report the shared file“, `concurrency.rs:377`), bekannter Timing-Flake, `kb-hub` vom Diff nicht berührt. Einzeln wiederholt: 3 von 3 grün. |
+| `cargo test --locked -p kb-llm`, zweimal | je 65 grün: Einheitentests 15, `lifecycle` 12 (macOS ohne Windows-Tests), `mock_comparison` 2, `real_server` 7 (übersprungen), `start_and_requests` 16, `streams` 13 |
+| CI-Lauf 50636469360 (`gh run view`) | `success`, Push auf `paket-f-nacharbeit`, `headSha` b5cbd3c, Windows Server 2025. Job „fmt, clippy, test, deny“ grün (16 min 16 s, mit `cargo fmt`, `clippy --all-features`, `cargo test`, `cargo deny check`): 945 grün, 0 rot, 4 ignoriert; `command_line_follows_f_f2`, `sampling_switches_follow_the_entry`, `arguments_follow_f_f2` grün. Job „ui …“ grün. Die drei vorigen Läufe des Branches sind abgebrochen (durch neuere Pushes ersetzt). |
+
+### Blocker, Vorschläge, Kleinigkeiten
+
+**Blocker:** keine.
+
+**Kleinigkeiten**
+- **K10:** Der Bericht nennt für macOS 885 grüne Tests ohne Wiederholung; hier 884 plus der bekannte Flake in `kb-hub`. Kein Befund gegen F.
+- **K11:** Die Werte gehen in der kürzesten Form von `f32` an den Server (`1`, `0.95`). Dass `b12359` diese Form und die drei Schalter annimmt, ist nicht gegen den echten Server belegt (auch nicht im Bericht); die Kommentare in `models.toml` beziehen sich auf `--help` von Build 12977, nicht auf `b12359`.
+
+### Nicht geprüft (NICHT TESTBAR)
+
+- Start des echten `llama-server` `b12359` mit `--temp`, `--top-p`, `--top-k` (`real_server.rs`): braucht den Windows-Build und die Modelle; auf dem Mac nicht vorhanden. Damit auch nicht, ob `b12359` die Schalter kennt und die Werte wirken.
+- F09, echter Server mit `LLAMA_ARG_HOST=0.0.0.0`, und F22, `max_tokens` 5 ergibt höchstens 5 Token: nur mit echtem Server unter Windows; die Nacharbeit ändert daran nichts, der Stand des ersten Durchgangs gilt.
+- Windows-spezifische Tests von `lifecycle` lokal: unter macOS ausgenommen; in der CI auf Windows grün.
+- Wirkung des Sampling auf die Antworten: Sache von `kb-eval` (Phase 2).
