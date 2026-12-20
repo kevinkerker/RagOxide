@@ -33,6 +33,7 @@ Modell und Drafter kommen aus `ModelManifest::answer_model(tier, level)`: das Mo
 llama-server.exe -m <Modell> -c <context_tokens> -t <Threads> -tb <Threads> -ngl 0 -np 1
   --cache-ram 0 --host 127.0.0.1 --port <freier Port> --no-webui --api-key <Schlüssel> --no-slots
   [--model-draft <Drafter> --spec-type draft-mtp --spec-draft-n-max 4 -ngld 0]
+  [--temp <temperature>] [--top-p <top_p>] [--top-k <top_k>]
 ```
 
 | Schalter | Grund |
@@ -49,6 +50,7 @@ llama-server.exe -m <Modell> -c <context_tokens> -t <Threads> -tb <Threads> -ngl
 | `--api-key` | Schlüssel je Start, 32 Zufallsbytes als Hex; ohne ihn sind nur `/health` und `/v1/health` offen |
 | `--no-slots` | schaltet `/slots` ab, das in `b12359` standardmäßig offen ist |
 | `--spec-type draft-mtp --spec-draft-n-max 4` | Multi-Token Prediction mit dem Drafter, wie gemessen (ADR 0063) |
+| `--temp`, `--top-p`, `--top-k` | Sampling des Antwortmodells nach seiner Modellkarte: `temperature`, `top_p` und `top_k` aus dem Eintrag, den `answer_model(tier, level)` liefert, je nur, wenn gesetzt; ohne Wert gilt der Standard des Servers (ADR 0196, ADR 0254, ADR 0276, K59). Die Werte stehen nur in `models.toml`, nicht im Code. Eine `temperature` in `GenerationRequest` geht weiter in die Anfrage und gilt für diese Anfrage vor dem Startwert (F-F3, F22). |
 
 Nicht gesetzt: `-b` (Standard-Batchgröße, ADR 0101), `--metrics`, keine Option, die etwas herunterlädt. Variablen, deren Name mit `LLAMA_` beginnt (ohne Rücksicht auf Groß- und Kleinschreibung, darunter `LLAMA_ARG_*`, `LLAMA_API_KEY`, `LLAMA_SERVER_SLOTS_DEBUG`), werden aus der Umgebung des Servers entfernt: Eine solche Variable setzt sonst jede Option, die die Kommandozeile nicht nennt.
 

@@ -1,6 +1,27 @@
 # Bericht Paket F (`kb-llm`)
 
-Stand 2026-11-27, nach der Nacharbeit zum ersten Prüfdurchgang (`docs/pruefung/kb-llm.md`: FAIL in F05 und F46). Gebaut gegen `docs/abnahme-kb-llm.md`, Fassung 2, auf dem Branch `paket-f-kb-llm`, Basis `main` bb7257b (`kb-core` Fassung 11), nicht committet. Die Änderung des Projektmanagers in `tests/start_and_requests.rs` (Schlüssel vor dem Vergleich sortiert, wegen `serde_json/preserve_order` im Workspace-Bau) ist erhalten.
+Stand 2026-12-20 mit der Nacharbeit nach `kb-core` Fassung 13 (F47, Abschnitt unten). Der übrige Bericht ist vom 2026-11-27, nach der Nacharbeit zum ersten Prüfdurchgang (`docs/pruefung/kb-llm.md`: FAIL in F05 und F46). Gebaut gegen `docs/abnahme-kb-llm.md`, Fassung 2, auf dem Branch `paket-f-kb-llm`, Basis `main` bb7257b (`kb-core` Fassung 11), nicht committet. Die Änderung des Projektmanagers in `tests/start_and_requests.rs` (Schlüssel vor dem Vergleich sortiert, wegen `serde_json/preserve_order` im Workspace-Bau) ist erhalten.
+
+## Nacharbeit nach `kb-core` Fassung 13 (F47), 2026-12-20
+
+Branch `paket-f-nacharbeit`, Basis `kb-core-fassung-13` (4dcada5), weil F47 die Felder aus K59 braucht; `kb-core` ist nicht geändert. Gebaut und getestet auf macOS (ADR 0298).
+
+- **F47:** `llama-server` startet jede Stufe zusätzlich mit `--temp`, `--top-p` und `--top-k` aus `temperature`, `top_p` und `top_k` des Eintrags, den `answer_model(tier, level)` liefert, je nur, wenn gesetzt (ADR 0196, ADR 0254, ADR 0276). `config.rs` übernimmt die Werte in `ModelFiles::sampling` (neuer Typ `Sampling`), `server.rs` hängt die Schalter am Ende der Kommandozeile an (Werte über `Display` von `f32`, also kürzeste eindeutige Form, z. B. `1`, `0.95`). Im Code stehen keine Werte und keine Modellnamen (F04).
+- **F22 unverändert:** Eine `temperature` in `GenerationRequest` geht weiter in den Body der Anfrage und gilt für diese Anfrage vor dem Startwert.
+- **Tests:** `sampling_switches_follow_the_entry` (Ersatzserver, Manifest des Repos mit geändertem Eintrag für `Fast` auf `Supported`, nach `validate`): alle drei Werte, nur `temperature`, nur `top_p`, nur `top_k`, keiner; geprüft werden Wert und Anzahl jedes Schalters (genau einmal oder gar nicht) und dass die `temperature` 0,25 der Anfrage im Body steht. `command_line_follows_f_f2` (F09) prüft zusätzlich die Schalter gegen die Einträge aus `models.toml` für alle Stufen beider Hardware-Stufen. Der Einheitentest `arguments_follow_f_f2` bleibt ohne Sampling (keine Schalter).
+- **Gegenprobe:** Alle drei `args.extend` für die Schalter auskommentiert: `sampling_switches_follow_the_entry` und `command_line_follows_f_f2` rot (`--temp`: left `None`, right `Some(0.35)` bzw. `Some(1.0)`). Einzeln nur `--top-p` bzw. nur `--top-k` entfernt: `sampling_switches_follow_the_entry` rot mit `--top-p` bzw. `--top-k`. Datei danach aus einer Kopie zurückgesetzt.
+- **Läufe (macOS, 2026-12-20):** `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` und `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` sauber; `cargo test --workspace --locked` 885 grün, 0 rot, 4 ignoriert, ohne Wiederholung. `kb-llm` allein 65 grün: 15 Einheitentests, `lifecycle` 12 (unter macOS ohne die Windows-Tests), `mock_comparison` 2, `real_server` 7 (übersprungen, bestehen), `start_and_requests` 16, `streams` 13.
+- **Werte je Antwortmodell aus `models.toml`** (Stand dieses Branches):
+
+  | Eintrag | Stufe | Hardware-Stufen | `--temp` | `--top-p` | `--top-k` |
+  | --- | --- | --- | --- | --- | --- |
+  | `gemma-4-e2b` | `fast` | `supported`, `below_minimum` | 1 | 0.95 | 64 |
+  | `gemma-4-e4b` | `balanced` | `supported` | 1 | 0.95 | 64 |
+  | `gemma-4-12b` | `thorough` | `supported` | 1 | 0.95 | 64 |
+  | `qwen3.5-4b` (Ausweichmodell, Vorzug 2, wird nie gewählt) | `fast` | `supported`, `below_minimum` | 0.7 | 0.8 | 20 |
+
+- **Nicht geprüft:** der echte Server mit den neuen Schaltern (`real_server.rs` braucht den Windows-Build `b12359` und die Modelle; auf dem Mac nicht vorhanden). Dass `b12359` `--temp`, `--top-p` und `--top-k` kennt, ist nicht gegen sein `--help` geprüft; es sind Standardschalter von `llama-server`. Die Wirkung auf die Antworten ist Sache von `kb-eval` (Phase 2).
+- **Folge für Paket I:** Nach ADR 0254 darf `kb-rag` die Temperatur nicht mehr je Anfrage überschreiben; die Konstante nach F-I4 ist nachzuziehen (`docs/todo.md`).
 
 ## Nacharbeit 2026-11-27
 
@@ -51,7 +72,7 @@ Die Tests mit echtem Server prüfen vorher `llama-server.exe`, `llama-server-imp
 | F06 | erfüllt | `description` und Doc-Kommentar von `lib.rs` nennen nur `Generator`, Zählen über `Generator::count_tokens` |
 | F07 | erfüllt | `check_level_looks_only_at_the_files`: angebotene Stufen, fehlende Datei, Ordner statt Datei, Drafter nur auf `Supported`, `InvalidInput` für nicht angebotene Stufen, Text mit Stufe |
 | F08 | erfüllt | drei Aufrufe unter 10 ms im Test; nur `is_file()`; gleiche Kategorien wie `MockGenerator::offering`/`without_model`. Mit den echten Modellen ebenso nur Metadaten (nicht eigens gemessen) |
-| F09 | erfüllt | `command_line_follows_f_f2` (alle Stufen beider Hardware-Stufen, Pfade ohne `\\?\`, kein `-b`, `--metrics`, `-hf`), `llama_variables_do_not_reach_the_server` (Kindprozess mit `LLAMA_ARG_HOST`, `LLAMA_API_KEY`, `llama_arg_port`, `LLAMA_SERVER_SLOTS_DEBUG`: Ersatzserver sieht keine), echter Server mit `LLAMA_ARG_HOST=0.0.0.0` hört nur auf `127.0.0.1` (`child_real_host_variable`) |
+| F09 | erfüllt | `command_line_follows_f_f2` (alle Stufen beider Hardware-Stufen, seit der Nacharbeit F47 auch `--temp`, `--top-p`, `--top-k` gegen den Eintrag, Pfade ohne `\\?\`, kein `-b`, `--metrics`, `-hf`), `llama_variables_do_not_reach_the_server` (Kindprozess mit `LLAMA_ARG_HOST`, `LLAMA_API_KEY`, `llama_arg_port`, `LLAMA_SERVER_SLOTS_DEBUG`: Ersatzserver sieht keine), echter Server mit `LLAMA_ARG_HOST=0.0.0.0` hört nur auf `127.0.0.1` (`child_real_host_variable`) |
 | F10 | erfüllt | `generate_returns_before_the_model_is_loaded`: Strom nach unter 100 ms bei 2 s `503`, `StartingModel` zuerst, `ReadingSources` erst nach rund 2 s |
 | F11 | erfüllt | `one_server_at_a_time`: 10 Wechsel, laufende Zählung der Prozesse (höchstens 1), keine Überlappung laut Sperrdatei; `count_tokens` in anderer Stufe lädt still, folgendes `generate` ohne `StartingModel`. Neu `the_old_server_ends_before_the_new_one_starts` (V2), fängt G9 |
 | F12 | erfüllt | `a_switch_waits_for_running_streams`: Strom in `Fast` endet vollständig, danach lädt `Balanced`; nach Abbruch Wechsel in unter 1 s, obwohl der Ersatzserver den Slot noch 5 s hält |
@@ -86,9 +107,10 @@ Die Tests mit echtem Server prüfen vorher `llama-server.exe`, `llama-server-imp
 | F41 | erfüllt lokal, CI offen | alle Läufe unten grün, auch die Workspace-Läufe; CI nicht gelaufen (kein Push) |
 | F42 | erfüllt | jede Zusage hat einen Test über die Methoden des Traits; Gegenproben unten |
 | F43 | erfüllt | `robust_against_invalid_answers_and_odd_input` (1 MB, NUL, Emoji, Steuerzeichen der Schreibrichtung; drei ungültige Antworten → `Err(Generator)`), `many_alternating_calls_leave_nothing_behind`: 100 abwechselnde Aufrufe in zwei Stufen, danach kein Prozess, Handles 124 → 124, Threads 9 → 7 |
-| F44 | erfüllt | `README.md` |
+| F44 | erfüllt | `README.md`; seit F47 mit `--temp`, `--top-p`, `--top-k` in Start und Tabelle |
 | F45 | erfüllt | dieser Bericht |
 | F46 | erfüllt | Suche nach Werkzeug-, Benutzer- und Temp-Pfaden ohne Treffer; alle Dateien UTF-8 ohne BOM mit LF. Testordner: `Setup` wartet vor dem Entfernen auf das Ende der Ersatzserver; Beleg: 86 Ordner vor und 86 nach zwei Läufen aller vier Testdateien mit Ersatzserver; Gegenprobe ohne das Warten: 86 → 88 nach einem Lauf von `start_and_requests`. Danach alle 88 alten Ordner entfernt |
+| F47 | erfüllt (Nacharbeit 2026-12-20) | `sampling_switches_follow_the_entry` (alle drei, je einer, keiner; `temperature` der Anfrage im Body), `command_line_follows_f_f2` gegen `models.toml`; Gegenprobe rot; Werte je Modell oben; echter Server nicht geprüft |
 
 ## Gegenproben (F42)
 
@@ -105,6 +127,7 @@ Je Regel eine Stelle im Code verändert, den fangenden Test laufen lassen, Datei
 | `Err(Generator)` als letztes Element nach Absturz | Verbindungsfehler im Strom als normales Ende | `a_crash_ends_the_stream_and_the_next_call_restarts` | gefangen |
 | ein Server zur Zeit | alten Server beim Wechsel nicht beenden | `one_server_at_a_time` | gefangen (Test hängt, weil die zweite Instanz die Sperre nicht bekommt; nach 600 s beendet) |
 | Drafter je Hardware-Stufe | Drafter-Schalter immer | `command_line_follows_f_f2` | gefangen |
+| Sampling je Eintrag (F47) | `--temp`, `--top-p`, `--top-k` nicht angehängt | `sampling_switches_follow_the_entry`, `command_line_follows_f_f2` | gefangen; einzeln ohne `--top-p` bzw. `--top-k` ebenfalls |
 | Host | `--host 0.0.0.0` | `command_line_follows_f_f2` | gefangen |
 | Schlüssel | falscher Schlüssel in den Anfragen | `count_tokens_uses_tokenize_without_special_tokens` | gefangen |
 | `LLAMA_*` entfernt | nicht entfernt | `llama_variables_do_not_reach_the_server` | gefangen |

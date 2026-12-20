@@ -70,11 +70,23 @@ pub(crate) struct Resolved {
     pub(crate) idle_timeout: Duration,
 }
 
-/// Model and drafter of one level, as absolute paths in `canonical_path` form.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Model and drafter of one level, as absolute paths in `canonical_path` form, and the
+/// sampling of the level's entry.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ModelFiles {
     pub(crate) model: PathBuf,
     pub(crate) draft: Option<PathBuf>,
+    pub(crate) sampling: Sampling,
+}
+
+/// Sampling values of an answer model's entry in the manifest, with which the server
+/// starts (`--temp`, `--top-p`, `--top-k`; ADR 0254, ADR 0276). `None` leaves the
+/// server's default.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Sampling {
+    pub(crate) temperature: Option<f32>,
+    pub(crate) top_p: Option<f32>,
+    pub(crate) top_k: Option<u32>,
 }
 
 impl Resolved {
@@ -132,6 +144,11 @@ impl Resolved {
         Ok(ModelFiles {
             model: canonical_path(&model)?,
             draft: draft.map(|d| canonical_path(&d)).transpose()?,
+            sampling: Sampling {
+                temperature: entry.temperature,
+                top_p: entry.top_p,
+                top_k: entry.top_k,
+            },
         })
     }
 }
