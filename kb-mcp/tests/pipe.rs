@@ -99,16 +99,33 @@ fn start_bridge(name: &str, owner: &str) -> (Client, JoinHandle<io::Result<()>>)
     (Client::new(read, write), task)
 }
 
-/// The DACL of the pipe `name` as SDDL, read over .NET in a PowerShell child process
+/// The DACL of a pipe with the SIDs themselves, not SDDL aliases such as `LA`.
+struct Dacl {
+    /// The SDDL form, only for messages.
+    sddl: String,
+    protected: bool,
+    /// Type, inherited flag and SID of each entry, in order.
+    entries: Vec<(String, bool, String)>,
+}
+
+/// The DACL of the pipe `name`, read over .NET in a PowerShell child process
 /// (`Get-Acl` of Windows PowerShell 5.1 does not find pipes). The child connects as a
-/// client, which the channel serves like any other connection.
-async fn sddl(name: &str) -> String {
+/// client, which the channel serves like any other connection. The entries are read
+/// from the binary form, so every SID comes as `S-1-…` and never as an SDDL alias
+/// (`LA` for the built-in administrator, `LG`, `BA` and others).
+async fn dacl(name: &str) -> Dacl {
     let short = name.strip_prefix(r"\\.\pipe\").expect("full pipe name");
     let script = format!(
         "Add-Type -AssemblyName System.Core; \
          $c = New-Object System.IO.Pipes.NamedPipeClientStream('.', '{short}', \
          [System.IO.Pipes.PipeDirection]::InOut); $c.Connect(5000); \
-         $c.GetAccessControl().GetSecurityDescriptorSddlForm('Access'); $c.Dispose()"
+         $d = [System.Security.AccessControl.RawSecurityDescriptor]::new(\
+         $c.GetAccessControl().GetSecurityDescriptorBinaryForm(), 0); $c.Dispose(); \
+         'sddl ' + $d.GetSddlForm('Access'); \
+         'protected ' + $d.ControlFlags.HasFlag(\
+         [System.Security.AccessControl.ControlFlags]::DiscretionaryAclProtected); \
+         foreach ($a in $d.DiscretionaryAcl) {{ \
+         'ace ' + $a.AceType + ' ' + $a.IsInherited + ' ' + $a.SecurityIdentifier.Value }}"
     );
     let output = tokio::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
@@ -116,51 +133,53 @@ async fn sddl(name: &str) -> String {
         .output()
         .await
         .expect("PowerShell runs");
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
-        "reading the rights failed: {}",
+        "reading the rights failed: {}\n{stdout}",
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    let mut dacl = Dacl {
+        sddl: String::new(),
+        protected: false,
+        entries: Vec::new(),
+    };
+    for line in stdout
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match key {
+            "sddl" => dacl.sddl = rest.to_owned(),
+            "protected" => dacl.protected = rest == "True",
+            "ace" => {
+                let fields: Vec<&str> = rest.split(' ').collect();
+                assert_eq!(fields.len(), 3, "entry {line:?} in {stdout}");
+                dacl.entries.push((
+                    fields[0].to_owned(),
+                    fields[1] == "True",
+                    fields[2].to_owned(),
+                ));
+            }
+            _ => panic!("unexpected line {line:?} in {stdout}"),
+        }
+    }
+    dacl
 }
 
-/// The SID behind an SDDL alias or the SID itself.
-fn sid_of(field: &str) -> String {
-    match field {
-        "SY" => SYSTEM_SID.to_owned(),
-        "BA" => "S-1-5-32-544".to_owned(),
-        "WD" => "S-1-1-0".to_owned(),
-        "AN" => "S-1-5-7".to_owned(),
-        "NU" => "S-1-5-2".to_owned(),
-        "AU" => "S-1-5-11".to_owned(),
-        other => other.to_owned(),
+/// Checks `dacl`: protected, no inherited entries, exactly one allowing entry for the
+/// user and one for System, nothing else (F-J17, task 1).
+fn assert_rights(dacl: &Dacl, user: &str) {
+    let sddl = &dacl.sddl;
+    assert!(dacl.protected, "the DACL is not protected: {sddl}");
+    assert_eq!(dacl.entries.len(), 2, "exactly two entries: {sddl}");
+    for (kind, inherited, sid) in &dacl.entries {
+        assert_eq!(kind, "AccessAllowed", "only allowing entries: {sddl}");
+        assert!(!inherited, "inherited entry: {sddl}");
+        assert!(sid.starts_with("S-1-"), "SID {sid:?}: {sddl}");
     }
-}
-
-/// Checks the DACL in `sddl`: protected, no inherited entries, exactly one allowing
-/// entry for the user and one for System, nothing else (F-J17, task 1).
-fn assert_rights(sddl: &str, user: &str) {
-    let dacl = sddl
-        .split("D:")
-        .nth(1)
-        .unwrap_or_else(|| panic!("no DACL in {sddl}"));
-    let dacl = dacl.split("S:").next().unwrap_or_default();
-    let start = dacl.find('(').unwrap_or(dacl.len());
-    let (flags, entries) = dacl.split_at(start);
-    assert!(flags.contains('P'), "the DACL is not protected: {sddl}");
-    let entries: Vec<Vec<&str>> = entries
-        .trim_start_matches('(')
-        .trim_end_matches(')')
-        .split(")(")
-        .map(|entry| entry.split(';').collect())
-        .collect();
-    assert_eq!(entries.len(), 2, "exactly two entries: {sddl}");
-    for entry in &entries {
-        assert_eq!(entry.len(), 6, "entry {entry:?}");
-        assert_eq!(entry[0], "A", "only allowing entries: {sddl}");
-        assert!(!entry[1].contains("ID"), "inherited entry: {sddl}");
-    }
-    let sids: BTreeSet<String> = entries.iter().map(|entry| sid_of(entry[5])).collect();
+    let sids: BTreeSet<String> = dacl.entries.iter().map(|(_, _, sid)| sid.clone()).collect();
     let expected: BTreeSet<String> = [user.to_owned(), SYSTEM_SID.to_owned()].into();
     assert_eq!(sids, expected, "{sddl}");
     for foreign in ["S-1-5-32-544", "S-1-1-0", "S-1-5-7", "S-1-5-2", "S-1-5-11"] {
@@ -195,9 +214,9 @@ async fn j21_rights_of_the_pipe() {
             .is_some()
     );
     let user = current_user_sid().unwrap();
-    let text = sddl(&name).await;
-    eprintln!("J21 rights: {text}");
-    assert_rights(&text, &user);
+    let rights = dacl(&name).await;
+    eprintln!("J21 rights: {} {:?}", rights.sddl, rights.entries);
+    assert_rights(&rights, &user);
     token.cancel();
     task.await.unwrap().unwrap();
 }
@@ -232,8 +251,8 @@ async fn j21_four_connections_share_the_queue_and_close_on_shutdown() {
     assert_eq!(progress["params"]["progressToken"], "second");
     assert_eq!(progress["params"]["message"], "waiting");
     // The rights while four instances are connected.
-    let text = sddl(&name).await;
-    assert_rights(&text, &current_user_sid().unwrap());
+    let rights = dacl(&name).await;
+    assert_rights(&rights, &current_user_sid().unwrap());
     // The other two connections still answer.
     for client in &mut clients[2..] {
         let result = client.tool("search", json!({"query": "Prüfplan"})).await;

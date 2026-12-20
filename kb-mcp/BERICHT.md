@@ -227,7 +227,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 - **Echte App, echte Modelle:** In Phase 1 nur Mocks; Dauern je Stufe und das Verhalten beim Modellwechsel sind nicht gemessen.
 - **Zweites Benutzerkonto:** Ein zweites Konto stand nicht zur Verfügung; dass ein fremder Benutzer nicht verbinden kann und das Programm dessen Server ablehnt, ist nur über die DACL und die Besitzerprüfung mit fremder SID belegt.
 - **macOS und Linux:** Seit 2026-12-20 baut und testet das Paket auf macOS (siehe „Nacharbeit nach Prüfung 2“); Linux nicht gebaut. Unter unix gibt es keinen Kanal, die Kanaltests laufen nur unter Windows.
-- **CI auf `windows-latest`:** nicht ausgeführt (kein Push); alle Prüfungen liefen lokal.
+- **CI auf `windows-latest`:** Stand 2026-12-20 siehe „Nacharbeit nach Prüfung 3“.
 - **Release-Profil:** J04 nur im Test-Profil gemessen, wie J04 verlangt.
 
 ## Nacharbeit nach Fassung 4
@@ -375,5 +375,28 @@ Eine Messung ohne Fremdlast war nicht möglich (paralleler Bau eines anderen Age
 | `cargo test -p kb-mcp --locked` | 66 bestanden, 0 fehlgeschlagen (die übrigen 15 nur unter Windows) |
 | `cargo test --workspace --locked --no-fail-fast` | 842 bestanden, 0 fehlgeschlagen, 3 ignoriert, 108 Testziele; keine der bekannten Wackler trat auf |
 
-Nicht ausgeführt: die Tests unter Windows (kein Windows-Rechner in dieser Sitzung, CI nicht angestoßen).
+Nicht ausgeführt: die Tests unter Windows auf einem eigenen Rechner (kein Windows-Rechner in dieser Sitzung). Korrektur (Prüfung 3, K6): Die CI lief, der Push hatte sie angestoßen, und war rot, siehe „Nacharbeit nach Prüfung 3“.
 
+## Nacharbeit nach Prüfung 3
+
+Stand 2026-12-20, nach dem dritten Durchgang in `docs/pruefung/kb-mcp.md` (FAIL wegen B1).
+
+### CI-Läufe vor der Nacharbeit (K6)
+
+Die Aussage „CI nicht angestoßen“ war falsch. Jeder Push des Branches stößt die CI auf `windows-latest` an, beide Läufe waren rot:
+
+| Lauf | Commit | Ergebnis |
+|---|---|---|
+| 50466559076 (2026-12-19) | fc3e70a | rot |
+| 50617979397 (2026-12-20) | 6b33c27 | rot |
+
+Ursache in beiden: `j21_rights_of_the_pipe` und `j21_four_connections_share_the_queue_and_close_on_shutdown` in `tests/pipe.rs`. Der Runner läuft als eingebautes Administratorkonto (RID 500). Die DACL der Pipe ist richtig, `D:P(A;;FA;;;SY)(A;;FA;;;LA)`, aber SDDL schreibt für dieses Konto den Alias `LA` statt der SID, und der Test kannte den Alias nicht. Weil `cargo test --workspace` ohne `--no-fail-fast` läuft, brach die CI danach ab: 42 Tests von `kb-mcp`, die übrigen Pakete und `cargo deny` liefen nicht.
+
+### B1: Rechte über die SIDs statt über SDDL-Text
+
+Nur der Test ist geändert, der Server nicht. `dacl()` in `tests/pipe.rs` liest den Sicherheitsdeskriptor der Pipe weiter in PowerShell über .NET, baut daraus aber einen `RawSecurityDescriptor` aus der Binärform und gibt je Eintrag Typ, Vererbung und `SecurityIdentifier.Value` aus. So kommt jede SID als `S-1-…`, unabhängig davon, ob SDDL dafür einen Alias kennt (`LA`, `LG`, `BA`, `SY` usw.). Die Tabelle der Aliase (`sid_of`) ist entfallen. `assert_rights` prüft wie bisher: DACL geschützt, genau zwei erlaubende, nicht vererbte Einträge, SIDs genau eigener Benutzer und System, keine bekannte fremde Gruppe. Die SDDL-Form steht nur noch in den Meldungen.
+
+### Offen
+
+- **J04 in der CI ohne Werte:** Die CI ruft `cargo test --workspace` ohne `--nocapture` auf, Fremdlast und Zeit von J04 sind dort nicht sichtbar. Empfehlung des Prüfers: J04 in der CI mit sichtbarer Ausgabe. Nicht umgesetzt, `.github/workflows/ci.yml` gehört zu Paket O; Entscheidung beim Inhaber (ADR 0299 „vorgeschlagen“).
+- **K4:** Rückverweis von ADR 0293 auf 0299 erst, wenn 0299 angenommen ist.
