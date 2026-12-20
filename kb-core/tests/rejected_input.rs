@@ -110,6 +110,58 @@ fn a_replacement_with_the_same_or_a_free_path_succeeds() {
     });
 }
 
+#[test]
+fn the_path_index_follows_replacements_and_deletions() {
+    // K65: the index of the mock store moves with a record and leaves with it.
+    block_on(async {
+        let store = MockStore::new();
+        let (p1, p2) = ("C:\\Ablage\\Pr\u{fc}fung.pdf", r"C:\Ablage\zwei.pdf");
+        store.upsert_document(&record("a", p1)).await.unwrap();
+        // (a) A moves to p2; p1 is free for B, p2 is taken for C.
+        store.upsert_document(&record("a", p2)).await.unwrap();
+        store.upsert_document(&record("b", p1)).await.unwrap();
+        let result = store.upsert_document(&record("c", p2)).await;
+        assert!(is_invalid_input(&result), "{result:?}");
+        // (b) After deleting A, C gets p2.
+        store.delete_document(&DocumentId::new("a")).await.unwrap();
+        store.upsert_document(&record("c", p2)).await.unwrap();
+        // (c) Found in another spelling and in NFD.
+        for path in [
+            "c:\\ABLAGE\\PR\u{dc}FUNG.PDF",
+            "C:\\Ablage\\Pru\u{308}fung.pdf",
+        ] {
+            let found = store
+                .document_by_path(&fixtures::fixture_path(path))
+                .await
+                .unwrap();
+            assert_eq!(found.map(|r| r.id), Some(DocumentId::new("b")), "{path}");
+        }
+        let found = store
+            .document_by_path(&fixtures::fixture_path(r"C:\ABLAGE\Zwei.PDF"))
+            .await
+            .unwrap();
+        assert_eq!(found.map(|r| r.id), Some(DocumentId::new("c")));
+        // (d) Replacing with the same id and the same path in another spelling.
+        let respelt = record("c", r"C:\ablage\ZWEI.pdf");
+        store.upsert_document(&respelt).await.unwrap();
+        assert_eq!(
+            store
+                .document_by_path(&fixtures::fixture_path(p2))
+                .await
+                .unwrap(),
+            Some(respelt)
+        );
+        let ids: Vec<String> = store
+            .documents()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id.to_string())
+            .collect();
+        assert_eq!(ids.len(), 2);
+    });
+}
+
 // ------------------------------------------------------------------ finite numbers
 
 /// The fixture PDF: two pages, element boxes and a table with cell boxes.

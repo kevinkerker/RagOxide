@@ -648,7 +648,8 @@ impl Index for MockIndex {
 /// to load. Then `ReadingSources` twice with progress over the prompt words (half,
 /// then all), and `Writing` before the first word. Every request is recorded and
 /// available through [`MockGenerator::requests`]. [`MockGenerator::failing_after`]
-/// simulates a backend crash.
+/// simulates a backend crash. It knows no context limit, so a long prompt never ends
+/// the stream with `InvalidInput`.
 pub struct MockGenerator {
     reply: String,
     fail_after: Option<usize>,
@@ -796,6 +797,8 @@ impl Generator for MockGenerator {
 #[derive(Default)]
 struct StoreState {
     documents: BTreeMap<DocumentId, DocumentRecord>,
+    /// Index from the key of a record's path ([`key`]) to its id, one entry per record.
+    by_path: HashMap<String, DocumentId>,
     contents: HashMap<DocumentId, Document>,
     chats: Vec<Chat>,
     settings: Option<Settings>,
@@ -804,7 +807,9 @@ struct StoreState {
 /// In-memory [`Store`].
 ///
 /// Keeps the rules of the trait that do not depend on a database: one record per
-/// [`path_key`], and no box or page size that is not finite.
+/// [`path_key`], and no box or page size that is not finite. Records are indexed by the
+/// key of their path, so finding a record by path and checking that a path is free take
+/// one lookup instead of a pass over all records.
 #[derive(Default)]
 pub struct MockStore {
     state: Mutex<StoreState>,
@@ -861,21 +866,23 @@ fn not_finite(what: &str) -> Error {
 #[async_trait]
 impl Store for MockStore {
     async fn upsert_document(&self, record: &DocumentRecord) -> Result<()> {
-        let mut state = lock(&self.state);
+        let mut guard = lock(&self.state);
+        let state = &mut *guard;
         let wanted = key(&record.path);
-        if let Some(holder) = state
-            .documents
-            .values()
-            .find(|r| r.id != record.id && key(&r.path) == wanted)
+        if let Some(holder) = state.by_path.get(&wanted)
+            && *holder != record.id
         {
             return Err(Error::InvalidInput(format!(
                 "record {} has the path {}, which record {} already has (one record per file)",
                 record.id,
                 record.path.display(),
-                holder.id
+                holder
             )));
         }
-        state.documents.insert(record.id.clone(), record.clone());
+        if let Some(old) = state.documents.insert(record.id.clone(), record.clone()) {
+            state.by_path.remove(&key(&old.path));
+        }
+        state.by_path.insert(wanted, record.id.clone());
         Ok(())
     }
 
@@ -885,10 +892,11 @@ impl Store for MockStore {
 
     async fn document_by_path(&self, path: &Path) -> Result<Option<DocumentRecord>> {
         let wanted = path_key(path)?;
-        Ok(lock(&self.state)
-            .documents
-            .values()
-            .find(|r| key(&r.path) == wanted)
+        let state = lock(&self.state);
+        Ok(state
+            .by_path
+            .get(&wanted)
+            .and_then(|id| state.documents.get(id))
             .cloned())
     }
 
@@ -901,7 +909,9 @@ impl Store for MockStore {
 
     async fn delete_document(&self, id: &DocumentId) -> Result<()> {
         let mut state = lock(&self.state);
-        state.documents.remove(id);
+        if let Some(old) = state.documents.remove(id) {
+            state.by_path.remove(&key(&old.path));
+        }
         state.contents.remove(id);
         Ok(())
     }
