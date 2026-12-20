@@ -1042,3 +1042,139 @@ Reproduktion:
 - In Temp liegen keine `kb-ingest-test-*`.
 - Am Ende sind auf C: 51,8 GB frei.
 - Ich habe nichts committet und nichts gepusht.
+
+## Siebter Durchgang (2026-12-20)
+
+- Datum: 2026-12-20
+- Bereich: Branch `paket-h-kb-ingest`, HEAD 85db0c3. Neu seit dem sechsten Durchgang: c917ff3 (Nacharbeit nach dem 6. Durchgang, ADR 0297), b52c9af (Merge von `main` mit ADR 0298) und 85db0c3 (`kb-ingest` auf macOS bau- und testbar, ADR 0298).
+- Rechner: MacBook (macOS, Apple Silicon, 12 Kerne), `CARGO_BUILD_JOBS=6`. Fremdlast durch einen Bau im Worktree `j` lief parallel. Unter Windows geprüft über die CI, Lauf 50617771885 auf 85db0c3.
+- Prüfweg: Prüfbefehle im Worktree. Gegenproben in einer Kopie außerhalb des Repos (`git archive HEAD`, eigenes Target), danach gelöscht. Am Worktree habe ich außer diesem Bericht nichts geändert.
+- Spezifikation: `docs/abnahme-kb-ingest.md` Fassung 5 mit den Ergänzungen vom 2026-12-19 (ADR 0297). Dazu ADR 0295, 0297 und 0298.
+- Gesamtergebnis: **PASS**. B6-1, N6-1 und N6-2 sind erledigt. Der Mac-Abgleich ändert unter Windows nichts am Prüfumfang: 126 Tests von `kb-ingest` bestanden in der CI. Drei Hinweise ohne Blocker (N7-1 bis N7-3).
+
+### Punkte des Auftrags
+
+| Nr. | Punkt | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | B6-1 behoben (F2/H22, ADR 0297), Fall U1 | PASS | `process::h22_a_rejected_record_also_removes_an_old_failed_record` stellt meine Reproduktion aus dem sechsten Durchgang Schritt für Schritt nach. Dazu gehören `W\kaputt.md` mit `Failed{Parse}`, `modify`, der Hook `Upsert("kaputt.md", Queued)` mit `Err(InvalidInput)` und zwei Läufe `try_sync(Normal)`. Geprüft wird: Ergebnis `Failed{InvalidInput}`, kein Datensatz, keine Chunks, kein Inhalt, die übrigen Dateien bleiben indexiert, I1 und I2 halten. Auf macOS grün, 5 von 5 Wiederholungen grün, unter Windows in der CI grün. |
+| 1 | Fall U2 (nur die Zeit geändert, ADR 0295/0297) | PASS | `h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version` hat jetzt den Fall `only_time` (mtime +60 s, gleicher Inhalt). Der Datensatz `Indexed` bleibt unverändert, Chunks und Inhalt bleiben, das Ergebnis ist `Failed{InvalidInput}`, in beiden Läufen. Das entspricht ADR 0297, Folgen, Punkt 2. |
+| 1 | Gegenprobe 41: Fix rückgängig (`rejected` entfernt nur `Queued`) | PASS | **rot:** `h22_a_rejected_record_also_removes_an_old_failed_record`, process.rs:962 (`record … is_none`). Alle übrigen `h22_*` bleiben grün. |
+| 1 | Gegenprobe 42: `rejected` entfernt auch `Indexed` | PASS | **rot:** `h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version`, process.rs:911 |
+| 1 | Gegenprobe 43: Prüfung auf eigenen `path_key` in `rejected` entfernt | Hinweis | **grün**, siehe N7-1 |
+| 2 | N6-1: Neulesen vor dem Abgleich eines wieder verfügbaren Ordners (ADR 0261) | PASS | Neuer Test `watch::h36_c_a_folder_available_again_is_read_in_the_new_scope`, grün und 5 von 5 Wiederholungen grün. Gegenprobe 44 entfernt `state.reload()` im Zweig `urgent` und macht ihn **rot** (watch.rs:231, „new scope“). Damit ist Gegenprobe 37b aus dem sechsten Durchgang geschlossen. |
+| 2 | N6-2: README und Bericht | PASS | Der README-Abschnitt „Zeitprüfungen unter Fremdlast“ nennt ADR 0258, 0294 und 0297. Die „Fehlerzuordnung“ führt die Fälle kein Datensatz, `Queued`, `Failed`, `Indexed` und fremder Datensatz einzeln auf. Unter „Offen“ im `BERICHT.md` stehen H38 (ADR 0294), H39 (ADR 0297) und die Grenze zu ADR 0260 (ADR 0295/0297) als entschieden. Die Zuordnung H22 nennt beide neuen Fälle. |
+| 3 | Diff 85db0c3: `cfg(windows)` begründet | PASS | Siehe „Mac-Abgleich“ |
+| 3 | Kein Test unter Windows verloren | PASS | In c917ff3 gibt es 126 `#[test]`, in 85db0c3 127. Der Abgleich der Testnamen zeigt nur einen Zugang, `fs::tests::volume_roots_in_windows_spellings_name_no_folder` (Einheitentest geteilt), und keinen Abgang. In der CI unter Windows: 126 bestanden, 1 ignoriert (H56). Aufteilung: Einheitentests 7, `cancel` 11, `contract` 2, `executor` 4 (+1), `mock_parity` 1, `process` 26, `progress` 7, `scope` 16, `special` 38, `watch` 13, `watch_pieces` 1. |
+| 3 | Importe der Windows-Tests erhalten | PASS | `cargo clippy -p kb-ingest --all-targets --all-features --target x86_64-pc-windows-msvc --locked -- -D warnings` ist sauber (nach `touch` neu geprüft). In der CI sind `clippy --workspace --all-targets --all-features -D warnings` und alle Tests unter Windows grün. |
+| 3 | Cargo.lock minimal, `cargo deny` | PASS | Siehe „Mac-Abgleich“. `cargo deny check` ist lokal nicht installiert. In der CI: `advisories ok, bans ok, licenses ok, sources ok`. |
+| 3 | `cargo build --workspace --locked` | PASS | sauber |
+| 4 | Prüfbefehle auf macOS | PASS | Siehe „Zahlen“ |
+| 5 | CI unter Windows (Lauf 50617771885) | PASS | Beide Jobs sind `success`: „fmt, clippy, test, deny“ sowie „ui lint, typecheck, test, build, e2e“. `cargo test --workspace`: 924 bestanden, 0 fehlgeschlagen, 4 ignoriert. Der bekannte Flake in `kb-hub` trat nicht auf. |
+
+### Mac-Abgleich (85db0c3), Diff gelesen
+
+**Produktcode:** Unverändert. Nur `kb-ingest/Cargo.toml` hat einen neuen Abschnitt `[target.'cfg(target_os = "macos")'.dependencies]` für `notify` mit dem Feature `macos_fsevent`. Unter Windows wird der Abschnitt nicht ausgewertet.
+
+**Einheitentests:**
+- `fs::volume_roots_name_no_folder`: Die Fälle `C:\` und `C:\Daten` laufen jetzt plattformneutral über `fixture_path`. `\\?\C:\`, der Volume-GUID-Pfad und `\\server\share\x` stehen im neuen Test `volume_roots_in_windows_spellings_name_no_folder` unter `cfg(windows)`. Unter Windows ist `fixture_path` die Identität (`kb-core/src/mock/fixtures.rs`, `platform_form`). Damit bleiben alle fünf Zusicherungen unter Windows erhalten.
+- `survey::key_within_…`: unter Windows identisch.
+
+**`tests/common`:**
+- `Lib::p` nutzt `fixture_path`; unter Windows ist das die Identität.
+- `give_back` ist unter Windows wörtlich das alte `icacls /remove:d`.
+- `deny` hat unter Windows denselben Code wie bisher, unter unix `chmod 000`.
+- `junction` und `attrib` sind `cfg(windows)`, weil es sie nur dort gibt.
+- `symlink_dir` und `symlink_file` sind unter Windows unverändert.
+- Der Import `Command` steht unter `cfg(windows)` und wird nur dort genutzt.
+
+**Integrationstests:**
+- `#![cfg(windows)]` ist bei `cancel`, `executor`, `mock_parity`, `process`, `progress`, `scope`, `special`, `watch` und `watch_pieces` entfernt.
+- Die Testkörper sind unter Windows unverändert:
+  - H06: dieselben sieben Schreibweisen in derselben Reihenfolge.
+  - H23: weiterhin `share_mode(0)` und `failing` mit beiden Dateien.
+  - H24: weiterhin die Sperre per `share_mode`.
+  - H43 (1): weiterhin alle vier übergangenen Dateien mit `attrib`.
+  - H48: weiterhin Attribut und Junction.
+  - `working_set` (H47): weiterhin `tasklist`.
+
+**Nur unter Windows, 38 Tests, jeder begründet:**
+
+| Gruppe | Tests | Begründung |
+|---|---|---|
+| `special` | 35 | Attribute (versteckt, System, „Offline“), Junctions, `mountvol`, offen gehaltene Analysepunkte, `icacls /L` am Link und ein Ordnername ohne gültiges Unicode |
+| `scope` | 2 | F6: APFS lehnt Namen ohne gültiges UTF-8 ab. F7: APFS hält NFC und NFD für einen Namen. |
+| Einheitentest | 1 | `\\?\`- und UNC-Schreibweisen |
+
+Auf macOS laufen in `special` nur `h43_1` (nur die Sperrdatei `~$`), `h45_06` (symbolische Links) und `h45_a_new_file_never_takes_over_…`. Alle Beschränkungen betreffen Windows-Eigenheiten nach ADR 0298, Folgen. Keine trifft eine Regel, die auch auf macOS prüfbar wäre.
+
+**Cargo.lock:**
+- Gegenüber 85db0c3^ sind 12 Zeilen hinzugekommen, keine geändert oder entfernt:
+  - das Paket `objc2-core-services` 0.3.2;
+  - im Eintrag `notify` die Abhängigkeiten `objc2-core-foundation` (lag schon im Lock) und `objc2-core-services`.
+- Das ist genau das, was `notify` 9.0.0 im Feature `macos_fsevent` verlangt (geprüft im `Cargo.toml` des Crates).
+- `objc2-core-services` braucht mit den Features `std`, `libc` und `FSEvents` nur `libc` und `objc2-core-foundation`, wie eingetragen.
+- Die Prüfsumme `583300ad…a0b` stimmt mit dem SHA-256 der Crate-Datei aus crates.io überein.
+- `--locked` geht für macOS und für `x86_64-pc-windows-msvc` durch, `cargo metadata --locked` ist sauber.
+- Die Lizenz `Zlib OR Apache-2.0 OR MIT` ist in `deny.toml` erlaubt.
+- Gegenüber `main` ändert der Branch außerhalb von `kb-ingest/` nur `Cargo.lock`, und dort nur durch hinzugefügte Zeilen (+96).
+
+### Zahlen
+
+**Prüfbefehle (macOS, `CARGO_BUILD_JOBS=6`):**
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-ingest --all-targets --all-features --target x86_64-pc-windows-msvc --locked -- -D warnings` | sauber |
+| `cargo build --workspace --locked` | sauber |
+| `cargo test -p kb-ingest --locked` | 88 bestanden, 0 fehlgeschlagen, 1 ignoriert. Aufteilung: Einheitentests 6, `cancel` 11, `contract` 2, `executor` 4 (+1), `mock_parity` 1, `process` 26, `progress` 7, `scope` 14, `special` 3, `watch` 13, `watch_pieces` 1. |
+| `cargo test --workspace --locked --no-fail-fast` | 864 bestanden, 0 fehlgeschlagen, 4 ignoriert (gleich der Zahl des Baus) |
+| `cargo deny check` | lokal nicht installiert, siehe CI |
+
+Die bekannten Flakes (`kb-hub` `a_cancel_ends_hashing…` und `the_checksum_cache…`, `kb-llm` `idle_models…`) traten weder lokal noch in der CI auf. Eine Einzelwiederholung war deshalb nicht nötig.
+
+**CI, Lauf 50617771885 (Windows, 85db0c3):**
+
+| Schritt | Ergebnis |
+|---|---|
+| fmt, clippy, Bindings, `cargo test --workspace` | grün: 924 bestanden, 0 fehlgeschlagen, 4 ignoriert |
+| `kb-ingest` | 126 bestanden, 1 ignoriert, darunter `h22_a_rejected_record_also_removes_an_old_failed_record`, `h22_a_rejected_first_record_…`, `h36_c_…` und beide `volume_roots_…` |
+| `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok` |
+| UI-Job (lint, typecheck, vitest, build, e2e) | grün |
+
+### Befunde
+
+**N7-1 (Hinweis, Testlücke, kein Blocker):** `Work::rejected` entfernt seit c917ff3 nur einen Datensatz, dessen `path_key` zum Auftrag gehört. Kein Test deckt diese Bedingung ab; Gegenprobe 43 entfernt sie, und alle 26 Tests in `process` bleiben grün.
+- **Wirkung:** Ein fremder Datensatz unter derselben Kennung fängt schon `Work::run` ab (H14, process.rs:176), bevor `upsert` versucht wird. Die Bedingung greift also nur, wenn zwischen diesem Abfangen und der Ablehnung ein anderer Lauf einen fremden Datensatz schreibt.
+- **Bewertung:** Sie ist eine sinnvolle Absicherung, die das README unter „Fremder Datensatz“ nennt. Kein Kriterium verlangt dafür einen eigenen Test.
+- **Empfehlung:** optional einen Test mit einem Hook nachziehen.
+
+**N7-2 (Hinweis):** Unter macOS misst `TimeChecks` die Fremdlast nicht. Die Zeitgrenzen gelten dort deshalb immer, wie bei nicht messbarer Last nach ADR 0258. Die Zeittests (H36 a/b/c, H38, H39, H46) waren trotz der parallelen Fremdlast aus dem Worktree `j` grün. Für die Abnahme zählt weiter Windows (ADR 0002, 0298).
+
+**N7-3 (Doku, gering):** `BERICHT.md`, „Nicht geprüft“: „Windows nach dem Abgleich mit ADR 0298 … der Testlauf unter Windows steht aus“. Mit CI-Lauf 50617771885 ist das erledigt (126 bestanden). Der Satz kann beim Zusammenführen angepasst werden.
+
+### Regressionen
+
+Keine. Lokal (macOS) und in der CI (Windows) ist nichts rot.
+
+### Offene Fragen an den Owner
+
+Keine neuen. Unverändert aus früheren Durchgängen:
+- Kandidaten an `kb-core` (binden H nicht).
+- Abweichung vom Wortlaut „keeps the scope it started with“, bis `kb-core` Fassung 13 (K66) auf `main` ist.
+
+### Nicht geprüft
+
+- **Windows-Lauf auf eigener Hardware:** Unter Windows ist nur über die CI geprüft (`windows-latest`). Weggefallen sind dadurch:
+  - die Lastläufe mit gemessener Fremdlast;
+  - die Gegenproben unter Windows. Die Gegenproben 41 bis 44 liefen auf macOS; die betroffenen Tests laufen dort.
+- **Windows-only-Tests auf dem Mac:** Die 38 Tests unter `cfg(windows)` liefen nur in der CI, dort grün.
+- **`cargo deny` lokal:** nicht installiert, in der CI grün.
+- **Unverändert aus früheren Durchgängen:** N6-3 (Symlink als `Unknown`), H44 mit echtem Cloud-Platzhalter, Netz- und FAT-Laufwerke, Ruhezustand, Linux.
+
+### Aufräumen
+
+- Kopie und Target der Gegenproben im Scratchpad (zusammen 361 MB) sind gelöscht.
+- Im Temp-Ordner liegen keine `kb-ingest-test-*`.
+- Im Worktree habe ich nur diesen Bericht committet. Ich habe nichts gepusht.
