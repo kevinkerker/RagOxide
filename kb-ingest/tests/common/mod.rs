@@ -676,7 +676,7 @@ impl Parser for FormatParser {
                 Some(DocumentFormat::Image) => "wartung-scan.png",
                 Some(DocumentFormat::Docx) => "onboarding.docx",
                 Some(DocumentFormat::Pptx) => "schulung.pptx",
-                Some(DocumentFormat::Xlsx) => "budget.xlsx",
+                Some(DocumentFormat::Xlsx | DocumentFormat::Xlsb) => "budget.xlsx",
                 Some(DocumentFormat::Html) => "faq.html",
                 Some(DocumentFormat::Markdown) | None => "notizen.md",
             },
