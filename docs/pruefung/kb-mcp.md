@@ -380,3 +380,222 @@ Nicht wiederholt: `blocking_call` (J04), weil die Fremdlast nie unter 50 % lag, 
 - Echte App, echte Modelle, macOS: nicht im Umfang von Phase 1 oder nicht verfügbar.
 - Die Gegenproben 1–23 des BERICHT und M01–M21 aus Durchgang 1 habe ich nicht wiederholt. Der betroffene Code ist seit Durchgang 1 unverändert (`git diff 06aab5b fc3e70a` berührt nur `bridge.rs`, `connection.rs`, `diag.rs`, `lib.rs` und Tests).
 - Aufräumen: Der eigene Prüfordner ist samt beider Kopien und Targets gelöscht. Keine eigenen Prozesse mehr. Worktree unverändert (`git status` leer, HEAD fc3e70a). Frei auf C: 85 GB.
+
+## Dritter Durchgang (2026-12-20)
+
+- Datum: 2026-12-20
+- Commit/Bereich: Branch `paket-j-kb-mcp`, HEAD 6b33c27. Seit dem zweiten Durchgang (fc3e70a) kamen dazu: 83bcd37 (Merge von `main` 4ab807f, ADR 0298) und 6b33c27 (macOS-Abgleich von `kb-mcp`, ADR 0299). Geprüft ist `git diff 83bcd37 6b33c27`. `git diff main...paket-j-kb-mcp` mit Merge-Basis 4ab807f berührt `kb-mcp/`, `Cargo.lock`, `docs/adr/0299-…` und `docs/todo.md`.
+- Spezifikation: `docs/abnahme-kb-mcp.md`, Fassung 4. Dazu ADR 0293, 0296, 0298 und 0299 (vorgeschlagen).
+- Prüfort: Prüfbefehle im Worktree `j` mit dessen Target. Die Gegenproben liefen in einer Kopie aus `git archive 6b33c27` im Scratchpad, außerhalb des Repos, mit eigenem Target. Die Kopie ist gelöscht.
+- Umgebung: MacBook, Apple Silicon, 12 Kerne, macOS, rustc und cargo 1.96.0, Test-Profil ohne Debug-Informationen, `CARGO_BUILD_JOBS=6`. Parallel baute und testete ein anderer Prüfer im Worktree `h`. Ich habe die Fremdlast bei jedem J04-Lauf zusätzlich selbst gemessen: jede Sekunde die Summe von `ps -axo pcpu` aller Prozesse außer Testprogramm, `top` und `ps`, geteilt durch 12. Dazu `top` vor und nach jedem Lauf.
+- CI: Lauf 50617979397 (Windows, Commit 6b33c27) ist **rot**. Ursache ist `tests/pipe.rs` mit 2 Tests zu J21. Dieselben zwei Tests waren schon in Lauf 50466559076 vom 2026-12-19 auf fc3e70a rot. Der zweite Durchgang hatte das übersehen und „nichts gepusht“ angenommen.
+- Gesamtergebnis: **FAIL**, wegen J43 und J44: Die CI ist reproduzierbar rot. Der Fehler liegt im Test, nicht im Server (Befund B1). Alles andere ist PASS. Die beiden offenen Punkte des zweiten Durchgangs sind jetzt geprüft: J04 bei höchstens 50 % Fremdlast samt Gegenprobe ist PASS, `cargo build --locked` ist grün.
+
+### Kriterien
+
+Nur die Kriterien, die der Diff berührt oder die im zweiten Durchgang offen waren. Alle übrigen bleiben wie im zweiten Durchgang. `src/` ist bis auf `bridge.rs` (cfg-Attribute) seit fc3e70a unverändert.
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| J01 | Nur `kb-mcp/` und `Cargo.lock` | PASS mit Anmerkung | Am Code ändert der Diff nur `kb-mcp/`. Außerhalb davon liegen nur Doku-Dateien: ADR 0299 und eine Zeile in `docs/todo.md`. `Cargo.lock` ist gegenüber der Merge-Basis unverändert, abgesehen von den Paketen aus Durchgang 2. |
+| J04 | Kein Aufruf blockiert den Executor; Lastregel ADR 0293; eine Messung nach ADR 0299 | **PASS** | **Zeitgrenze bei höchstens 50 % Fremdlast:** 10 Einzelläufe von `cargo test -p kb-mcp --locked --test load -- --nocapture` und dazu der volle Lauf `-p kb-mcp`. Bei 9 Läufen lag die Fremdlast laut Test bei 12–24 %, laut meiner `ps`-Messung im Mittel bei 10,5–23,7 %. Dort griff die harte Prüfung, der längste Abstand bei allen drei Anfragen zugleich lag bei 9,25–18,86 ms. Alle 9 waren grün. Zwei Läufe fielen in einen Lastschub von `h` und erhielten den Vermerk: einmal „50 % > 50 %“ (meine `ps`-Messung zeigte dort nur 12,5 %, höchstens 17,4 %, siehe K5), einmal 55 % (`ps`: 55,4 %). Beide Läufe lagen bei 18,4 bzw. 9,0 ms. **Gegenprobe `blocking_call`** (in der Kopie `std::thread::sleep(120 ms)` am Anfang von `tools::get_document`): 5/5 rot mit Panik in `load.rs:251`. Die Fremdlast laut Test lag bei 18–49 %, laut `ps` im Mittel bei 15–31 %. Der längste Abstand lag bei 126,5–139,1 ms, `get_document` allein bei 121–131 ms. **Lastzweig:** 12 Prozesse mit Dauerschleife ergaben `top` mit 0 % Leerlauf. Darunter 3/3 grün mit `time check left out, load of other processes 97 % > 50 %` (21,5, 28,6 und 24,7 ms, `ps` 71–96 %). 8 Prozesse ergaben 2/2 grün mit Vermerk 79 und 80 % (`ps` 77–82 %). `blocking_call` unter 12 Lastprozessen ergab grün mit Vermerk 97 % und 157,7 ms. Das ist die gewollte Folge von ADR 0293 (K2). In der CI war `j04_no_call_blocks_the_executor` grün (4,23 s). Weil die CI ohne `--nocapture` läuft, stehen dort keine Werte für Last und Zeit. |
+| J21 | Rechte der Pipe | PASS (Server), Test fehlerhaft | In der CI sind `j21_rights_of_the_pipe` und `j21_four_connections_share_the_queue_and_close_on_shutdown` rot. Die DACL ist dort `D:P(A;;FA;;;SY)(A;;FA;;;LA)`. Das ist richtig: Der Runner läuft als eingebautes Administratorkonto (SID `…-500`), und Windows kürzt dieses Konto in SDDL als `LA` ab. Der Test vergleicht aber nur Zeichenketten und kennt in `sid_of` den Alias `LA` nicht. Er erwartet die volle SID. Die Besitzerprüfung (`j21_owner_check`, `j21_bridge_refuses_a_server_of_another_user`) ist in der CI grün. Siehe B1. |
+| J40 | Robust, Speicher | PASS | `j40_memory_with_a_line_over_16_mib` ist unter macOS grün. Die Spitze laut `/usr/bin/time -l` lag bei 24.723.456 Bytes (Grenze 200 MiB). Unter Windows ist der Weg unverändert, `peak_memory` wird weiter vor `end()` gelesen. In der CI lief der Test nicht, siehe „Nicht geprüft“. |
+| J43, J44 | Alles als Test, CI grün | **FAIL** | Lokal (macOS) sind fmt, clippy, Test, Build und deny grün, siehe „Prüfbefehle“. Die CI ist rot. Reproduktion: Lauf 50617979397, Job „fmt, clippy, test, deny“, Schritt `cargo test --workspace`. Dort meldet `tests\pipe.rs` „11 passed; 2 failed“ mit `left: {"LA", "S-1-5-18"}` gegen `right: {"S-1-5-18", "S-1-5-21-…-500"}`. Gleiches Bild in Lauf 50466559076 auf fc3e70a. Weil `cargo test` ohne `--no-fail-fast` läuft, bricht die CI danach ab. Dadurch liefen `cargo deny` und alle späteren Testziele nicht. |
+| J45, J46 | README, BERICHT | PASS mit Anmerkung | README und BERICHT beschreiben macOS, die 15 Tests nur für Windows, ADR 0299 und die Messung über `top`/`ps`. Der BERICHT sagt im Schlusslauf „CI nicht angestoßen“. Für 6b33c27 gibt es aber Lauf 50617979397, und schon fc3e70a war rot. |
+| J47 | Englische Bezeichner, keine Spuren | PASS | Der Diff enthält nur englische Bezeichner. Keine Benutzer- oder Sitzungspfade, keine Hinweise auf KI-Werkzeuge. |
+| J48 | `unsafe` | PASS | Der Diff fügt kein `unsafe` hinzu. `j48_*` sind grün. |
+
+### Mac-Abgleich unter Windows (Prüfpunkt 3)
+
+- **`src/bridge.rs`:** Nur zwei Stellen. `use futures::FutureExt` und `APP_LINE_LIMIT` stehen jetzt unter `#[cfg(windows)]`. Beide nutzt nur `open_link` für Windows (`.boxed()` auf `write_lines`, Zeilengrenze für `lines`). Das Verhalten unter Windows ist unverändert. Gegenproben in der Kopie: Ohne das Attribut am Import scheitert clippy unter macOS mit „unused import: `futures::FutureExt`“. Ohne das Attribut an der Konstante scheitert es mit „constant `APP_LINE_LIMIT` is never used“. Steht der Import unter `cfg(not(windows))`, scheitert clippy für `x86_64-pc-windows-msvc` mit E0599 („the method `boxed` exists … but its trait bounds were not satisfied“). Die Attribute sind also nötig und reichen aus.
+- **Tests:** Unter Windows bleiben `Arc` und `MockGenerator` in `tests/stdio.rs` erhalten (`cfg(windows)`). `test_user` hat kein Attribut mehr, weil `j25_program_…` und `j56_…_over_the_program` jetzt überall laufen. Unter Windows liefen sie schon vorher. Die Windows-Messung in `tests/common/load.rs` ist nur in das Modul `meter_windows` verschoben. Ein zeilenweiser Vergleich ohne Einrückung zeigt bis auf `foreign_load(self)` statt `(&self)` keinen Unterschied. `j40` liest unter Windows wie bisher den Spitzenwert vor `end()`.
+- **Zählung:** 81 Tests, davon 15 nur unter Windows: `tests/pipe.rs` (Datei unter `#![cfg(windows)]`, 13) sowie `j33_…_over_the_program` und `j37_…_channel`. Unter macOS liefen 66 von 66.
+- `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings`: Exit 0 im Worktree, nach `touch` der Quellen neu geprüft. In der Kopie ebenfalls Exit 0. In der CI unter Windows ist der Schritt `cargo clippy` grün.
+
+### Gegenproben
+
+Alle liefen in der Kopie aus `git archive 6b33c27`. Nach jeder Probe habe ich die Datei zurückgesetzt, am Ende war `diff -r` von `kb-mcp/` gegen den Worktree leer.
+
+| Nr. | Bruch | Ergebnis |
+|---|---|---|
+| G14 | `blocking_call`: `std::thread::sleep(120 ms)` in `get_document`, Fremdlast 18–49 % | 5/5 rot, 126,5–139,1 ms |
+| G15 | dasselbe unter 12 Lastprozessen (97 %) | grün mit Vermerk, 157,7 ms (gewollt nach ADR 0293) |
+| G16 | `FutureExt` ohne `cfg(windows)` | clippy macOS Exit 101, unbenutzter Import |
+| G17 | `FutureExt` nur unter `cfg(not(windows))` | clippy Windows-Target Exit 101, E0599 |
+| G18 | `APP_LINE_LIMIT` ohne `cfg(windows)` | clippy macOS Exit 101, `dead_code` |
+| L1 | 12 Lastprozesse, Original | 3/3 Vermerk 97 %, grün |
+| L2 | 8 Lastprozesse, Original | 2/2 Vermerk 79/80 %, grün |
+| sauber | Original, ohne künstliche Last | 9/9 harte Prüfung, grün |
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo build --locked` | Exit 0. Das Target war vom Bau warm, neu übersetzt wurde nur `kb-mcp`. |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0, 0 Zeilen `warning` oder `error` |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` | Exit 0 |
+| `cargo test -p kb-mcp --locked -- --nocapture` | 66 bestanden, 0 fehlgeschlagen, 0 ignoriert. Die übrigen 15 laufen nur unter Windows. J04 bei 18 %: 18,86 ms. J40: 24.723.456 Bytes. |
+| `cargo test --workspace --no-fail-fast --locked` (`CARGO_BUILD_JOBS=6`) | Exit 0: 842 bestanden, 0 fehlgeschlagen, 3 ignoriert, 108 Testziele, 2:27 min. Die bekannten Wackler `a_cancel_ends_hashing_copying_and_downloading_of_1_gb_within_a_second`, `the_checksum_cache_avoids_hashing_again_and_survives_a_restart` und `idle_models_of_the_large_levels_are_unloaded` waren grün. Eine Wiederholung war deshalb nicht nötig. |
+| `cargo deny check` (0.22.3, für diese Prüfung installiert) | `advisories ok, bans ok, licenses ok, sources ok`, 87 Hinweise `duplicate` wie in Durchgang 2 |
+| CI 50617979397 (Windows) | **rot**, siehe J43/J44 und B1 |
+
+### CI unter Windows (Lauf 50617979397)
+
+- Grün waren fmt, clippy, die Prüfung der Bindings und der UI-Job.
+- `cargo test --workspace` ist rot. `kb-mcp` lief bis einschließlich `tests\pipe.rs`: Bibliothek 5/5, Programm 0, `ask` 10/10, `documents` 7/7, `errors` 3/3, `load` (J04) 1/1, `pipe` 11/13. Rot waren `j21_rights_of_the_pipe` und `j21_four_connections_…`. Grün waren in `pipe.rs` unter anderem `j21_owner_check`, `j21_bridge_refuses_a_server_of_another_user`, `j22_*`, `j23_*` und `j41_no_leaks_over_the_pipe`. Gelaufen sind also 39 der 81 Tests: 37 grün, 2 rot.
+- Nicht gelaufen, weil die CI abbrach: `queue`, `resources`, `search`, `server`, `source` und `stdio` von `kb-mcp`, zusammen 42 Tests, darunter `j33_…_over_the_program`, `j37_…_channel`, `j25_*`, `j40_*` und `j56_*`. Ebenso nicht gelaufen: alle Pakete nach `kb-mcp` und `cargo deny`.
+- Der bekannte Wackler `a_cancel_ends_hashing_…` von kb-hub war in diesem Lauf nicht betroffen.
+
+### ADR 0299 (Prüfpunkt 2)
+
+- **Zu J04:** Der Wortlaut nennt eine Grenze („Der längste Abstand zweier Ticks ist höchstens 50 ms“) und keine Wiederholung. Eine einzige Messung entspricht dem Wortlaut besser als die beste von drei Runden. K1 ist damit sachlich erledigt.
+- **Zu ADR 0293:** ADR 0293 trennt Executor und Rechner über die gemessene Fremdlast. Die Runden waren vor ADR 0293 für denselben Zweck da (BERICHT, alte Auslegung 1). Mit der Lastregel sind sie doppelt. ADR 0299 widerspricht 0293 nicht, sondern ergänzt sie. In ADR 0293 fehlt der Rückverweis „ergänzt durch 0299“. Bei 0258 ist das üblich (K4).
+- **Risiko unter Windows:** Durchgang 1 und der BERICHT nennen unter Windows bei geringer Last 15,9–22,5 ms für alle drei zugleich. Die beste von drei Runden lag bei 22–49 ms, die einzelnen Läufe bei 39–76 ms für `ask` allein, unter stärkerer Last. Windows verdrängt den einzigen Thread der Serverlaufzeit für Zeitscheiben von 15–60 ms. Bei einer gemessenen Fremdlast knapp unter 50 % kann eine einzelne Messung deshalb gelegentlich über 50 ms liegen, ohne dass etwas blockiert. Vorher fing das die zweite Runde auf. Auf dem Mac habe ich das nicht gesehen: Bei 49 % lief nur die Gegenprobe, ohne Bruch lag der Höchstwert bei 18,9 ms. In der CI war J04 einmal grün, ohne Werte. Die Folge ist in ADR 0299 benannt: Bei Rot in der CI wird die Lastgrenze neu bewertet. Das halte ich für vertretbar. Empfehlung an den Inhaber: J04 in der CI mit `--nocapture` laufen lassen oder die Zeile aus der Ausgabe holen, damit Last und Zeit sichtbar werden. Die Entscheidung liegt beim Inhaber, das ADR ist „vorgeschlagen“.
+- **Messung unter macOS** (ADR 0298, Prüfpunkt 1): plausibel. Ohne künstliche Last stimmten Testwert und meine `ps`-Messung in 9 von 10 Läufen innerhalb weniger Prozentpunkte überein. Mit 12 bzw. 8 Lastprozessen meldete der Test 97 % bzw. 79–80 % und setzte die Zeitprüfung mit Vermerk aus. Ohne Last griff die harte Prüfung und wurde mit `blocking_call` rot. Schwäche siehe K5.
+
+### Befunde
+
+**Blocker**
+- **B1 (J21-Test, J43/J44):** `assert_rights` in `kb-mcp/tests/pipe.rs` übersetzt SDDL-Aliase nur für `SY`, `BA`, `WD`, `AN`, `NU` und `AU`. Ist der eigene Benutzer das eingebaute Administratorkonto (RID 500, so auf dem Windows-Runner), steht in der DACL `LA` statt der SID, und der Vergleich schlägt fehl. Der Server ist richtig, die DACL gibt nur SYSTEM und dem eigenen Konto Vollzugriff. Rot sind 2 Tests, deterministisch in beiden CI-Läufen des Branches. Folge: CI rot, 42 Tests von `kb-mcp`, die übrigen Pakete und `cargo deny` liefen in der CI nicht. Nacharbeit: die SIDs ohne SDDL-Aliase lesen, z. B. in PowerShell über `GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])`, oder den Alias `LA` (und `LG`) gegen die eigene SID mit RID 500 bzw. 501 auflösen. Danach muss die CI vollständig grün laufen und die Windows-Ergebnisse der übrigen 42 Tests liefern.
+
+**Kleinigkeiten**
+- **K4:** In ADR 0293 fehlt der Rückverweis auf ADR 0299 im Status. Bei ADR 0258 ist das üblich. Sinnvoll erst, wenn 0299 angenommen ist.
+- **K5 (macOS-Messung):** `top -l 2 -s 1` liefert Mittelwerte je Sekunde. Die letzte Probe reicht bis zu etwa 1 s über das Ende der Messung hinaus, weil `foreign_load` auf den laufenden `top` wartet. Auch die Prozessorzeit von `top` selbst zählt als Fremdlast. Einmal meldete der Test 50 %, meine `ps`-Messung 13–17 %. Der Fehler geht hier zur Seite „Zeitprüfung entfällt“, ein Fehlalarm entsteht so also nicht. Bei kurzen Lastschüben kann aber die harte Prüfung wegfallen. Für einen Entwicklungsrechner reicht das, Windows betrifft es nicht.
+- **K6 (BERICHT):** „CI nicht angestoßen“ stimmt nicht mehr. Die beiden roten Läufe stehen nicht im BERICHT.
+- K2 und K3 aus Durchgang 2 gelten weiter.
+
+### Offene Fragen
+
+- ADR 0299 wartet auf die Bestätigung des Inhabers.
+- Mit `kb-core` Fassung 13: Nachtrag N3 und erneute Prüfung von J28, wie in Durchgang 2.
+
+### Nicht geprüft
+
+- **Windows lokal:** kein Windows-Rechner in dieser Sitzung. Die 15 Tests nur für Windows kenne ich nur aus der CI, und dort liefen davon nur die 13 in `pipe.rs` (11 grün, 2 rot). `j33_…_over_the_program`, `j37_…_channel` und alle Tests in `stdio.rs` liefen unter Windows nicht, weil die CI vorher abbrach. Die Zeitwerte von J04 unter CI-Last fehlen, weil die CI ohne `--nocapture` läuft.
+- **Workspace-Tests nach `kb-mcp` und `cargo deny` in der CI:** nicht gelaufen (B1). Lokal unter macOS sind beide grün.
+- J38 und J39: Phase 2 (ADR 0213). J21 mit zweitem Benutzerkonto: kein Konto vorhanden.
+- Linux: nicht gebaut, das Target ist nicht installiert. Der Zweig `meter_none` und `cfg(not(any(windows, target_os = "macos")))` sind deshalb ungeprüft.
+- Die Gegenproben 1–23 des BERICHT und G01–G13 habe ich nicht wiederholt. Der betroffene Code ist bis auf `bridge.rs` (G16–G18) unverändert.
+- Aufräumen: Die Kopie im Scratchpad samt Target ist gelöscht. Keine Lastprozesse mehr. Worktree `j` ist bis auf diesen Bericht unverändert. Installiert habe ich `cargo-deny` 0.22.3 unter `~/.cargo/bin`, es bleibt dort.
+
+## Vierter Durchgang (2026-12-20)
+
+- Datum: 2026-12-20
+- Commit/Bereich: Branch `paket-j-kb-mcp`, HEAD d730ef2. Seit dem dritten Durchgang (6b33c27) kamen dazu: 77ca35c (B1, Rechte der Pipe über SIDs), c30759a (Merge von `main` 53ae382 mit `kb-core` Fassung 13) und d730ef2 (N3, `resource_busy` in J28). `git diff 6b33c27 HEAD -- kb-mcp/` berührt nur `tests/pipe.rs`, `tests/common/mod.rs`, `README.md` und `BERICHT.md`. `kb-mcp/src/` ist seit 6b33c27 unverändert. `git diff origin/main...HEAD` (Merge-Basis 53ae382, `main` steht bei a615b7e) berührt außerhalb von `kb-mcp/` nur `Cargo.lock`, ADR 0299, `docs/todo.md` und diesen Bericht.
+- Spezifikation: `docs/abnahme-kb-mcp.md`, Fassung 4. Dazu ADR 0288 (18 Fehlerarten mit `resource_busy`), 0293, 0296, 0298 und 0299 (vorgeschlagen).
+- Prüfort: Worktree `j` mit dessen Target. Die Gegenproben liefen als vorübergehende Änderung im Worktree und wurden per `git checkout` zurückgenommen (Prüfsumme von `src/tools.rs` gleich, `git status` danach leer).
+- Umgebung: MacBook, Apple Silicon, 12 Kerne, macOS, rustc und cargo 1.96.0, Test-Profil ohne Debug-Informationen, `CARGO_BUILD_JOBS=6`. Kein Windows-Rechner; die Windows-Anteile stammen aus der CI.
+- CI: Lauf 50639929799 (Commit d730ef2, Versuch 1) und Lauf 50621934715 (Commit 77ca35c, Versuch 3) sind **grün**, alle Schritte einschließlich `cargo test` und `cargo deny`.
+- Gesamtergebnis: **PASS.** B1 ist behoben, die CI läuft vollständig grün, die 15 Kanaltests sind unter Windows gelaufen und grün, N3 (`resource_busy`) ist erledigt. J04 ist erfüllt; ADR 0299 muss der Inhaber noch bestätigen (siehe unten).
+
+### Kriterien
+
+Testbefehl lokal: `cargo test --workspace --locked --no-fail-fast`, darin `kb-mcp` 66/66 (die übrigen 15 nur unter Windows). In der CI unter Windows `kb-mcp` 81/81. Kriterien, deren Code und Tests seit dem dritten Durchgang unverändert sind, habe ich über den grünen Lauf neu bestätigt und nicht erneut einzeln untersucht.
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| J01 | Nur `kb-mcp/` und `Cargo.lock` | PASS mit Anmerkung | `git diff --stat origin/main...HEAD -- . ':!kb-mcp'` zeigt `Cargo.lock`, ADR 0299, `docs/todo.md` und `docs/pruefung/kb-mcp.md`, also nur Doku außerhalb von `kb-mcp/` wie im dritten Durchgang. `Cargo.lock` gegen `main`: dieselben 22 neuen Pakete wie in Durchgang 2 (u. a. `jsonschema` 0.63.2, `rmcp` 3.12.0, `process-wrap` 10.0.2) und die Patch-Stufe von regex/regex-automata/regex-syntax; +278/−12. |
+| J02 | Bibliothek nur `kb-core` ohne `mock` | PASS | `Cargo.toml` und `src/` unverändert seit Durchgang 2/3. |
+| J03 | Feste Versionen, eigener Kern, rmcp nur Dev, deny grün | PASS | Unverändert. `cargo deny` in beiden CI-Läufen: `advisories ok, bans ok, licenses ok, sources ok`. |
+| J04 | Kein Aufruf blockiert den Executor (ADR 0293, ADR 0299) | **PASS** (ADR 0299 noch vorgeschlagen) | 3 eigene Läufe `cargo test -p kb-mcp --locked --test load -- --nocapture`: Fremdlast laut Test 14, 14 und 12 %, harte Prüfung griff, längster Abstand bei allen drei zugleich 18,78 / 21,75 / 17,81 ms (Grenze 50 ms), eine Messung je Lauf. In der CI `j04_no_call_blocks_the_executor` grün (`tests\load.rs` 1/1 in beiden Läufen, ohne Werte, weil ohne `--nocapture`). Die Gegenprobe `blocking_call` aus Durchgang 3 (G14, 5/5 rot) gilt weiter, `src/` und `tests/load.rs` sind unverändert. Bewertung ADR 0299 siehe unten. |
+| J05 | `kb-core` unverändert | PASS | `git diff origin/main...HEAD -- kb-core Cargo.toml deny.toml .github`: 0 Zeilen. |
+| J06–J20 | Server, Werkzeuge, Schlange | PASS | Lokal und in der CI grün: `server` 5/5, `search` 4/4, `ask` 10/10, `documents` 7/7, `queue` 12/12. |
+| J21 | Pipe: Name, Rechte, Besitzerprüfung, Abschalten | **PASS** (ohne zweites Konto) | CI-Lauf 50639929799 und 50621934715, `tests\pipe.rs`: `13 passed; 0 failed`, darunter `j21_rights_of_the_pipe ... ok` und `j21_four_connections_share_the_queue_and_close_on_shutdown ... ok`, die im dritten Durchgang rot waren. Der Runner ist derselbe wie in Lauf 50617979397, in dem die DACL `D:P(A;;FA;;;SY)(A;;FA;;;LA)` lautete; der Test besteht jetzt also genau in der Umgebung mit dem Alias `LA`. Bewertung von B1 siehe unten. |
+| J22, J23 | Programm, ohne App | PASS | CI: `j22_*` (4) und `j23_*` (2) grün. |
+| J24–J27 | Abbruch, Verbindungsende, Fortschritt, Zeitlimit | PASS | Lokal und CI grün, dazu unter Windows erstmals `stdio.rs` vollständig: `j25_end_of_stdin_while_a_question_runs`, `j25_example_ends_with_code_0_when_the_client_closes_both`, `j25_program_ends_with_code_0_when_the_client_closes_both` grün. |
+| J28 | Fehlerabbildung, 18 Arten mit `resource_busy` | **PASS** | `ALL_KINDS` hat 18 Einträge mit `ErrorKind::ResourceBusy`, `error_of` bildet es auf `Error::ResourceBusy` ab. `j28_every_kind_from_a_component` prüft jede Art außer `cancelled` und `model_missing` über MCP bei `search` (Embedder und Index), `list_documents`, `get_document`, `resources/list` und `resources/read` mit Art, `Error::to_string()` und `-32603`/`data`. Grün lokal und in der CI (`errors` 3/3). Eigene Gegenproben G19–G21 (unten): Wird `resource_busy` bei den Ressourcen als eigenes `busy` (`-32000`) oder bei den Werkzeugen als `busy` gemeldet, wird der Test rot; ohne den Eintrag in `ALL_KINDS` bliebe der zweite Bruch unentdeckt. Der Eintrag ist also tragend. README nennt `resource_busy` in der Fehlertabelle, getrennt von `busy`. |
+| J29–J31 | Fehlerfälle | PASS | Grün lokal und in der CI. |
+| J32 | stdout nur Nachrichten | PASS | `j32_stdout_carries_only_messages` grün (lokal, CI). `rg` nach `println!/print!/dbg!` in `src`: kein Treffer; `io::stdout(` nur `lib.rs:77` und `bin/ragoxide-mcp.rs:47`. |
+| J33 | Beide Protokollfassungen | PASS | CI: `j33_both_versions_over_stdio ... ok`, `j33_both_versions_over_the_program ... ok` (nur Windows), `j33_both_versions_in_memory` grün. |
+| J34 | Keine Netzverbindung | PASS | `rg` nach dem Muster aus J34 in `src`: kein Treffer. Laufzeitprobe aus Durchgang 2 gilt, `src/` unverändert. |
+| J35, J36 | Datenschutz, Beispiel | PASS | Unverändert; `j36_example_answers_sensibly` grün (lokal, CI). |
+| J37 | Ende-zu-Ende mit rmcp | PASS | CI: `j37_end_to_end_with_the_example ... ok`, `j37_end_to_end_over_the_program_and_the_channel ... ok` (nur Windows). |
+| J38, J39 | Inspector, echter Client | offen (Phase 2) | Nicht Teil der Abnahme in Phase 1 (ADR 0213). |
+| J40–J42 | Robust, Lecks, Begrenzung | PASS | CI: `j40_memory_with_a_line_over_16_mib`, `j41_no_leaks_over_the_pipe` und `queue` grün. |
+| J43 | Alles als Test, CI | **PASS** | CI unter Windows vollständig gelaufen: Lauf 50639929799 120 Testziele, 1.025 bestanden, 0 fehlgeschlagen, 4 ignoriert; Lauf 50621934715 109 Testziele, 879/0/3. Alle 81 Tests von `kb-mcp` liefen in beiden Läufen (5 + 0 + 10 + 7 + 3 + 1 + 13 + 12 + 6 + 4 + 5 + 3 + 12). |
+| J44 | fmt, clippy, test, doc, CI grün | **PASS** | Lokal: `cargo fmt --all --check` Exit 0; `cargo clippy --workspace --all-targets --locked -- -D warnings` Exit 0, 0 Zeilen `warning`/`error`; `cargo test --workspace --locked --no-fail-fast` Exit 0, 119 Testziele, 950 bestanden, 0 fehlgeschlagen, 4 ignoriert; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` Exit 0. `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` nach `touch` von `tests/pipe.rs` Exit 0. CI: beide Läufe grün (fmt, clippy, Bindings, test, deny, UI). |
+| J45 | README | PASS | Fehlertabelle mit `resource_busy` (ADR 0288, „nicht dasselbe wie `busy`“). |
+| J46 | BERICHT | PASS mit Anmerkung (K7) | N3 als erledigt mit Gegenprobe, K6 korrigiert, neuer Abschnitt „Nacharbeit nach Prüfung 3“ mit den roten Läufen und B1. Die grünen Läufe stehen nicht im BERICHT, „CI auf `windows-latest`“ verweist nur auf diesen Abschnitt. |
+| J47 | Sprache, keine Spuren | PASS | Diff nur mit englischen Bezeichnern und Kommentaren. Suche nach CR und BOM in `kb-mcp/`: keine; nach Hinweisen auf KI-Werkzeuge, Benutzer- und Sitzungspfaden: keine. |
+| J48 | `unsafe` nur im Modul | PASS | `rg -n "\bunsafe\b" kb-mcp -g "*.rs"` trifft nur `src/pipe_security.rs` (14). `unsafe_code` nur Z. 17, `undocumented_unsafe_blocks` nur Z. 18. Modul unverändert seit Durchgang 1, die Zeilenprüfung aus Durchgang 2 gilt. Der neue Test liest die Rechte über PowerShell, nicht über eigenes `unsafe` (F-J17, J48 d). |
+| J49–J51 | Ressourcen | PASS | `resources` 6/6 lokal und in der CI. |
+| J56 | Regressionstest RUSTSEC-2026-0650 | PASS | CI: `j56_raw_value_payload_over_stdio ... ok`, `j56_raw_value_payload_over_the_program ... ok`; im dritten Durchgang liefen sie unter Windows nicht. Gegenprobe G13 aus Durchgang 2 gilt. |
+
+### Festlegungen
+
+- F-J1 bis F-J17: durch die Kriterien abgedeckt, kein Widerspruch. F-J10 jetzt mit 18 Arten (ADR 0288) belegt.
+
+### B1 (Rechte der Pipe über SIDs)
+
+- **Änderung:** Nur der Test. `dacl()` in `tests/pipe.rs` liest den Deskriptor über `NamedPipeClientStream.GetAccessControl().GetSecurityDescriptorBinaryForm()`, baut daraus einen `RawSecurityDescriptor` und gibt das Flag `DiscretionaryAclProtected` sowie je ACE `AceType`, `IsInherited` und `SecurityIdentifier.Value` aus. `SecurityIdentifier.Value` ist immer die Form `S-1-…`; SDDL-Aliase wie `LA`, `LG` oder `BA` entstehen erst bei `GetSddlForm` und kommen nur noch in der Meldung vor. Die Alias-Tabelle `sid_of` ist entfallen, damit gibt es keine Liste mehr, die unvollständig sein kann.
+- **Ist der Test aussagekräftig?** Ja, am Code begründet (Windows fehlt lokal):
+  - Standardrechte der Pipe (System, Administratoren, Ersteller, „Jeder“ und anonym lesend) ergeben mehr als zwei Einträge: `exactly two entries` wird rot; zudem fehlt der Schutz.
+  - Eine DACL ohne `P` ergibt `protected False`: `the DACL is not protected` wird rot (entspricht G07 aus Durchgang 2).
+  - Ein vererbter Eintrag ergibt `IsInherited True`: rot. Ein verweigernder Eintrag hat `AceType` ≠ `AccessAllowed`: rot.
+  - Ein Eintrag für eine andere SID (z. B. `S-1-5-32-544`) ändert die SID-Menge: `assert_eq!(sids, expected)` wird rot; die Schleife über die fünf fremden SIDs prüft das zusätzlich.
+  - Ein Eintrag ohne SID (etwa ein `CustomAce`) ergibt nur zwei Felder in der Zeile: `assert_eq!(fields.len(), 3)` wird rot; eine unbekannte Ausgabezeile ergibt `panic`. Der Leser scheitert also geschlossen.
+  - Einschränkung: Die erwartete Benutzer-SID kommt aus `current_user_sid()` des geprüften Moduls. Gäbe sie fälschlich `S-1-5-18` zurück, hätte die DACL zwei Einträge für System, und `assert_rights` allein bliebe grün (Menge {SY} gegen {SY}). Diesen Fall fängt `j21_owner_check` ab: Er verlangt, dass die Prüfung mit `SYSTEM_SID` gegen den eigenen Kanal scheitert, und ist in der CI grün. In Durchgang 2 ergab das unabhängige Auslesen über .NET zudem die SID des Benutzers. Kein Mangel.
+  - Positiver Beleg in der Umgebung des Fehlers: Auf demselben Runner (eingebautes Administratorkonto, RID 500) war der alte Test rot (Lauf 50617979397) und ist der neue grün (Läufe 50621934715 und 50639929799).
+- **Ergebnis:** B1 behoben.
+
+### ADR 0299 und J04
+
+- J04 verlangt „Der längste Abstand zweier Ticks ist höchstens 50 ms“ ohne Wiederholungen. Der Test wertet jetzt genau eine Messung von „alle drei gleichzeitig“; oberhalb von 50 % Fremdlast entfällt die Zeitprüfung nach ADR 0293 mit Vermerk. Das entspricht dem Wortlaut von J04 und ADR 0293. J04 ist damit erfüllt, gemessen bei 12–14 % Fremdlast mit 17,8–21,8 ms.
+- **Vorbehalt:** ADR 0299 hat den Status „vorgeschlagen“ (Entscheidung des Bau-Agenten). Der Inhaber muss es noch bestätigen. Das PASS zu J04 hängt nicht an 0299, weil eine Messung strenger ist als die beste von drei Runden. Lehnt der Inhaber 0299 ab, wäre der alte Test mit Runden wieder herzustellen; auch der war nach Durchgang 2 hingenommen. Nach der Annahme fehlt in ADR 0293 noch der Rückverweis (K4).
+- Seit B1 läuft J04 erstmals in einer vollständig grünen CI unter Windows mit einer Messung. Werte sieht man dort nicht (kein `--nocapture`); die Empfehlung aus Durchgang 3 bleibt offen beim Inhaber.
+
+### Gegenproben
+
+Im Worktree als vorübergehende Änderung, je `cargo test -p kb-mcp --locked --test errors j28_every`, danach `git checkout` der Datei. Am Ende `shasum -c` von `src/tools.rs` OK, `cargo test -p kb-mcp --test errors` 3/3, `git status` leer.
+
+| Nr. | Bruch | Ergebnis |
+|---|---|---|
+| G19 | `component_error` meldet `resource_busy` als eigenes `busy` (`-32000`) | rot: `errors.rs:55`, `left: Number(-32000)`, `right: -32603` |
+| G20 | `ToolResult::of` meldet `resource_busy` als `busy` | rot: `errors.rs:34`, `left: "busy"`, `right: "resource_busy"` |
+| G21 | G20 und dazu `ResourceBusy` aus `ALL_KINDS` entfernt | grün: ohne den Eintrag bliebe der Bruch unentdeckt, der Nachtrag N3 ist also tragend |
+
+Die Gegenproben 1–23 des BERICHT, M01–M26 und G01–G18 habe ich nicht wiederholt; `src/` ist seit 6b33c27 unverändert.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Exit 0, 0 Zeilen `warning`/`error` |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` | Exit 0 |
+| `cargo test --workspace --locked --no-fail-fast` | Exit 0: 119 Testziele, 950 bestanden, 0 fehlgeschlagen, 4 ignoriert (3:13 min mit warmem Target). `kb-mcp` 66/66. |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0, 0 Zeilen `warning`/`error` |
+| `cargo test -p kb-mcp --locked --test load -- --nocapture` (3×) | grün, harte Prüfung bei 14/14/12 %: 18,78 / 21,75 / 17,81 ms |
+| CI 50639929799 (d730ef2) | grün, siehe J43 |
+| CI 50621934715 (77ca35c), Versuch 3 | grün, siehe J43 und „Wackler“ |
+
+### Wackler (bekannte Timing-Tests)
+
+- Lokal waren alle genannten grün: `a_cancel_ends_hashing_copying_and_downloading_of_1_gb_within_a_second`, `the_checksum_cache_avoids_hashing_again_and_survives_a_restart`, `overlapping_calls_share_every_file_and_a_cancel_ends_only_its_own_call`, `idle_models_of_the_large_levels_are_unloaded`, `one_server_at_a_time`, `c26_cancel_during_rerank`, `c26_cancel_before_and_during_rerank`, `c28_a_query_overtakes_two_waiting_calls`, `c28_a_query_runs_before_the_remaining_chunks`, `matryoshka_cuts_and_normalises_again`. Eine Wiederholung war nicht nötig.
+- CI 50621934715 brauchte drei Versuche, beide Fehlversuche lagen außerhalb von `kb-mcp`: Versuch 1 rot an `a_cancel_ends_hashing_…` (`kb-hub/tests/concurrency.rs:221`, `7 passed; 1 failed`), Versuch 2 rot an `c28_a_query_runs_before_the_remaining_chunks` (`kb-models/tests/concurrency.rs:178`). In Versuch 2 lief `kb-mcp` vor `kb-models` durch. Beides sind die bekannten Wackler (siehe `docs/todo.md`), kein Befund gegen J. Lauf 50639929799 war im ersten Versuch grün.
+
+### Befunde
+
+**Blocker**
+- Keine. B1 aus Durchgang 3 ist behoben.
+
+**Kleinigkeiten**
+- **K7 (BERICHT):** Die grünen Läufe 50621934715 und 50639929799 stehen nicht im BERICHT; der Abschnitt „Nacharbeit nach Prüfung 3“ nennt nur die roten.
+- K2, K3, K4 und K5 gelten weiter.
+
+### Offene Fragen
+
+- **ADR 0299** wartet auf die Bestätigung des Inhabers (Status „vorgeschlagen“). Danach K4 (Rückverweis in ADR 0293) und die Prüfung der Nummer 0299 beim Merge auf `main`.
+- J04 in der CI mit sichtbaren Werten (Last und Zeit): Entscheidung beim Inhaber, `ci.yml` gehört zu Paket O.
+
+### Nicht geprüft
+
+- **Windows lokal:** kein Windows-Rechner. Die 15 Tests nur für Windows (13 in `pipe.rs`, `j33_both_versions_over_the_program`, `j37_end_to_end_over_the_program_and_the_channel`) sind nur über die CI belegt, dort in beiden Läufen grün. Eigenes Auslesen der ACL mit PowerShell (J21) und die Laufzeitprobe zum Netz (J34) habe ich nicht wiederholt; es gelten die Ergebnisse aus Durchgang 2, der Server-Code ist seitdem unverändert.
+- J21 mit zweitem Benutzerkonto: kein Konto vorhanden.
+- J38 und J39: Phase 2 (ADR 0213). Damit ist die Abnahme der Pakettabelle nur zur Hälfte geprüft.
+- J04-Werte unter Windows: die CI läuft ohne `--nocapture`.
+- `cargo deny` lokal nicht wiederholt, in beiden CI-Läufen grün.
+- Linux: nicht gebaut.
+- Aufräumen: keine Kopien, keine Lastprozesse. Gegenproben zurückgenommen, Worktree `j` bis auf diesen Bericht unverändert. CI-Logs nur im Scratchpad.
