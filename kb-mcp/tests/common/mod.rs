@@ -73,13 +73,13 @@ pub fn error_of(kind: ErrorKind, message: &str) -> Error {
         ErrorKind::Store => Error::Store(m),
         ErrorKind::Config => Error::Config(m),
         ErrorKind::Io => Error::Io(io::Error::other(m)),
+        ErrorKind::ResourceBusy => Error::ResourceBusy(m),
     }
 }
 
-/// All 17 error kinds of `kb-core` Fassung 12. With Fassung 13 (ADR 0280) the match in
-/// [`error_of`] no longer compiles: add `ResourceBusy` there and here; J28 then checks
-/// `resource_busy` like every other kind (ADR 0288, N3).
-pub const ALL_KINDS: [ErrorKind; 17] = [
+/// All 18 error kinds of `kb-core` Fassung 13; J28 checks `resource_busy` like every
+/// other kind (ADR 0280, ADR 0288, N3). A new kind breaks the match in [`error_of`].
+pub const ALL_KINDS: [ErrorKind; 18] = [
     ErrorKind::Cancelled,
     ErrorKind::NotFound,
     ErrorKind::UnsupportedFormat,
@@ -97,6 +97,7 @@ pub const ALL_KINDS: [ErrorKind; 17] = [
     ErrorKind::Store,
     ErrorKind::Config,
     ErrorKind::Io,
+    ErrorKind::ResourceBusy,
 ];
 
 /// The snake_case name of `kind`.

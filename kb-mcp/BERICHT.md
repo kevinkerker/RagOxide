@@ -219,7 +219,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 2. **Ort des MCP-Schalters.** Geklärt durch ADR 0279 und 0284: eigene Datei der App, keine Migration in `kb-core`.
 3. **Release-Profil.** Geklärt: J04 gilt im Test-Profil, ein Release-Lauf ist in Phase 1 nicht verlangt.
 4. **RUSTSEC-2026-0650 (`serde_json`, Stapelüberlauf beim Parsen nicht vertrauenswürdiger Eingaben; in Durchgang 1 fälschlich als RUSTSEC-2026-0659 geführt).** Geklärt: `main` hebt `serde_json` auf 1.0.157; J56 sichert das als Regressionstest ab.
-5. **`resource_busy` (J28, ADR 0288).** Offen bis `kb-core` Fassung 13, siehe „Nacharbeit nach Fassung 4“.
+5. **`resource_busy` (J28, ADR 0288).** Erledigt 2026-12-20 mit `kb-core` Fassung 13, siehe „Nacharbeit nach Fassung 4“, N3.
 
 ## Nicht geprüft
 
@@ -254,7 +254,7 @@ README beschreibt den Schalter nach ADR 0279 und 0284 (eigene Datei im Datenordn
 
 ### N3, J28: `resource_busy`
 
-`kb_core::ErrorKind` hat in Fassung 12 keine Art `ResourceBusy`; Fassung 13 (ADR 0280) ist noch nicht gebaut. `kb-core` ist gesperrt und bleibt unverändert, `ALL_KINDS` in `tests/common/mod.rs` hat deshalb weiter 17 Einträge. **Offen.** Nach Fassung 13:
+**Erledigt am 2026-12-20** nach dem Merge von `main` mit `kb-core` Fassung 13 (53ae382): `error_of` bildet `ErrorKind::ResourceBusy` auf `Error::ResourceBusy` ab, `ALL_KINDS` hat 18 Einträge, `j28_every_kind_from_a_component` prüft `resource_busy` bei `search` (Embedder und Index), `list_documents`, `get_document`, `resources/list` und `resources/read` wie jede andere Art. Die Fehlertabelle des README nennt `resource_busy`. Die Bibliothek blieb unverändert. Gegenprobe: `kind_name` liefert für `ResourceBusy` vorübergehend `busy` → `j28_every_kind_from_a_component` rot (`left: "busy"`, `right: "resource_busy"`), Datei danach wiederhergestellt (Prüfsumme gleich). Ursprünglicher Plan (Stand 2026-12-12, Fassung 12 ohne `ResourceBusy`):
 
 1. In `error_of` (`tests/common/mod.rs`) den Zweig für `ErrorKind::ResourceBusy` mit der passenden Variante von `kb_core::Error` ergänzen; der `match` übersetzt sonst nicht mehr, das erzwingt den Schritt.
 2. `ResourceBusy` in `ALL_KINDS` aufnehmen (dann 18); `j28_every_kind_from_a_component` prüft `resource_busy` danach wie jede andere Art.

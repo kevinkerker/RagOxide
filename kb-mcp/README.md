@@ -124,7 +124,7 @@ Werkzeugfehler sind Ergebnisse mit `isError: true`, Text `<kind>: <message>` und
 | `not_found` | unbekanntes Dokument, Dokument ohne Inhalt | `-32002` (2025-11-25) bzw. `-32602` (2026-07-28) |
 | `cancelled` | nur ohne Abbruch des Clients; nach Abbruch keine Antwort | `-32603` |
 | `model_missing` | mit festem Satz davor | – |
-| `unsupported_format`, `parse`, `chunk`, `model`, `embedding_mismatch`, `index`, `network`, `storage_full`, `checksum_mismatch`, `generator`, `store`, `config`, `io` | Kategorie und Meldung unverändert | `-32603`, `data = {kind, message}` |
+| `unsupported_format`, `parse`, `chunk`, `model`, `embedding_mismatch`, `index`, `network`, `storage_full`, `checksum_mismatch`, `generator`, `store`, `config`, `io`, `resource_busy` (ADR 0288, nicht dasselbe wie `busy`) | Kategorie und Meldung unverändert | `-32603`, `data = {kind, message}` |
 | `busy` (eigene) | `isError` | `-32000`, `data.kind` `busy` |
 | `unavailable` (eigene, Programm) | `isError` | `-32000`, `data.kind` `unavailable` |
 
