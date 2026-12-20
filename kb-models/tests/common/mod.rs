@@ -54,6 +54,10 @@ pub fn entry(id: &str, role: ModelRole, files: &[&str], dimension: Option<u32>) 
         dimension,
         mtp_draft: None,
         mtp_tiers: Vec::new(),
+        min_relevance: None,
+        temperature: None,
+        top_p: None,
+        top_k: None,
         license: "Apache-2.0".into(),
         source: "test".into(),
         files: files

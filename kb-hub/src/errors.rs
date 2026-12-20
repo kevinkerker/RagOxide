@@ -26,19 +26,32 @@ pub(crate) fn is_disk_full(error: &io::Error) -> bool {
     )
 }
 
-/// Whether another handle holds the file (another program, a scanner, a second process).
-pub(crate) fn is_in_use(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION | ERROR_ACCESS_DENIED)
-    )
+/// Whether another handle holds the file (another program, a scanner, a second
+/// process): a sharing or lock violation. Reported as `ResourceBusy` (ADR 0287). The
+/// codes are those of Windows; elsewhere no raw code counts, because the same numbers
+/// mean other errors there (32 is `EPIPE` on unix).
+pub(crate) fn is_held(error: &io::Error) -> bool {
+    cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+        )
 }
 
-/// A failed read or write about `what`: `StorageFull` for a full disk, else `Io` with
-/// `what` in the message.
+/// Whether an operation on the file is worth retrying: it is held ([`is_held`]), or
+/// access is denied, which Windows also reports for a file pending deletion. Denied
+/// access that remains after the retries stays `Io` (ADR 0287).
+pub(crate) fn is_in_use(error: &io::Error) -> bool {
+    is_held(error) || (cfg!(windows) && error.raw_os_error() == Some(ERROR_ACCESS_DENIED))
+}
+
+/// A failed read or write about `what`: `StorageFull` for a full disk, `ResourceBusy`
+/// for a file another handle holds ([`is_held`]), else `Io`; `what` is in the message.
 pub(crate) fn io_error(what: &str, error: io::Error) -> Error {
     if is_disk_full(&error) {
         Error::StorageFull(format!("{what}: {error}"))
+    } else if is_held(&error) {
+        Error::ResourceBusy(format!("{what}: {error}"))
     } else {
         Error::Io(io::Error::new(error.kind(), format!("{what}: {error}")))
     }
@@ -75,6 +88,7 @@ impl From<Error> for SharedError {
             | Error::ModelMissing(m)
             | Error::Generator(m)
             | Error::Store(m)
+            | Error::ResourceBusy(m)
             | Error::Config(m) => m.clone(),
             Error::Io(e) => e.to_string(),
         };
@@ -105,8 +119,54 @@ impl From<SharedError> for Error {
             ErrorKind::ModelMissing => Error::ModelMissing(m),
             ErrorKind::Generator => Error::Generator(m),
             ErrorKind::Store => Error::Store(m),
+            ErrorKind::ResourceBusy => Error::ResourceBusy(m),
             ErrorKind::Config => Error::Config(m),
             ErrorKind::Io => Error::Io(io::Error::new(shared.io_kind, m)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_sharing_and_lock_violations_are_resource_busy() {
+        // ADR 0287: held by someone else is `ResourceBusy`, missing rights stay `Io`.
+        for code in [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION] {
+            let error = io_error("m: f", io::Error::from_raw_os_error(code));
+            assert_eq!(error.kind(), ErrorKind::ResourceBusy, "{code}");
+            assert!(
+                error.to_string().starts_with("resource busy: m: f: "),
+                "{error}"
+            );
+        }
+        let denied = io::Error::from_raw_os_error(ERROR_ACCESS_DENIED);
+        assert!(is_in_use(&denied), "still retried");
+        assert_eq!(io_error("m: f", denied).kind(), ErrorKind::Io);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn raw_windows_codes_mean_nothing_elsewhere() {
+        // 32 is EPIPE, 33 EDOM and 5 EIO on unix: plain `Io`, not retried.
+        for code in [
+            ERROR_SHARING_VIOLATION,
+            ERROR_LOCK_VIOLATION,
+            ERROR_ACCESS_DENIED,
+        ] {
+            let error = io::Error::from_raw_os_error(code);
+            assert!(!is_in_use(&error), "{code}");
+            assert_eq!(io_error("m: f", error).kind(), ErrorKind::Io, "{code}");
+        }
+    }
+
+    #[test]
+    fn resource_busy_survives_sharing_between_calls() {
+        let shared = SharedError::from(Error::ResourceBusy("m: f held".into()));
+        let back = Error::from(shared);
+        assert_eq!(back.kind(), ErrorKind::ResourceBusy);
+        assert_eq!(back.to_string(), "resource busy: m: f held");
     }
 }

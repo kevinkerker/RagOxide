@@ -14,7 +14,7 @@ export type DocumentId = string;
 /**
  * File formats the application ingests (package A of the plan).
  */
-export type DocumentFormat = "pdf" | "image" | "docx" | "pptx" | "xlsx" | "html" | "markdown";
+export type DocumentFormat = "pdf" | "image" | "docx" | "pptx" | "xlsx" | "xlsb" | "html" | "markdown";
 
 /**
  * One version of an ingested source file.
@@ -664,7 +664,7 @@ updated_at: Timestamp, };
  * Stored with failed files and documents and sent to the user interface, which shows
  * a translated text per kind; the technical message is kept next to it.
  */
-export type ErrorKind = "cancelled" | "not_found" | "unsupported_format" | "invalid_input" | "parse" | "chunk" | "model" | "embedding_mismatch" | "index" | "network" | "storage_full" | "checksum_mismatch" | "model_missing" | "generator" | "store" | "config" | "io";
+export type ErrorKind = "cancelled" | "not_found" | "unsupported_format" | "invalid_input" | "parse" | "chunk" | "model" | "embedding_mismatch" | "index" | "network" | "storage_full" | "checksum_mismatch" | "model_missing" | "generator" | "store" | "resource_busy" | "config" | "io";
 
 /**
  * Library entry for one source file, persisted by the [`crate::Store`].
@@ -972,6 +972,35 @@ mtp_draft: string | null,
  * [`ModelEntry::on_tier`].
  */
 mtp_tiers: Array<HardwareTier>, 
+/**
+ * Rerankers only: minimum `rerank_score` for a hit to be used as a source with this
+ * model (ADR 0197). Scores of different rerankers are not comparable, so the
+ * threshold belongs to the model. Required for reranker entries, absent otherwise;
+ * finite and in `[0, 1]`. Whoever builds the pipeline with this reranker sets it as
+ * [`PipelineConfig::min_relevance`]: the app, the command line and the evaluation
+ * through the shared factory (ADR 0226).
+ */
+min_relevance: number | null, 
+/**
+ * Answer models only: sampling temperature from the model card, with which `kb-llm`
+ * starts `llama-server` for this model (`--temp`; ADR 0196, ADR 0254). `None`
+ * leaves the server's default. A `temperature` in
+ * [`GenerationRequest`](crate::GenerationRequest) overrides it for that
+ * request. Finite and at least 0.
+ */
+temperature: number | null, 
+/**
+ * Answer models only: `top_p` from the model card, with which `kb-llm` starts
+ * `llama-server` for this model (`--top-p`; ADR 0196, ADR 0254). `None` leaves the
+ * server's default. Finite, greater than 0 and at most 1.
+ */
+top_p: number | null, 
+/**
+ * Answer models only: `top_k` from the model card, with which `kb-llm` starts
+ * `llama-server` for this model (`--top-k`; ADR 0196, ADR 0254). `None` leaves the
+ * server's default. At least 1.
+ */
+top_k: number | null, 
 /**
  * SPDX license expression of the model weights.
  */

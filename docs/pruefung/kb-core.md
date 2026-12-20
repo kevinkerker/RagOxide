@@ -2038,3 +2038,126 @@ Ein überwachter Ordner, der ein symbolischer Link in einem Kreis ist, ergibt we
 ### Was nicht geprüft wurde
 
 Es gilt, was der erste Durchgang aufzählt. Dazu kommt: Clippy meldete „Finished“ nach 3 s, hat also offenbar zwischengespeicherte Ergebnisse genutzt. Cargo verwendet die nur für unveränderte Quellen, Exit 0 gilt deshalb für den aktuellen Stand.
+
+## Fassung 13 (2026-12-20), erster Durchgang
+
+- **Gegenstand:** Worktree `RagOxide-wt/core13`, Branch `kb-core-fassung-13`, Kopf `4dcada5`, Basis `main`. 8 Commits, 49 Dateien (+1194/−130). Geprüft mit `git diff main...HEAD`, den ganzen Diff gelesen.
+- **Spezifikation:** `docs/abnahme-kb-core.md`, Abschnitt „Fassung 13“, K57 bis K71 (K63 entfällt), mit der Tabelle der Folgen für A, B, C, D, G, H, L (K70) sowie N, K und M. Dazu ADR 0274 bis 0288 und ADR 0298 (Tests auf macOS).
+- **Umgebung:** macOS (Apple Silicon). Was nur unter Windows läuft, belegt der CI-Lauf `50629651018` am selben Kopf.
+- **Bau-Bericht:** Ein Bericht des Bau-Agenten (Gegenproben nach K69, Zeitmessung nach K65) liegt weder im Repo noch im Worktree. Ich habe die Gegenproben selbst ausgeführt (siehe unten).
+
+### Gesamtergebnis
+
+**PASS.** Alle Kriterien K57 bis K62 und K64 bis K71 sind erfüllt; es gibt keinen Blocker und keinen FAIL. NICHT TESTBAR ist nur ein Teil von K65 und K69, nämlich was der Bericht des Bau-Agenten nennen soll (Zeitmessung, Liste der Gegenproben), weil mir der Bericht nicht vorliegt. 17 eigene Gegenproben machen jeweils mindestens einen Test rot. Es bleiben 8 Kleinigkeiten, vor allem zur Doku.
+
+### Kriterien
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| K57 | `ModelEntry::min_relevance` | PASS | **Vertrag:** `config.rs:509-514` (Rustdoc wie Vorgabe), `#[serde(default)]`, `deny_unknown_fields` bleibt. `validate` `:927-941`: Reranker ohne Wert, Wert an anderem Eintrag und Wert außerhalb `[0, 1]` (NaN und ±inf fallen durch `contains`) ergeben `Config` mit Kennung. Rustdoc von `validate` `:821-822`, von `PipelineConfig` `:239-241` und `::min_relevance` `:280-282`, `Reranker::rerank` `traits.rs:181-184`, alles wie Vorgabe. **Tests:** (a) bis (d) `manifest.rs` `a_reranker_carries_its_own_threshold` (dazu `inf`); (e) und (f) `serde_roundtrip.rs` `model_entries_carry_threshold_and_sampling` (Rundlauf `Some`/`None`, `null` im JSON, `min_relevence` abgelehnt); (g) `typescript.rs` (`min_relevance: number \| null`). **Gegenprobe g01:** Pflicht entfernt, (a) rot. |
+| K58 | `models.toml`: Wert je Reranker | PASS | `models.toml:211` und `:243` je `min_relevance = 0.1` mit Kommentar „PROVISIONAL“, I44/Phase 2 und Freigabe des Inhabers; gte mit Hinweis auf den Median 0,585; der alte gte-Kommentar verweist auf das Feld (`:255`). Test `every_reranker_in_models_toml_has_a_threshold_in_range` prüft nur den Bereich, nicht den Zahlenwert, und dazu `None` an allen anderen Einträgen. |
+| K59 | Sampling je Antwortmodell | PASS | **Vertrag:** `config.rs:515-533`, drei flache Felder (ADR 0276); `validate` `:950-973` mit den Grenzen aus der Festlegung. Rustdoc `Generator` (`traits.rs:260-262`) und `ask` (`:662-663`) wie Vorgabe; `GenerationRequest` unverändert. **`models.toml`:** drei Gemma-4-Einträge 1,0/0,95/64, Qwen3.5-4B 0,7/0,8/20 (ohne Denkmodus, ADR 0169), je mit Adresse der Karte, Datum und `OPEN` zu `min_p` bzw. `presence_penalty`. Die Werte habe ich nicht an den Karten nachgelesen; nach eigener Kenntnis passen sie zu den veröffentlichten Empfehlungen. **Tests:** (a) bis (d) `answer_models_carry_their_sampling` (auch an `layout`), (e) `the_answer_models_keep_the_sampling_of_their_model_cards`, Anfragen ohne `temperature` auch beim Umformulieren: `knowledge_base.rs` `no_generation_request_sets_a_temperature` (3 Anfragen, die zweite mit `REWRITE_PROMPT`). **Gegenprobe g02:** Rollenprüfung aus, (b) rot. |
+| K60 | Formatversion 5 | PASS | `config.rs:370` „currently 5“, `:813` „schema version 5“, `:830` nur 5; `models.toml:47` 5 mit Kopfkommentar (ADR 0275); README „Modelldatei“ nennt Version 5 und die neuen Felder. Test `only_format_version_5_is_read` (Meldung „unsupported schema_version 4“). **Gegenprobe g03:** 4 zugelassen, Test rot. |
+| K61 | Rustdoc: Rückfall in `ask` | PASS | Am Text: `traits.rs:594-604` (Absatz am Trait, Wortlaut wie Vorgabe), `search` `:608-609`, `ask` `:641-642`. |
+| K62 | `MockAnswerer` fällt zurück | PASS | **Mock:** `pipelines.rs:765-816` (`ranked` mit `fallback`; Zahl, Endlichkeit und Bereich geprüft; `Cancelled` ohne Rückfall; Rückfall: die ersten `limit` Treffer in Index-Reihenfolge, `rerank_score: None`), `is_relevant` `:823` (ohne `rerank_score` gilt `min_similarity`), `relevant` nutzt `fallback = true`, `search` `false`. Rustdoc `:709-712`. Das Testdouble liegt in `kb-core/tests/reranker_fallback.rs`, kein öffentlicher Typ. **Tests:** (a)/(b)/(c) mit `Model`, falscher Zahl, NaN, 1,5 und −0,1: gültige Folge, `Complete`, Quellen gleich der von Hand berechneten Regel ohne Reranker, Generator gerufen; (d) mit vorheriger Prüfung, dass kein `vector_score` 1,0 erreicht; (e) über `KnowledgeBase::ask`, Turn `Complete` mit Zitat; (f) `search`: `Model` bei (b)/(c), die Art des Rerankers bleibt (Double mit `Io`); (g) Abbruch während des Rerankens; (h) `Err(Cancelled)` ohne ausgelöstes Token. **Gegenproben:** g04 ohne Rückfall: 3 Tests rot, darunter (a); g05 Rückfall auch in `search`: (f) rot; g06 `min_relevance` statt `min_similarity` im Rückfall: (d) rot; g07 Bereich nicht geprüft: (c) und (f) rot; g08 `Cancelled` fällt zurück: (h) rot. |
+| K63 | entfällt (ADR 0279) | – | `Settings` und seine Bindings unverändert (`git diff` zeigt nichts an `Settings`). |
+| K64 | `Error::ResourceBusy` | PASS | `error.rs:91-104` (Rustdoc wie Vorgabe, `#[error("resource busy: {0}")]`), `Store` `:92-93`, `ErrorKind::ResourceBusy` `:154`, `kind()` `:180`. README „Fehler“ und Zeile `Store` nennen die Variante. Tests: Tabelle in `mocks.rs` `error_kind_names_the_variant`, Serde-Name und Text in `serde_roundtrip.rs` `resource_busy_and_xlsb_have_their_names`. **Gegenprobe g12:** `kind()` auf `Store`, beide Tests rot. Abbildung in den Paketen: siehe K70. |
+| K65 | `MockStore` mit Index nach Pfad | PASS (Zeitmessung NICHT TESTBAR) | `components.rs:801` (`by_path`), `upsert_document` (vergebener Pfad über eine Abfrage, alter Schlüssel beim Ersetzen entfernt), `document_by_path`, `delete_document`; Rustdoc und Tabelle in `mod.rs` („indexed by path key“). Ein Eintrag je Datensatz bleibt erhalten, weil `upsert` einen vergebenen Schlüssel einer anderen Kennung vorher ablehnt. Die Tests zu K42 sind unverändert grün. Test `rejected_input.rs` `the_path_index_follows_replacements_and_deletions` deckt (a) bis (d) ab, (c) mit Großschreibung und NFD. **Gegenproben:** g09 alter Schlüssel bleibt beim Ersetzen: (a) und `a_replacement_with_the_same_or_a_free_path_succeeds` rot; g10 bleibt beim Löschen: (b) rot. **Nicht testbar:** die Zeit für 5.000 Datensätze vor und nach der Änderung, die im Bau-Bericht stehen soll; der Bericht liegt mir nicht vor. |
+| K66 | `watch` wirkt ab dem nächsten Durchlauf | PASS | Am Text: `traits.rs:410-411` und `:566-569`, Wortlaut wie Vorgabe; `MockIngestor` unverändert. |
+| K67 | Prompt über dem Kontext endet den Strom | PASS | Am Text: `traits.rs:309-313`. Der Rustdoc von `MockGenerator` (`components.rs:651-652`) und das README sagen, dass er keine Kontextgrenze kennt. |
+| K68 | Begleittexte | PASS | Die Suche nach allen acht Suchtexten in `kb-core/` findet nichts. `mod.rs`: `MockReranker` unverändert, `MockStore` neu beschrieben. README: Zeilen zu `PipelineConfig` (mit der Ausnahme), `ModelManifest`/`ModelEntry`, `Reranker`, `Generator`, `Store`, `Answerer`, „Fehler“, „Modelldatei“, Entwurfsentscheidung 11, Startwerte, `DocumentFormat` und `Anchor` mit XLSB. Die Zeilen zu `Settings` und `Ingestor` sind unverändert, wie verlangt. Zum Zähler der Tests siehe Kleinigkeit 1. |
+| K69 | Umfang, Bindings, Prüfläufe | PASS (Bericht NICHT TESTBAR) | **Umfang:** In `kb-core` sind nur die zugelassenen Dateien geändert, dazu `mock/fixtures.rs` (ein Doc-Link, nötig für `cargo doc --all-features` mit `-D warnings`; vertretbar). `app/`, `Cargo.lock` und die Testdaten (JSON) sind unverändert. Hülle: `ui/api/mock/data.ts` (Felder `null`, `min_relevance: 0.1` am Reranker über `extra`, `formatOf` und `syntheticDocument` mit `xlsb`). **Bindings:** Der Diff von `ui/api/bindings.ts` zeigt nur die vier Felder an `ModelEntry` (`number \| null`, ADR 0277), `"resource_busy"` und `"xlsb"`. `bindings_are_up_to_date` ist grün. **Prüfläufe:** siehe unten, alle grün. **Nicht testbar:** dass der Bericht des Bau-Agenten jede Gegenprobe nennt (Bericht liegt nicht vor). Die Gegenproben selbst habe ich ausgeführt. |
+| K70 | Folgen in A, B, C, D, G, H, L | PASS | **G:** `kb-store/src/error.rs:31-38` `in_use` ergibt `ResourceBusy` mit unverändertem Text, Einheitentest auf `SQLITE_BUSY` angepasst; `processes.rs:124` `OPEN-ERR ResourceBusy\|` und `:133` zweiter Store; `lib.rs:13-17` und `README.md:58` nennen `ResourceBusy`. Gegenprobe g13: beide Tests rot. **D:** `kb-hub/src/errors.rs:33-38` `is_held` (nur `ERROR_SHARING_VIOLATION` und `ERROR_LOCK_VIOLATION`), `io_error` ergibt `ResourceBusy` für gehaltene Dateien. `ERROR_ACCESS_DENIED` wird weiter wiederholt (`is_in_use`) und bleibt danach `Io`. `retry_in_use` ist unverändert. `PartFile::open` meldet die fremde Teil-Datei als `ResourceBusy`, `remove_damaged` ebenso, wenn sie gehalten wird. Beide vollständigen `match` haben die Variante. Der verlangte Test `only_sharing_and_lock_violations_are_resource_busy` ist `#[cfg(windows)]` und lief in der CI grün; `process.rs` `a_file_fetched_by_another_process…` erwartet `ResourceBusy` (CI grün). `tests/support` hat Version 5 und `min_relevance` an Rerankern. **H:** `kb-ingest/src/util.rs` `split`/`join` mit Variante, Rundlauf-Test ergänzt; `FastStore` bleibt (zulässig). **C:** Testliteral mit `None`. **A:** `kb-parse/src/convert/mod.rs` lehnt eine lesbare `Xlsb`-Datei mit `Error::Parse` und festem englischem Satz ab, eine fehlende ist `Io`; `content_matches` kennt `Xlsb`. Test `an_excel_binary_workbook_is_refused_as_a_parse_error_for_now`, Gegenprobe g16 rot. **B:** `fits_format` mit `Xlsx \| Xlsb`, Test `an_excel_binary_workbook_takes_sheet_anchors` (auch: ein falscher Anker bleibt `InvalidInput`), Gegenprobe g17 rot. **L:** `ERROR_KINDS`, L29 (`Record<ErrorKind, true>`), Liste in `Settings.test.ts` und Texte de/en in Bibliothek und Einstellungen. Eine eigene Liste der Formate hat L nicht (gesucht in `ui/library`, `ui/settings`, `ui/shell`). |
+| K71 | `DocumentFormat::Xlsb` | PASS | `document.rs:113-114` hinter `Xlsx`, Rustdoc wie Vorgabe, `from_path` `:135`, Liste der Endungen `:126`. Tests: `mocks.rs` `document_format_from_path` (`a.xlsb`, `A.XLSB`, `a.xlsx`), Serde-Name im Rundlauf (`serde_roundtrip.rs`), `typescript.rs`. **Gegenprobe g11:** ohne den Zweig rot. |
+
+### Besonders geprüfte Punkte
+
+- **`ResourceBusy` in allen Paketen:**
+  - Alle vollständigen `match` über `Error` bzw. `ErrorKind` im Workspace haben die Variante. Der Build mit `-D warnings` belegt das.
+  - **D:** `SharedError` reicht die Art durch (Test `resource_busy_survives_sharing_between_calls`).
+  - **J:** `kb-mcp` enthält auf `main` nur das Grundgerüst, keine Abbildung (ADR 0288 greift beim Bau von J).
+  - **App:** `app/` zählt die Arten nicht auf.
+- **kb-cli (N17):**
+  - `build_error` erkennt den Fall jetzt an `error.kind() == ErrorKind::ResourceBusy` (`kb-cli/src/lib.rs:492`), nicht mehr am Text.
+  - Der Test belegt Hinweis und Exit-Code 1 bei `ResourceBusy` und keinen Hinweis bei `Error::Store` mit dem alten Text.
+  - **Gegenprobe g14** (Erkennung wieder am Text): `data_folder_and_build_errors` rot.
+  - **Umfang:** N steht nicht in der Liste von K70. Ohne die Änderung hätte die CLI den Fall nach der Änderung in G aber nicht mehr erkannt, und die Abnahme von N verlangt sie „sobald Fassung 13 gilt“ (ADR 0280). README und `kb-eval/BERICHT.md` sind nachgezogen. Vertretbar.
+- **`cfg(windows)` in kb-hub:**
+  - `is_held` und `is_in_use` werten die rohen Codes 32, 33 und 5 nur unter Windows (`cfg!(windows)`). Unter unix heißen dieselben Zahlen `EPIPE`, `EDOM` und `EIO`.
+  - Unter Windows ist das Verhalten gleich: gleiche Codes, gleiche Wiederholung.
+  - Unter unix wird nichts mehr wiederholt und nichts als `ResourceBusy` gemeldet. Das ist eine Änderung außerhalb von K70, aber nur für die Nicht-Zielplattform und im Sinn von ADR 0298. Vertretbar.
+  - Test `raw_windows_codes_mean_nothing_elsewhere` (`#[cfg(not(windows))]`) ist grün; **Gegenprobe g15** (ohne `cfg!(windows)`): rot.
+  - Da `cfg!` ein Makro und kein `#[cfg]` ist, werden beide Zweige auf allen Plattformen übersetzt und geprüft.
+- **Tests für neue Logik:** Jede neue Verzweigung hat einen Test, der bei der passenden Gegenprobe rot wird (g01 bis g17).
+- **M (Ansicht):** `ui/viewer/model/anchors.ts` bekam `xlsb: "sheet"`, weil die Typprüfung den `Record<DocumentFormat, …>` sonst ablehnt. Das ist außerhalb der Liste, aber zwingend. Das Übrige zieht M nach (siehe Kleinigkeit 7).
+
+### Gegenproben
+
+- **Ablauf:** Mutation per Skript im Worktree, danach die betroffenen Tests (`cargo test --locked --no-fail-fast`), danach `git checkout -- <Datei>`.
+- **Danach:** `git status` war leer, der Kopf unverändert `4dcada5`.
+
+| Eingriff | Ergebnis |
+|---|---|
+| g01 Pflicht `min_relevance` am Reranker aus | `a_reranker_carries_its_own_threshold` rot |
+| g02 Rollenprüfung für Sampling aus | `answer_models_carry_their_sampling` rot |
+| g03 Version 4 zugelassen | `only_format_version_5_is_read` rot |
+| g04 kein Rückfall in `ask` | 3 Tests in `reranker_fallback` rot |
+| g05 Rückfall auch in `search` | `search_fails_with_a_failing_reranker` rot |
+| g06 `min_relevance` statt `min_similarity` im Rückfall | (a)/(b)/(c) und (d) rot |
+| g07 Bereich der Scores nicht geprüft | (c) in `ask` und `search` rot |
+| g08 `Err(Cancelled)` fällt zurück | `cancelled_from_the_reranker_…` rot |
+| g09 alter Pfadschlüssel bleibt beim Ersetzen | 2 Tests in `rejected_input` rot |
+| g10 alter Pfadschlüssel bleibt beim Löschen | `the_path_index_follows_…` rot |
+| g11 `"xlsb"` in `from_path` aus | `document_format_from_path` rot |
+| g12 `kind()` von `ResourceBusy` ergibt `Store` | 2 Tests rot |
+| g13 G meldet wieder `Store` | Einheitentest und `a_second_process_is_refused_…` rot |
+| g14 kb-cli erkennt wieder am Text | `data_folder_and_build_errors` rot |
+| g15 kb-hub `is_held` ohne `cfg!(windows)` | `raw_windows_codes_mean_nothing_elsewhere` rot |
+| g16 A lehnt `Xlsb` nicht ab | `an_excel_binary_workbook_is_refused_…` rot |
+| g17 B ohne `Xlsb` in `fits_format` | `an_excel_binary_workbook_takes_sheet_anchors` rot |
+
+### Prüfbefehle mit Zahlen
+
+Alle Läufe im Worktree auf macOS, Toolchain nach `rust-toolchain.toml`.
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` (wie CI und K69) | Exit 0 |
+| `cargo test --workspace --locked --no-fail-fast` | **884 bestanden, 0 fehlgeschlagen, 4 ignoriert**, 106 Programme. Keiner der bekannten Timing-Flakes trat auf, keine Wiederholung nötig. |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | Exit 0, ebenso mit `--all-features` |
+| `ui/`: `svelte-check --fail-on-warnings` (= `pnpm check`) | 530 Dateien, 0 Fehler, 0 Warnungen |
+| `ui/`: `eslint .` und `prettier --check .` (= `pnpm lint`) | sauber |
+| `ui/`: `vitest run` (= `pnpm test`) | 26 Dateien, 465 Tests grün |
+| `kb-core/tests/` | 224 Tests (`main`: 208); +16: `manifest` 6, `reranker_fallback` 6, `serde_roundtrip` 2, `knowledge_base` 1, `rejected_input` 1 |
+| CI `50629651018` (Windows, Kopf `4dcada5`, Push) | **success**. Job „fmt, clippy, test, deny“: 944 bestanden, 0 fehlgeschlagen, 4 ignoriert, 107 Programme, `cargo deny check` grün. Darin die Windows-Tests `only_sharing_and_lock_violations_are_resource_busy`, `a_file_fetched_by_another_process_…` und `a_second_process_is_refused_…`. Job „ui lint, typecheck, test, build, e2e“: success. |
+
+`pnpm <script>` scheitert lokal mit „packages field missing or empty“, weil das lokale pnpm `ui/pnpm-workspace.yaml` ohne `packages` nicht annimmt. Das ist ein Umgebungsartefakt; deshalb habe ich die Werkzeuge direkt aus `node_modules/.bin` mit denselben Argumenten aufgerufen.
+
+### Blocker / Vorschläge / Kleinigkeiten
+
+**Blocker:** keine. **Vorschläge:** keine.
+
+**Kleinigkeiten:**
+1. **`kb-core/README.md:202`:** Der Zähler nennt weiter 208 Tests, richtig sind 224. Die Liste der Fehlumsetzungen darunter enthält die Gegenproben der Fassung 13 nicht.
+2. **`kb-store/BERICHT.md:137`:** nennt für den zweiten Prozess weiter `Error::Store`. Das README ist nachgezogen, der Bericht nicht (anders als `kb-eval/BERICHT.md`).
+3. **`ui/README.md:79`:** Die Liste der Kategorien für die Oberfläche kennt `resource_busy` nicht.
+4. **`kb-parse/README.md`:** nennt die vorläufige Ablehnung von `.xlsb` mit `Error::Parse` nicht. Die Liste der Formate bei „Inhalt und Endung“ (`:57`) passt so weiter, weil `.xlsb` vor dieser Prüfung abgelehnt wird.
+5. **`kb-eval/tests/run.rs:881`:** Das Testdouble der Fabrik scheitert weiter mit `Error::Store` „… in use …“. F-N13 verlangt seit Fassung 13 `Error::ResourceBusy`. Der Test bleibt richtig, weil `kb-eval` nur die Meldung ausgibt; das Double sollte aber beim nächsten Durchgang von N nachziehen.
+6. **K und KC36:** `ui/chat` hat keinen Text für `resource_busy`, und der Test zu KC36 zählt 17 Arten. Eine Antwort oder ein Befehl von K endet heute nicht mit dieser Art, wie die Tabelle der Folgen annimmt, aber die Annahme ist nicht durch einen Test gesichert. Die Prüfung, die die Tabelle vom Bau-Agenten verlangt, kann ich ohne Bericht nicht nachlesen.
+7. **M:** `ui/viewer/i18n/*.json` (`viewer.format`) und `Place.svelte:236` (`format === "xlsx"`) kennen `xlsb` nicht. Ein Dokument mit `xlsb` zeigte im Kopf den rohen Schlüssel. Nach der Tabelle der Folgen gehört das zu M nach dem Merge (ADR 0264); heute erreicht keine `.xlsb`-Datei die Ansicht, weil A sie ablehnt.
+8. **Kosmetik:** `traits.rs:642` und `:663` sind Rustdoc-Zeilen über 100 Zeichen. Der Umbruch wurde beim Einfügen nicht angepasst; rustfmt bricht Kommentare nicht um.
+
+### Sicherheit
+
+Keine Auffälligkeit. Die neuen Meldungen von `ResourceBusy` nennen Pfade der Datenbank bzw. der Modelldatei, so wie vorher `Store` und `Io`. Es kommen keine Geheimnisse und keine neuen Eingaben von außen dazu. Die Werte in `models.toml` sind öffentliche Empfehlungen der Modellkarten.
+
+### Was nicht geprüft wurde
+
+- **Windows-only lokal:** `only_sharing_and_lock_violations_are_resource_busy`, die echte Freigabeverletzung in `kb-hub/tests/process.rs` und die Sperre per `share_mode` (ADR 0298). Belegt nur durch die CI (grün).
+- **Bau-Bericht:** Zeitmessung K65 (5.000 Datensätze, Fremdlast) und die Liste der Gegenproben (K69). Ersetzt durch meine eigenen Gegenproben g01 bis g17; die Zeit habe ich nicht gemessen.
+- **Werte der Modellkarten (K59):** nicht im Netz nachgelesen; nach eigener Kenntnis plausibel und als `OPEN` gekennzeichnet, wo die Karte mehr nennt.
+- **Echte Kette:** Ob die Fabrik `min_relevance` aus dem Eintrag übernimmt und ob `llama-server` mit den Sampling-Werten startet, ist Phase 2 bzw. die Nacharbeit von F; das ist nicht Teil von Fassung 13.
+- **e2e (Playwright):** lokal nicht ausgeführt, in der CI grün.
+- **Parser-Korpustests mit Modellordner:** nicht ausgeführt. Die Änderung in A greift vor dem Worker und braucht keine Modelle.

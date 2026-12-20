@@ -66,6 +66,7 @@ pub(crate) fn split(error: &Error) -> (ErrorKind, String) {
         | Error::ModelMissing(m)
         | Error::Generator(m)
         | Error::Store(m)
+        | Error::ResourceBusy(m)
         | Error::Config(m) => m.clone(),
         Error::Io(e) => e.to_string(),
     };
@@ -90,6 +91,7 @@ pub(crate) fn join(kind: ErrorKind, message: String) -> Error {
         ErrorKind::ModelMissing => Error::ModelMissing(message),
         ErrorKind::Generator => Error::Generator(message),
         ErrorKind::Store => Error::Store(message),
+        ErrorKind::ResourceBusy => Error::ResourceBusy(message),
         ErrorKind::Config => Error::Config(message),
         ErrorKind::Io => Error::Io(io::Error::other(message)),
     }
@@ -106,6 +108,7 @@ mod tests {
             Error::Index("broken".into()),
             Error::StorageFull("full".into()),
             Error::InvalidInput("bad".into()),
+            Error::ResourceBusy("held".into()),
         ] {
             let (kind, text) = split(&error);
             let again = join(kind, text);

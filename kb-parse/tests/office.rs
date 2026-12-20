@@ -1289,6 +1289,26 @@ fn a68_the_html_title_is_the_document_title_and_no_element() {
 }
 
 #[test]
+fn an_excel_binary_workbook_is_refused_as_a_parse_error_for_now() {
+    // Fassung 13, K71: `Xlsb` until the package "xlsb und calamine 0.40" (ADR 0286).
+    let dir = temp_dir("xlsb");
+    let path = dir.join("Mappe.XLSB");
+    std::fs::copy(testdata("tables.xlsx"), &path).unwrap();
+    match parse(parser(), &path) {
+        Err(Error::Parse(message)) => {
+            assert_eq!(message, "Excel binary workbooks (.xlsb) cannot be read yet");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A missing file is still `Io`, as for every format.
+    let missing = dir.join("fehlt.xlsb");
+    assert!(
+        matches!(parse(parser(), &missing), Err(Error::Io(_))),
+        "missing file"
+    );
+}
+
+#[test]
 fn a66_content_that_does_not_fit_the_extension_is_a_parse_error() {
     let dir = temp_dir("wrong-extension");
     let mut state: u32 = 11;

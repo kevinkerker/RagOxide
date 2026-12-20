@@ -23,7 +23,7 @@
 //! | [`MockReranker`] | share of query words contained in the chunk |
 //! | [`MockIndex`] | in memory; cosine, word overlap and weighted reciprocal rank fusion |
 //! | [`MockGenerator`] | one model at a time per level, streams a fixed reply word by word, records requests |
-//! | [`MockStore`] | in memory |
+//! | [`MockStore`] | in memory, indexed by path key |
 //! | [`MockClock`] | time set by the test |
 //! | [`MockModelHub`] | fixed hardware, provides per level, reports every file as ready, touches no files |
 //! | [`MockIngestor`] | synchronisation over a [`MockFiles`] file system, one file after the other; skips entries, follows junctions in rounds, leaves files only online unhashed in a full run |

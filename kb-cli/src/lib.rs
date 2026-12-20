@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use kb_core::{
-    AnswerLevel, CancellationToken, Error, KnowledgeBase, Result, SearchMode, SyncMode, async_trait,
+    AnswerLevel, CancellationToken, Error, ErrorKind, KnowledgeBase, Result, SearchMode, SyncMode,
+    async_trait,
 };
 
 pub use format::{a1_range, column_letters};
@@ -488,8 +489,8 @@ fn build_error(printer: &Printer, error: &Error) -> u8 {
     printer.contract_error(error);
     match error {
         Error::Config(_) => exit_code::USAGE,
-        Error::Store(message) if message.contains("in use by another process") => {
-            // Recognised by its text until there is a kind of its own (F-N14 (4)).
+        error if error.kind() == ErrorKind::ResourceBusy => {
+            // The database is held by another process or store (ADR 0280, N17).
             printer.output.err(
                 "hint: the data folder is open in another process, probably the running app. \
                  Close the app or choose another folder with --data-dir.\n",

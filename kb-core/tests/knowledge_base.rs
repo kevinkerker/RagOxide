@@ -754,6 +754,26 @@ fn every_generation_request_sets_the_answer_length() {
     });
 }
 
+#[test]
+fn no_generation_request_sets_a_temperature() {
+    // K59: the value of the model's entry applies (ADR 0254), also when rewriting.
+    block_on(async {
+        let s = setup("Jährlich [1].");
+        s.ingest_all().await;
+        let id = ChatId::new("chat-1");
+        s.ask(QUESTION, Some(&id)).await;
+        s.ask("Und Wärmepumpen?", Some(&id)).await;
+        let requests = s.generator.requests();
+        // First answer, rewriting the follow-up, second answer.
+        assert_eq!(requests.len(), 3);
+        assert_eq!(
+            requests[1].messages[0].content,
+            MockAnswerer::REWRITE_PROMPT
+        );
+        assert!(requests.iter().all(|r| r.temperature.is_none()));
+    });
+}
+
 // ---------------------------------------------------------------- library scope
 
 const FOLDER: &str = MockFiles::FIXTURE_FOLDER;

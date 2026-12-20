@@ -316,6 +316,7 @@ test("L29 every category at the download has a German and an English sentence, n
     "model_missing",
     "generator",
     "store",
+    "resource_busy",
     "config",
     "io",
   ];

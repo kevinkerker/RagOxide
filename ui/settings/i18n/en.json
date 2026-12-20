@@ -100,6 +100,7 @@
       "model_missing": "A model is missing.",
       "generator": "Internal error while providing the models.",
       "store": "Internal error while providing the models.",
+      "resource_busy": "Another program is using a model file right now.",
       "config": "Internal error while providing the models.",
       "io": "A file could not be read or written."
     },

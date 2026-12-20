@@ -12,7 +12,8 @@
 //! - **One process:** the store takes an exclusive lock of the operating system on the
 //!   database file for as long as it is open (`PRAGMA locking_mode = EXCLUSIVE`). A
 //!   second opening, from another process or from the same one, fails with
-//!   [`Error::Store`](kb_core::Error::Store) saying that the database is in use. The
+//!   [`Error::ResourceBusy`](kb_core::Error::ResourceBusy) saying that the database is
+//!   in use (ADR 0280). The
 //!   lock ends with the process, also after a crash (ADR 0122).
 //! - **Executor:** every SQLite call runs on one database thread owned by the store;
 //!   the async methods only hand work to it and wait for the result, so they never

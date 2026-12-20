@@ -103,6 +103,19 @@ fn declarations_follow_the_json_form() {
     assert_eq!(decl::<Timestamp>(), "type Timestamp = number;");
     assert!(decl::<ChatSummary>().contains("updated_at: Timestamp"));
     assert!(decl::<DocumentRecord>().contains("modified_at: Timestamp | null"));
+    // Fassung 13: optional fields as `T | null` with a required key (ADR 0277), the
+    // new members of the unions.
+    let entry = decl::<ModelEntry>();
+    for field in [
+        "min_relevance: number | null",
+        "temperature: number | null",
+        "top_p: number | null",
+        "top_k: number | null",
+    ] {
+        assert!(entry.contains(field), "{field}: {entry}");
+    }
+    assert!(decl::<ErrorKind>().contains("\"resource_busy\""));
+    assert!(decl::<DocumentFormat>().contains("\"xlsb\""));
     let failed = decl::<FileStatus>();
     assert!(failed.contains("kind: ErrorKind"), "{failed}");
 }
