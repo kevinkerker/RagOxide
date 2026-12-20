@@ -497,6 +497,11 @@
     bottom: calc(100% + var(--space-1));
   }
 
+  /* The menu scrolls when its height is limited (placeMenu), its entries keep their size. */
+  .menu > :global(*) {
+    flex-shrink: 0;
+  }
+
   .menu-note {
     padding: var(--space-half) var(--space-2) var(--space-1);
     font-size: var(--text-ui-sm);

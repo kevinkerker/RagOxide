@@ -1653,3 +1653,194 @@ Keine Auffälligkeit. Der Diff betrifft nur das Verhalten beim Bildlauf und Test
 ### Offene Fragen
 
 1. Kleinigkeit 1: Soll der gehaltene kleine Schritt auch dann erhalten bleiben, wenn das Ende kurz nach dem Schritt wieder schrumpft (letzter Absatz und `done` zusammen, 960 px)? KC78 verlangt das nicht. Dann wäre nur `ui/chat/README.md` anzupassen.
+
+## Nachtrag 2026-12-20: Menü „Erneut fragen“ auf macOS
+
+- Datum: 2026-12-20
+- Bereich: `main` (4ab807f), uncommittete Änderung im Arbeitsbaum: `ui/chat/menu.ts` (`placeMenu` richtet das Menü zusätzlich waagrecht aus, neue Hilfsfunktion `scrollArea`), Texte in `docs/todo.md` und `docs/adr/0298-tests-auf-macos-testdaten-in-windows-form.md`.
+- Umgebung: macOS, Apple Silicon, Chromium von Playwright (ADR 0298). Windows und Edge nicht geprüft.
+- Spezifikation: `docs/abnahme-ui-chat.md`, KC63 und KC65.
+- **Gesamtergebnis: PASS mit einem Befund mittlerer Schwere.** KC63/KC65 sind an den drei Probebreiten (1440, 960, 560 px) in hell und dunkel grün, die Gegenprobe macht 960 px wieder rot. Zwischen den Probebreiten passt das Menü weiterhin nicht in die Antwortspalte (Befund 1). Das war vorher schlimmer und ist keine Regression.
+
+### Kriterien
+
+| # | Prüfpunkt | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | KC63/KC65 grün in allen 6 Varianten | PASS | `pnpm exec playwright test chat/e2e/chat.spec.ts -g "KC63" --reporter=line --global-timeout=200000` mit `SCREENSHOT_DIR`: „6 passed (3.3m)“. Danach die bekannte Meldung „Timed out waiting 200s for the teardown for plugin setup“, Exit 0. Gegenprobe in einer Kopie außerhalb des Repos mit `menu.ts` aus HEAD: (medium, light) rot bei `again-menu`, `fit.outside` „Expected: 0, Received: 1“. |
+| 2 | Gerendert angesehen (medium, narrow, wide) | PASS | `chat-again-menu-{wide,medium,narrow}-{light,dark}.png`. Wide und narrow: Menü rechtsbündig unter bzw. über dem Button, vollständig sichtbar, keine Inline-Styles (gemessen: `style` leer). Medium (960 px): Menü öffnet nach oben, links 8 px Abstand zur Antwortspalte, rechts bündig an ihrem Rand (0 px statt 8 px, Befund 3), vollständig sichtbar. Es steht rund 190 px rechts über den Button hinaus; das wirkt noch zugehörig, weil es direkt über dem Button aufgeht. |
+| 3 | Code-Review | PASS mit Befunden | Siehe Bewertung und Befunde 1 bis 4. |
+| 4 | `pnpm lint`, `pnpm check`, `pnpm test --run` | PASS | lint: ESLint ohne Meldung, „All matched files use Prettier code style!“. check: „530 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS“. test: „Test Files 26 passed (26)“, „Tests 465 passed (465)“. |
+
+### Bewertung des Codes
+
+- **Rechnung:** `left = max(area.left + 8, min(anchor.right − width, area.right − 8 − width))`, Inline-`left` relativ zu `.again` (`position: relative`, ohne Rand, daher stimmt `left − anchor.left`). Passt das Menü rechtsbündig, werden `left`/`right` entfernt und es gilt wieder die CSS-Regel `right: 0`. Gemessen bei 1440 und 560 px: `style` leer, Lage wie vorher. Unter Windows bleibt das Verhalten damit gleich, solange das Menü passt (am Code und an den Mac-Messungen belegt, unter Windows selbst nicht geprüft).
+- **`scrollArea`:** Im Layout mittel und breit findet es `.thread` (`overflow-y: auto`, dadurch berechnet auch `overflow-x: auto`), im schmalen Layout (`.thread` dort `overflow: visible`) `.main` (`overflow: auto`). Vorfahren mit `overflow: hidden`, die kein Scrollbereich sind (`.track`, `.title`, `.hidden`), liegen nicht auf dem Weg von `.again` nach oben. Ein falscher Treffer ist im heutigen Baum nicht möglich. `overflow: clip` wird nicht erkannt; im UI nicht verwendet.
+- **Einmaliger Aufruf:** `place()` läuft nur beim Öffnen, wie schon vorher für die senkrechte Seite (`data-side`). Neu ist, dass ein gesetztes Inline-`left` beim Ändern der Fenstergröße stehen bleibt (Befund 2). Beim Schließen verschwindet das Element (`{#if againOpen}`), beim nächsten Öffnen wird neu gerechnet; es bleibt kein Zustand hängen.
+- **Doc-Kommentar:** stimmt für den Normalfall. „stays inside on the right as well“ gilt nicht, wenn das Menü breiter ist als der Scrollbereich weniger 16 px (Befund 3). „its button“ ist genau genommen der Container `.again`; der ist so breit wie der Button, also gleichwertig.
+- **Unit-Test:** Für `placeMenu` gibt es keinen Komponententest; abgedeckt ist die Logik nur durch KC63/KC65 (medium) im Browser. Ein Test mit jsdom bräuchte gestellte `getBoundingClientRect`-Werte; die Abdeckung im Browser halte ich hier für ausreichend.
+
+### Befunde
+
+1. **Mittel: Zwischen den Probebreiten ist das Menü breiter als die Antwortspalte und läuft rechts aus ihr heraus** (KC65: „nichts abgeschnitten, keine waagrechte Scrollleiste der Antwortspalte“, gilt für „mittel ab 700 px“).
+   - Reproduktion (Kopie, Ablauf aus KC63 bis `again-menu`, dann Menü zu, Fenster umstellen, Menü neu öffnen, Messung mit `fits()` aus `chat.spec.ts`): Waagrechter Überlauf der Antwortspalte (`answer`) bei 700 px 140, 760 px 80, 800 px 40, 860 px 8, 1100 px 8, bei 960 und 1440 px 0. Das Menü ist rechts sichtbar abgeschnitten (Bild bei 800 und 1100 px), die Spalte lässt sich seitlich scrollen.
+   - Ursache: Die Breite des Menüs ist `min(22rem, 100vw − 2 · space-4)`, hängt also am Fenster, nicht an der Spalte. Die Antwortspalte ist bei 960 px 360 px breit, bei 700 px 220 px, bei 1100 px 352 px. `placeMenu` kann dann nur links bündig setzen.
+   - Vorher (`menu.ts` aus HEAD) bei denselben Breiten: 700 bis 860 px links 71 px aus dem Fenster (`outside` 1), bei 1100 px links rund 180 px von der Spalte abgeschnitten, ohne dass der Test es merkt (`fits()` prüft Menüs nur gegen das Fenster). Die Änderung verbessert also, behebt aber nicht.
+   - Vorschlag (nicht umgesetzt): die Breite des Menüs auf die Breite des Scrollbereichs weniger 16 px begrenzen (z. B. `max-width` in `placeMenu`), und KC65 zusätzlich an einer Breite wie 800 px oder 1100 px proben bzw. in `fits()` Menüs auch gegen die Antwortspalte prüfen.
+2. **Niedrig: Ändert sich die Fenstergröße bei offenem Menü, bleibt das berechnete `left` stehen.** Reproduktion (Kopie): bei 960 px öffnen (`left: -13px`), dann auf 1440 px: Menü bei 610 bis 962 px, also über die Antwortspalte (264 bis 792) hinaus in die Belegspalte; auf 1100 px: 8 px Überlauf. Ohne Inline-Style (vorher bzw. bei 1440 geöffnet) läuft es beim Verkleinern auf 700 px links aus dem Fenster (−71 px), das gab es schon vorher. Ein offenes Menü beim Ändern der Fenstergröße ist selten; ein Klick außerhalb schließt es.
+3. **Niedrig: Rechter Rand von 8 px wird bei 960 px nicht eingehalten.** Gemessen: Spalte 112 bis 472, Menü 120 bis 472. Ist das Menü breiter als Spalte minus 16 px, gewinnt der linke Rand (`Math.max`). Sichtbar ist es vollständig; nur der Doc-Kommentar verspricht mehr.
+4. **Niedrig: Falscher Name des Menüs in den Texten.** `docs/todo.md` und ADR 0298 schreiben „Erneut versuchen“, der Button und das Menü heißen „Erneut fragen“ (`ui/chat/i18n/de.json`, KC51). In der ADR stand der falsche Name schon vorher.
+
+### Texte in `docs/todo.md` und ADR 0298
+
+- Inhaltlich passen sie zum geprüften Stand bei 960 px. „hält `placeMenu` es in seinem Scrollbereich“ (ADR) bzw. „dass es in seinem Scrollbereich bleibt“ (todo) gilt nach Befund 1 nicht für alle Breiten des mittleren Layouts.
+- „E2E mit dem Chromium von Playwright grün“: von mir nur für KC63/KC65 nachvollzogen, nicht für die ganze Suite.
+- „Die CI unter Windows ist mit dem Stand grün (Lauf vom 2026-12-20)“: `gh run list` zeigt für 4ab807f den Lauf 50606378199 „success“ (2026-12-20). Die Änderung an `menu.ts` ist uncommittet und lief noch nicht durch die CI.
+- Eintrag zum flaky Test in kb-hub: Testname und Datei stimmen; Zeile 216, die Zahl von elf Läufen und die Ursache habe ich nicht geprüft.
+- In der ADR wird ein Folgen-Punkt einer angenommenen Entscheidung nachträglich umgeschrieben. Das ist nur eine Fortschreibung des Stands; ob das zur ADR-Praxis des Projekts passt, entscheidet der Inhaber.
+
+### Nicht geprüft
+
+- Windows, Edge, echte 150-%-Skalierung: nicht verfügbar. Das Verhalten dort leite ich aus dem Code ab (passt das Menü, werden die Inline-Styles entfernt).
+- Die ganze E2E-Suite und `cargo test`: nicht Teil des Auftrags; der Diff berührt keinen Rust-Code.
+- Die Gegenproben und Messungen liefen in einer Kopie von `ui/` im Scratchpad (gelöscht), die Testdatei dort war für die Messung erweitert. Repo und Arbeitsbaum sind unverändert bis auf diesen Nachtrag. Port 5173 ist frei.
+- Bildschirmfotos liegen nur im Scratchpad, nicht im Repo.
+
+## Nachtrag 2026-12-20, zweiter Durchgang
+
+- Datum: 2026-12-20
+- Bereich: `main` (4ab807f), uncommittete Nacharbeit zu den Befunden des ersten Nachtrags: `ui/chat/menu.ts` (`maxWidth` = Breite des Scrollbereichs − 16 px vor dem Messen, neu rechnen bei `resize`, Doc-Kommentar), `ui/chat/e2e/chat.spec.ts` (neu: „KC65 the menu "Erneut fragen" stays inside the answer column at 700/800/1100px“), `docs/todo.md`, ADR 0298.
+- Umgebung wie im ersten Nachtrag (macOS, Chromium von Playwright). Messungen und Gegenproben in einer Kopie von `ui/` im Scratchpad (danach gelöscht), mit zusätzlichen Messtests nur in der Kopie.
+- **Gesamtergebnis: FAIL.** B1 ist für die waagrechte Richtung behoben, B3 und B4 sind behoben. B2 ist nicht behoben: Das Neurechnen bei `resize` misst eine Zwischenlage und setzt das Menü falsch, bis hin zum ursprünglichen Fehler (71 px links aus dem Fenster bei 960 px). Neu: Bei 700 px ist das schmale Menü so hoch, dass es oben abgeschnitten wird. Mit echten Scrollleisten läuft es 9 px in die Scrollleiste.
+
+### Prüfpunkte
+
+| # | Prüfpunkt | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | KC63/KC65 und neuer Test im Repo | PASS | `pnpm exec playwright test chat/e2e/chat.spec.ts -g "KC63\|KC65"` mit `SCREENSHOT_DIR`: „12 passed (3.8m)“ (6 × KC63/KC65, 3 neue Menü-Tests, 3 × KC65 KC76), danach der bekannte Teardown-Timeout, Exit 0. |
+| 2 | Gegenprobe: neuer Test mit der vorigen Fassung | PASS | Ohne die Zeile `node.style.maxWidth = …`: 3 von 3 rot, `fit.answer` 140 (700 px), 40 (800 px), 8 (1100 px). Mit `menu.ts` aus HEAD: 700 und 800 px rot (`outside` 1), 1100 px **grün**. Dort ist das Menü links um rund 180 px von der Antwortspalte abgeschnitten (erster Nachtrag); `fits()` erkennt Abschneiden links durch die Spalte nicht. Siehe Befund 4. |
+| 3 | B1: Menü in der Antwortspalte (waagrecht) | PASS | Frisch geöffnet, gemessen (Spalte / Menü, px): 700: 112–332 / 120–324; 800: 112–432 / 120–424; 960: 112–472 / 120–464; 1100: 264–616 / 272–608; 1440: 264–792 / 419–771 (rechtsbündig am Button, ohne `left`); 560: 12–548 / 175–527 (rechtsbündig). `answer` überall 0. Bilder bei 800, 960 (KC63 medium hell/dunkel) und 1100: Menü vollständig, je 8 px Rand. |
+| 4 | Gerendert bei 700 px | FAIL | Befund 2. |
+| 5 | B2: Fenstergröße ändert sich bei offenem Menü | FAIL | Befund 1. |
+| 6 | B3: Doc-Kommentar | PASS | Beschreibt Breitenbegrenzung, Verschieben nach rechts und Neurechnen bei Größenänderung. Zur Zusage „placed again“ siehe Befund 1. |
+| 7 | B4: Name „Erneut fragen“ in todo und ADR 0298 | PASS | Beide Stellen korrigiert, passt zu `ui/chat/i18n/de.json`. |
+| 8 | `pnpm lint`, `pnpm check`, `pnpm test --run` | PASS | lint: Prettier „All matched files use Prettier code style!“, ESLint ohne Meldung. check: „530 FILES 0 ERRORS 0 WARNINGS“. test: „26 passed“, „465 passed (465)“. |
+
+### Befunde
+
+1. **Mittel: Das Neurechnen bei `resize` misst eine Zwischenlage (B2 nicht behoben).**
+   - Reproduktion (Kopie): 960 × 900 px, Chat „Wie oft wird ein Gerät geprüft?“, Frage mit `mock:fail-read`, „Erneut fragen“ öffnen. Dann bei offenem Menü die Fenstergröße nacheinander auf 1440, 1100, 800, 700, 960 setzen und jeweils nach 300 ms messen.
+   - Ergebnis: 1100 px: `max-width: 172px` (die Spalte ist 352 px breit), Menü 172 px schmal und oben 100 px aus dem Fenster (`outside` 1). 800 px: `max-width: 188px` bei 320 px Spalte, oben 28 px aus dem Fenster. 960 px (von 700 kommend): `max-width: 464px`, kein `left`, Menü bei −71 bis 281, also 71 px links aus dem Fenster, genau der ursprüngliche Fehler. Bild: `zweit-resize-960-1100.png`.
+   - Ursache: `place` läuft im `resize`-Ereignis selbst. Zu diesem Zeitpunkt hat die Hülle ihre Spaltenbreiten noch nicht angepasst (die Breite der Belegspalte folgt erst danach, über den Zustand in `shell/workspace.svelte.ts`). `scrollArea(node).getBoundingClientRect()` liefert deshalb die Breite der Zwischenlage; nach 300 ms ist die Spalte richtig breit, das Menü aber nicht neu gesetzt.
+   - Vorher (ohne Listener) blieb die Lage beim Ändern der Fenstergröße stehen; jetzt wird sie aktiv falsch gesetzt, auch beim Wechsel 700 → 960 px, wo das frisch geöffnete Menü passt. Ein offenes Menü beim Ändern der Fenstergröße bleibt selten, daher mittel.
+   - Kein Test deckt das ab.
+2. **Mittel: Bei 700 px ist das Menü oben abgeschnitten.**
+   - Reproduktion (Kopie): 700 × 900 px, frische Seite, Schritte wie im neuen Test, Messung nach dem Öffnen und einer Mausbewegung: Menü 204 px breit und 590 px hoch, oben bei −10 px; die Antwortspalte beginnt bei 92 px. Die obersten rund 100 px (Hinweissatz und Anfang von „Gründlicher beantworten“) liegen unter dem Kopf der Spalte und sind nicht sichtbar, `outside` 1. Bild: `zweit-700.png`. In 2 von 2 Läufen gleich.
+   - Der neue Test bei 700 px war im Repo grün. Er misst sofort, nachdem das Menü sichtbar ist; in meinem Lauf lag zwischen Öffnen und Messung nur eine Mausbewegung. Ich vermute, dass die Ansicht des Fadens danach noch ans Ende nachrückt und das Menü mitnimmt (nicht weiter untersucht). Der Test ist an dieser Stelle also zeitabhängig und kann den Fehler übersehen.
+   - Ursache: Die schmale Breite (204 px) macht das Menü fast doppelt so hoch; oben und unten ist dann nicht genug Platz, und `placeMenu` wählt „above“, ohne die Höhe zu begrenzen.
+3. **Mittel (unter Vorbehalt): Mit echten Scrollleisten läuft das Menü 9 px in die Scrollleiste der Antwortspalte.**
+   - Reproduktion (Kopie): Browser ohne `--hide-scrollbars` (wie `withScrollBars` in `chat.spec.ts`), dazu klassische Scrollleisten von 17 px per `::-webkit-scrollbar`, weil Chromium auf dem Mac sonst Overlay-Leisten zeigt. Menü öffnen bei 700, 800, 960 und 1100 px: `fit.answer` jeweils 9, die Antwortspalte scrollt seitlich. 1440 px: 0 (Menü rechtsbündig am Button).
+   - Ursache: `scrollArea(...).getBoundingClientRect()` enthält die senkrechte Scrollleiste; der Rand von 8 px ist kleiner als die Leiste. `clientLeft`/`clientWidth` statt der Außenmaße würden das vermeiden.
+   - Vorbehalt: Ob die Desktop-App (WebView2) klassische Scrollleisten zeigt, habe ich nicht geprüft. Die Browser-Tests laufen headless ohne Scrollleisten und können das nicht sehen.
+4. **Niedrig: Der neue Test erkennt ein links von der Spalte abgeschnittenes Menü nicht.** Mit `menu.ts` aus HEAD bleibt er bei 1100 px grün, obwohl das Menü dort links um rund 180 px abgeschnitten ist. `fits()` prüft Menüs nur gegen das Fenster und die Spalte nur auf Überlauf rechts. Ein Vergleich der Menügrenzen mit den Grenzen der Spalte würde beide Richtungen und oben/unten abdecken (Befund 2).
+5. **Niedrig:** `max-width` wird jetzt immer als Inline-Style gesetzt, auch wenn das Menü rechtsbündig passt (1440 px: `max-width: 512px`). Ohne Wirkung auf die Lage, nur zur Kenntnis: „Inline-Styles entfernt“ gilt nur noch für `left`/`right`.
+
+### Texte in `docs/todo.md` und ADR 0298
+
+„hält `placeMenu` es in seinem Scrollbereich“ (ADR) und „dass es in seinem Scrollbereich bleibt“ (todo) stimmen für das frisch geöffnete Menü waagrecht ab 800 px, nicht bei 700 px (Befund 2), nicht nach Ändern der Fenstergröße (Befund 1) und nicht mit klassischen Scrollleisten (Befund 3). Die übrigen Punkte des ersten Nachtrags zu den Texten gelten unverändert.
+
+### Nicht geprüft
+
+- Windows, Edge, WebView2 und echte 150-%-Skalierung: nicht verfügbar. Befund 3 ist mit einer Nachbildung der Scrollleisten gemessen.
+- Ganze E2E-Suite und `cargo test`: nicht Teil des Auftrags.
+- Bildschirmfotos (`chat-*` aus dem Repo-Lauf und `zweit-*` aus der Kopie) liegen nur im Scratchpad. Repo und Arbeitsbaum sind bis auf diesen Nachtrag unverändert, Port 5173 ist frei.
+
+## Nachtrag 2026-12-20, dritter Durchgang
+
+- Datum: 2026-12-20
+- Bereich: `main` (4ab807f), uncommittet: `ui/chat/menu.ts` neu gebaut (`placeMenu` legt das Menü als Overlay mit `position: fixed` an das Fenster: Breite aus dem Stylesheet, begrenzt auf `clientWidth − 16`; Höhe begrenzt auf den Platz über bzw. unter dem Button, `overflow-y: auto`; neu gesetzt per `requestAnimationFrame` nach `resize` und nach jedem `scroll` in der Capture-Phase). Neuer Test „KC65 the menu "Erneut fragen" is fully visible at {700,800,1100}px and after resizing“ mit Prüfung der vier Ecken per `elementFromPoint`. Dazu `docs/todo.md` und ADR 0298 wie im zweiten Durchgang.
+- Umgebung wie zuvor (macOS, Chromium von Playwright). Messungen in Kopien von `ui/` im Scratchpad (danach gelöscht).
+- **Gesamtergebnis: FAIL.** Alle Befunde des zweiten Durchgangs sind behoben, und das Overlay verhält sich beim Scrollen, Schließen, mit Fokus und Tastatur, im dunklen Schema und im schmalen Layout richtig. Neu und schwer: Wird die Höhe begrenzt, scrollt das Menü nicht, sondern drückt seine Einträge zusammen; die Texte liegen dann übereinander. Das passiert schon bei 960 × 600 px, also im Fall „150 % Skalierung“ aus KC65.
+
+### Befunde des zweiten Durchgangs
+
+| # | Befund (2. Durchgang) | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | Neurechnen bei `resize` misst eine Zwischenlage | behoben | Menü bei 960 px öffnen, dann 1440 → 1100 → 800 → 700 → 960 → 560 → 1440 px, je nach 400 ms gemessen: jedes Mal ganz im Fenster, alle vier Ecken gehören zum Menü, `fits` 0/0/0. Lage nach der Änderung wie beim frischen Öffnen (z. B. 960 px: 8–360; 1440 px: 419–771). Eine Ausnahme: direkt nach 960 → 1440 stand das Menü bei 571–923 statt 419–771 (Button 623–771), beim zweiten Wechsel auf 1440 richtig. Ganz im Fenster und sichtbar, nur nicht rechtsbündig; siehe Befund 3. |
+| 2 | 700 px: Menü oben abgeschnitten | behoben | 700 × 900: Menü 8–360 × 174–580, 402 px hoch ohne Scrollen, alle Ecken sichtbar (`dritt-700.png`, `dritt-dark-700.png`). |
+| 3 | Echte Scrollleisten: 9 px in der Leiste | behoben | Browser ohne `--hide-scrollbars`, 17-px-Leisten per `::-webkit-scrollbar`: bei 700, 800, 960, 1100 `fits` 0/0/0, Ecken sichtbar. Das Overlay hängt nicht mehr an der Spalte. |
+| 4 | Testlücke (links abgeschnitten nicht erkannt) | behoben | Gegenprobe mit `menu.ts` aus HEAD: neuer Test 3 von 3 rot, auch 1100 px („1100 -> 1100 Expected: true Received: false“). Die Eckenprüfung erkennt Abschneiden in allen Richtungen und Verdecken. |
+
+### Prüfpunkte
+
+| # | Prüfpunkt | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | KC63/KC65 und neue Tests | PASS | `-g "KC63\|KC65"` mit `SCREENSHOT_DIR`: „12 passed (3.8m)“, danach der bekannte Teardown-Timeout, Exit 0. |
+| 2 | Ganze Browser-Suite | PASS | `pnpm exec playwright test`: „184 passed“, „5 skipped“ (16.7m), Teardown-Timeout, Exit 0. |
+| 3 | `pnpm lint`, `pnpm check`, `pnpm test --run` | PASS | Prettier ohne Abweichung, ESLint ohne Meldung; „530 FILES 0 ERRORS 0 WARNINGS“; „26 passed“, „465 passed (465)“. |
+| 4 | Lage beim Öffnen (560, 700, 800, 960, 1100, 1440 × 900) | PASS | Immer ganz im Fenster, Ecken sichtbar, `fits` 0/0/0. 560 und 1440 px rechtsbündig am Button. 700–960 px links 8 px vom Fensterrand, über der Navigationsleiste; 1100 px 81–433, über der Seitenleiste. Als Overlay vertretbar, es liegt direkt über dem Button (Bilder `dritt-*.png`). |
+| 5 | Scrollen der Antwortspalte bei offenem Menü | PASS mit Befund | 960 px: Faden 99 px nach oben gescrollt: Menü wandert mit dem Button (273–679). Der Button liegt dann unter dem unteren Rand des Fadens (683–727, Faden endet bei 645) und ist nicht mehr zu sehen; das Menü bleibt offen und deckt die Überschrift „Frage an deine Dokumente“ der Eingabe ab (Befund 2). Schmal (560 px, Seite scrollt in `main`): Menü folgt, wechselt von oben nach unten, bleibt ganz sichtbar, liegt dabei über der festen Eingabe (`dritt-scroll-narrow-300.png`). Kopf (`.title`) wird in den Messungen nicht überdeckt. |
+| 6 | Schließen, Fokus, Tastatur | PASS | 800 px: Fokus beim Öffnen auf „Gründlicher beantworten“, Pfeil runter → „In „Schnell““, Ende → „In „Gründlich““, Escape schließt und Fokus auf „Erneut fragen“, Enter öffnet erneut, Tab schließt, Klick außerhalb (600/850) schließt. Die Logik dafür (`menu`) ist unverändert. |
+| 7 | Dunkles Schema | PASS | `dritt-dark-700.png` und KC63 dunkel (`chat-again-menu-*-dark.png`): Rand und Fläche wie im hellen Schema, nichts durchscheinend. |
+| 8 | Vorfahr mit `transform`, `filter`, `contain`, `will-change`, `perspective` | PASS | `grep` über `ui/shell` und `ui/chat`: keine solche Eigenschaft auf dem Weg von `Turn` nach oben. `Turn` wird nur in `Chat.svelte` verwendet, nicht in einem `dialog`. Die Schublade (`.drawer-layer`, `z-index: 10`) liegt über dem Menü; sie öffnet nur per Klick außerhalb, der das Menü schließt. |
+| 9 | Niedrige Fenster | FAIL | Befund 1. |
+
+### Befunde
+
+1. **Hoch: Bei begrenzter Höhe werden die Einträge zusammengedrückt, die Texte überlappen.**
+   - Reproduktion (Kopie): 960 × 600 px (1440 × 900 bei 150 %, der Fall aus KC65), Chat „Wie oft wird ein Gerät geprüft?“, Frage mit `mock:fail-read`, „Erneut fragen“ öffnen. Das Menü geht nach oben auf, ist 268 px hoch statt 402. Die Einträge sind auf 49, 44, 49 und 59 px geschrumpft, ihr Inhalt braucht 80, 62, 80 und 98 px. „In „Schnell““ steht über „Wählen angeboten.“, „In „Gründlich““ über der Zeile davor (`dritt-hoehe-960x600.png`). Das Menü scrollt kaum (`scrollHeight` 299 bei `clientHeight` 268), der letzte Eintrag ist nicht erreichbar lesbar.
+   - Weitere Größen: 1280 × 650: Einträge 63/80, 50/62, 63/80, 76/98. 960 × 700: 76/80, 60/62, 76/80, 91/98 (leicht). 700 × 500 und 1440 × 400 wie im Bild `dritt-small-*.png`, Texte übereinander. 1440 × 800 und alle Größen mit 900 px Höhe: kein Schrumpfen.
+   - Ursache: `.menu` ist `display: flex; flex-direction: column`. Mit `max-height` schrumpfen die Einträge (`flex-shrink: 1`), statt dass das Menü scrollt. Gegenmittel wäre z. B. `flex-shrink: 0` für die Kinder des Menüs; nicht von mir geändert.
+   - Kein Test deckt das ab: alle Menü-Tests laufen mit 900 px Höhe, die Eckenprüfung sieht ein zusammengedrücktes Menü als „sichtbar“.
+2. **Niedrig: Das Menü bleibt offen, wenn sein Button aus dem sichtbaren Teil des Fadens scrollt.** 960 × 900, Faden nach oben gescrollt: Button unter dem Fadenrand verborgen, das Menü schwebt weiter und überdeckt die Überschrift der Eingabe (`dritt-scroll-960--150.png`). Es bleibt bedienbar und schließt per Klick außerhalb oder Escape. Viele Menüs schließen in diesem Fall oder bleiben am Rand des Scrollbereichs stehen.
+3. **Niedrig: Nach dem Vergrößern 960 → 1440 px stand das Menü einmal 152 px rechts vom Button-Ende** (571–923 statt rechtsbündig 419–771), ganz im Fenster und sichtbar. Beim zweiten Wechsel auf 1440 px lag es richtig. Vermutlich misst der eine Frame nach `resize` noch vor der Anpassung der Spalten; einen zweiten `resize` gibt es danach nicht. Nicht weiter eingegrenzt.
+
+### Texte
+
+`docs/todo.md` und ADR 0298 sagen weiterhin „hält `placeMenu` es in seinem Scrollbereich“ bzw. „dass es in seinem Scrollbereich bleibt“. Seit dem Umbau liegt das Menü als Overlay im Fenster, nicht mehr im Scrollbereich; die Texte beschreiben den alten Ansatz.
+
+### Nicht geprüft
+
+- Windows, Edge, WebView2, echte 150-%-Skalierung (nur als 960 × 600 CSS-Pixel nachgestellt), Touch.
+- Bildschirmleser.
+- Ob das Menü „Stufe“ in der Eingabe (`Composer.svelte`, ebenfalls Flex-Spalte mit `max-height`) dasselbe Schrumpfen zeigt: nicht Teil dieses Diffs.
+- Bildschirmfotos liegen im Scratchpad unter `pruefer3/`, nicht im Repo. Repo bis auf diesen Nachtrag unverändert, Port 5173 frei.
+
+## Nachtrag 2026-12-20, vierter Durchgang
+
+- Datum: 2026-12-20
+- Bereich: `main` (5e484ca, Merge Paket H), darüber uncommittet: `ui/chat/menu.ts` (zusätzlich `visibility: hidden`, solange der Button aus seiner Scrollspalte gescrollt ist; Neusetzen über zwei Frames), `ui/chat/Turn.svelte` (`.menu > :global(*) { flex-shrink: 0 }`), `ui/chat/e2e/chat.spec.ts` (Test „KC65 the menu … fully visible at {700,800,1100}px and after resizing“ prüft zusätzlich 960 × 600 und das Ausblenden per Mausrad), `docs/todo.md`, ADR 0298.
+- Umgebung wie zuvor (macOS, Chromium von Playwright). Während der Prüfung bauten andere Agenten Rust (Last). Messungen und Gegenproben in einer Kopie von `ui/` im Scratchpad (danach gelöscht).
+- **Gesamtergebnis: PASS mit Befunden.** Die vier Befunde des dritten Durchgangs sind behoben, beide Gegenproben machen den Test rot. Neu ist ein Befund niedriger Schwere (Fokus geht beim Ausblenden verloren). Das Stufen-Menü in der Eingabe schrumpft nicht, ragt aber bei sehr niedrigen Fenstern oben aus dem Fenster; das liegt außerhalb dieses Diffs (Befund 2).
+
+### Befunde des dritten Durchgangs
+
+| # | Befund (3. Durchgang) | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | Einträge schrumpfen bei begrenzter Höhe (hoch) | behoben | Einträge (clientHeight/scrollHeight) bei 960 × 600, 1280 × 650, 700 × 500, 1440 × 400 und 560 × 600 jeweils 42/42, 84/84, 66/66, 84/84, 102/102. Das Menü scrollt (960 × 600: 268 von 402 px, 1440 × 400: 186 von 402 px). Bilder `viert-again-960x600.png` und `-ende.png` (ans Ende gescrollt): Texte sauber, „In „Gründlich““ vollständig lesbar. Gegenprobe `flex-shrink: 1`: neuer Test rot, „960 x 600 Expected: 0 Received: 4“. |
+| 2 | Menü schwebt, wenn der Button aus dem Faden gescrollt ist | behoben | 960 × 900, Mausrad am rechten Rand des Fadens: −40 px: Button halb sichtbar (624–668, Faden bis 645), Menü sichtbar; −60 px und weiter: Button ganz außerhalb (683–727), Menü `visibility: hidden`; zurück (+100): wieder sichtbar, an derselben Stelle wie vorher. Gegenprobe ohne die Zeile mit `visibility`: neuer Test rot („toBeHidden … Received: visible“). Schmal (560 px, Seite scrollt in `main`): Menü folgt dem Button und wechselt die Seite, bleibt sichtbar, solange der Button sichtbar ist. Zum Fokus siehe Befund 1. |
+| 3 | Nach 960 → 1440 px einmal nicht rechtsbündig | behoben | Menü bei 960 px öffnen, dann 1440, 960, 1440, 1100, 700, 1440, 560, 1440 px (je nach 400 ms): bei allen vier Wechseln auf 1440 px rechtsbündig am Button (419–771 bei Button 623–771), sonst wie beim frischen Öffnen; immer alle vier Ecken sichtbar. |
+| 4 | Texte beschreiben den alten Ansatz | behoben | `docs/todo.md`: „legt es jetzt als Overlay über das Fenster (`position: fixed`), am Button ausgerichtet und im Fenster gehalten, bei wenig Höhe scrollt es“. ADR 0298: „legt `placeMenu` es als Overlay über das Fenster und hält es dort“. Beides passt zum Code. |
+
+### Prüfpunkte
+
+| # | Prüfpunkt | Ergebnis | Nachweis |
+|---|---|---|---|
+| 1 | KC63/KC65 und neue Tests | PASS | `-g "KC63\|KC65"` mit `SCREENSHOT_DIR`: „12 passed (5.5m)“ unter Last, Exit 0. |
+| 2 | Gegenproben | PASS | Siehe Befunde 1 und 2 des dritten Durchgangs oben, beide rot wie angegeben. |
+| 3 | `pnpm lint`, `pnpm check`, `pnpm test --run` | PASS | Prettier ohne Abweichung, ESLint ohne Meldung; „530 FILES 0 ERRORS 0 WARNINGS“; „26 passed“, „465 passed (465)“. |
+| 4 | Ganze Browser-Suite | PASS | `pnpm exec playwright test`: „184 passed“, „5 skipped“ (26.7m unter Last), Exit 0. |
+| 5 | Stufen-Menü in der Eingabe | PASS für dieses Diff, Befund 2 | Nicht von `placeMenu` gesetzt (`Composer.svelte` unverändert): `position: absolute` über der Eingabe, `max-height: calc(100vh − 2 · space-8)`, Flex-Spalte. Einträge schrumpfen in keiner gemessenen Größe (960 × 600: 74/74, 92/92, 110/110, 28/28; ebenso 1280 × 650, 560 × 600). Bei 700 × 500 und 1440 × 400 passt das Menü aber nicht über die Eingabe: oben bei −179 bzw. −104 px. |
+
+### Befunde
+
+1. **Niedrig: Beim Ausblenden geht der Fokus aus dem Menü verloren.**
+   - Reproduktion (Kopie): 960 × 900, Menü öffnen (Fokus auf „Gründlicher beantworten“), Mausrad −2000 am rechten Rand des Fadens: Menü ausgeblendet, `document.activeElement` ist `BODY`. Escape schließt das Menü dann nicht (`aria-expanded` bleibt `true`). Nach dem Zurückscrollen ist das Menü wieder sichtbar, der Fokus bleibt auf `BODY`, Pfeiltasten wirken nicht. Schließen geht nur per Klick außerhalb oder erneutem Klick auf den Button.
+   - Ursache: Ein Element mit `visibility: hidden` verliert im Browser den Fokus. Wer per Mausrad scrollt, bedient meist mit der Maus; trotzdem bleibt ein geöffnetes Menü ohne Tastaturbedienung zurück. Möglich wäre, das Menü in diesem Fall zu schließen oder den Fokus beim Wiedereinblenden zurückzugeben.
+2. **Mittel, außerhalb dieses Diffs: Das Stufen-Menü in der Eingabe ragt bei sehr niedrigen Fenstern oben aus dem Fenster.**
+   - Reproduktion (Kopie): 700 × 500 px, Chat öffnen, Stufen-Button („Schnell“) klicken: Menü 432 px hoch, oben bei −179 px; „Schnell“ und „Ausgewogen“ sind nicht zu sehen und nicht erreichbar, weil das Menü selbst nicht scrollt (`scrollHeight` = `clientHeight`). Bild `viert-level-700x500.png`. Bei 1440 × 400: oben bei −104 px. Bei 960 × 600, 1280 × 650 und 560 × 600 passt es.
+   - Ursache: `max-height` hängt an der Fensterhöhe, nicht am Platz über der Eingabe. `Composer.svelte` ist in diesem Diff unverändert; der Fehler bestand also schon vorher. KC65 probt nur mit 900 bzw. 1100 px Höhe.
+
+### Nicht geprüft
+
+- Windows, Edge, WebView2, echte Skalierung (nur als CSS-Größen nachgestellt), Touch, Bildschirmleser.
+- Bildschirmfotos liegen im Scratchpad unter `pruefer4/`, nicht im Repo. Repo bis auf diesen Nachtrag unverändert.
