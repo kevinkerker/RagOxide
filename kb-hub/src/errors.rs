@@ -27,19 +27,22 @@ pub(crate) fn is_disk_full(error: &io::Error) -> bool {
 }
 
 /// Whether another handle holds the file (another program, a scanner, a second
-/// process): a sharing or lock violation. Reported as `ResourceBusy` (ADR 0287).
+/// process): a sharing or lock violation. Reported as `ResourceBusy` (ADR 0287). The
+/// codes are those of Windows; elsewhere no raw code counts, because the same numbers
+/// mean other errors there (32 is `EPIPE` on unix).
 pub(crate) fn is_held(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
-    )
+    cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+        )
 }
 
 /// Whether an operation on the file is worth retrying: it is held ([`is_held`]), or
 /// access is denied, which Windows also reports for a file pending deletion. Denied
 /// access that remains after the retries stays `Io` (ADR 0287).
 pub(crate) fn is_in_use(error: &io::Error) -> bool {
-    is_held(error) || error.raw_os_error() == Some(ERROR_ACCESS_DENIED)
+    is_held(error) || (cfg!(windows) && error.raw_os_error() == Some(ERROR_ACCESS_DENIED))
 }
 
 /// A failed read or write about `what`: `StorageFull` for a full disk, `ResourceBusy`
@@ -127,6 +130,7 @@ impl From<SharedError> for Error {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn only_sharing_and_lock_violations_are_resource_busy() {
         // ADR 0287: held by someone else is `ResourceBusy`, missing rights stay `Io`.
@@ -141,6 +145,25 @@ mod tests {
         let denied = io::Error::from_raw_os_error(ERROR_ACCESS_DENIED);
         assert!(is_in_use(&denied), "still retried");
         assert_eq!(io_error("m: f", denied).kind(), ErrorKind::Io);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn raw_windows_codes_mean_nothing_elsewhere() {
+        // 32 is EPIPE, 33 EDOM and 5 EIO on unix: plain `Io`, not retried.
+        for code in [
+            ERROR_SHARING_VIOLATION,
+            ERROR_LOCK_VIOLATION,
+            ERROR_ACCESS_DENIED,
+        ] {
+            let error = io::Error::from_raw_os_error(code);
+            assert!(!is_in_use(&error), "{code}");
+            assert_eq!(io_error("m: f", error).kind(), ErrorKind::Io, "{code}");
+        }
+    }
+
+    #[test]
+    fn resource_busy_survives_sharing_between_calls() {
         let shared = SharedError::from(Error::ResourceBusy("m: f held".into()));
         let back = Error::from(shared);
         assert_eq!(back.kind(), ErrorKind::ResourceBusy);
