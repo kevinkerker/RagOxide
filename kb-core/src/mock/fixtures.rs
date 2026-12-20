@@ -8,7 +8,7 @@
 //!   of slide 2 with an anchor in the notes) and
 //!   `budget.xlsx` (English, a table starting at B3, no headings). Together they cover
 //!   every [`Anchor`](crate::Anchor) variant. Sources are `C:\Ablage\<file name>` with
-//!   the hash from [`placeholder_hash`](super::placeholder_hash); no real files exist.
+//!   the hash from [`super::placeholder_hash`]; no real files exist.
 //!   The functions return the paths in the form of the current platform
 //!   ([`fixture_path`]); the raw JSON keeps the Windows form.
 //! - `chunks.json`: the chunks `MockChunker::default()` produces from them.
