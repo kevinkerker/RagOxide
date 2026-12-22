@@ -163,7 +163,10 @@ fn lists_fallbacks_runtimes_and_embedding_dimensions() {
         assert!(permissive, "{}: {}", entry.id, entry.license);
     }
     let runtimes: Vec<&str> = m.runtimes.iter().map(|r| r.id.as_str()).collect();
-    assert_eq!(runtimes, ["llama-server", "onnxruntime"]);
+    assert_eq!(
+        runtimes,
+        ["llama-server", "llama-server-macos-arm64", "onnxruntime"]
+    );
     let llama = &m.runtimes[0];
     assert_eq!(llama.version.as_deref(), Some("b12359"));
     assert!(llama.source.ends_with("/releases/tag/b12359"));
@@ -1062,6 +1065,7 @@ fn runtime_versions_keep_their_measured_values() {
         versions,
         [
             ("llama-server", Some("b12359")),
+            ("llama-server-macos-arm64", Some("b12359")),
             ("onnxruntime", Some("1.31.0"))
         ]
     );
