@@ -7,8 +7,37 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "ragoxide-mcp"
+path = "src/bin/ragoxide-mcp.rs"
+
 [dependencies]
 kb-core = { workspace = true }
+futures = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "io-std", "macros", "rt", "time"] }
+
+# Named pipe of the channel (F-J1) and the Windows API for its rights (F-J17).
+[target.'cfg(windows)'.dependencies]
+tokio = { version = "=1.54.1", default-features = false, features = ["net"] }
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+kb-core = { workspace = true, features = ["mock"] }
+async-trait = { workspace = true }
+# J56: the tests run with the features of serde_json that the workspace build turns on
+# (RUSTSEC-2026-0650 needs both), also when the package is tested alone.
+serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
+jsonschema = { version = "=0.63.2", default-features = false }
+rmcp = { version = "=3.12.0", default-features = false, features = ["client", "transport-async-rw", "transport-child-process"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["process", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true
