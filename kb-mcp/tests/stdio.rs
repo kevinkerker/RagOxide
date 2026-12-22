@@ -9,12 +9,12 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::*;
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use kb_core::mock::MockGenerator;
 use kb_mcp::LOG_VARIABLE;
 use serde_json::{Value, json};
@@ -852,6 +852,196 @@ async fn j33_both_versions_over_the_program() {
     let uri = flow_2025(&mut child.client).await;
     assert_eq!(child.end().await.code, Some(0));
     let mut child = spawn(&program(), &[("USERNAME", &user)]);
+    flow_2026(&mut child.client, &uri).await;
+    unsupported_versions(&mut child.client).await;
+    assert_eq!(child.end().await.code, Some(0));
+    token.cancel();
+    channel.await.unwrap().unwrap();
+}
+
+/// A home folder of its own for the program on unix, so that it looks for the socket of
+/// this test and never for the channel of a real RagOxide. Under `/tmp`, because the
+/// temporary folder of macOS (`/var/folders/…`) with the layout of the data folder
+/// exceeds the length of a socket address (F-J1-mac). Removed on drop.
+#[cfg(unix)]
+struct TestHome(PathBuf);
+
+#[cfg(unix)]
+impl TestHome {
+    fn new(tag: &str) -> Self {
+        let path = PathBuf::from(format!("/tmp/rx-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    /// The socket the program looks for with this home folder.
+    fn socket(&self) -> PathBuf {
+        #[cfg(target_os = "macos")]
+        let data = self.0.join("Library/Application Support");
+        #[cfg(not(target_os = "macos"))]
+        let data = self.0.join(".local/share");
+        kb_mcp::socket_path_in(&data.join(kb_mcp::APP_IDENTIFIER))
+    }
+
+    /// Variables of the program: this home folder and no other data folder.
+    fn vars(&self) -> [(&str, &str); 2] {
+        [("HOME", self.0.to_str().unwrap()), ("XDG_DATA_HOME", "")]
+    }
+}
+
+#[cfg(unix)]
+impl Drop for TestHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Waits until the socket at `path` takes connections (the channel task has started).
+#[cfg(unix)]
+async fn wait_for_socket(path: &Path) {
+    let started = Instant::now();
+    while tokio::net::UnixStream::connect(path).await.is_err() {
+        assert!(started.elapsed() < WAIT, "the channel did not open");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// Every network connection of the processes `pids` after `lsof -nP -i -a -p` (J34-mac);
+/// a line `<pid> net=<count>` each, with the raw output of `lsof` after it.
+#[cfg(target_os = "macos")]
+async fn network_endpoints(pids: &[u32]) -> String {
+    let mut report = String::new();
+    for pid in pids {
+        let output = tokio::process::Command::new("lsof")
+            .args(["-nP", "-i", "-a", "-p", &pid.to_string()])
+            .kill_on_drop(true)
+            .output()
+            .await
+            .expect("lsof runs");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // Without a match `lsof` prints nothing and ends with 1.
+        let count = stdout.lines().skip(1).count();
+        report.push_str(&format!("{pid} net={count}\n"));
+        for line in stdout.lines() {
+            report.push_str(&format!("  {line}\n"));
+        }
+    }
+    report
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn j37_end_to_end_over_the_program_and_the_socket() {
+    let kit = Options::new()
+        .generator(Arc::new(SlowGenerator {
+            inner: Arc::new(MockGenerator::new(REPLY)),
+            delay: Duration::from_millis(500),
+        }))
+        .build()
+        .await;
+    let home = TestHome::new("e2e");
+    let path = home.socket();
+    let token = kb_core::CancellationToken::new();
+    let server = kit.server.clone();
+    let shutdown = token.clone();
+    let socket = path.clone();
+    let channel = tokio::spawn(async move { server.serve_socket_at(&socket, shutdown).await });
+    wait_for_socket(&path).await;
+    let mut server_child = rmcp_child(&example(), &[(DELAY, "50")]);
+    let mut process = rmcp_child(&program(), &home.vars());
+    #[cfg(target_os = "macos")]
+    let pids = [
+        process.id().unwrap(),
+        server_child.id().unwrap(),
+        std::process::id(),
+    ];
+    let answerer = Arc::clone(&kit.answerer);
+    rmcp_session(&mut process, None, async || {
+        // The cancel reached the app: the question ended with `Cancelled`.
+        let n = answerer.asks().len() - 1;
+        let answer = answerer.done(n).await;
+        assert_eq!(answer.outcome, kb_core::AnswerOutcome::Cancelled);
+    })
+    .await;
+    // J34-mac: no network connection of the program, the example server or this
+    // process (which runs the channel) while they run.
+    #[cfg(target_os = "macos")]
+    {
+        let endpoints = network_endpoints(&pids).await;
+        eprintln!("J34-mac:\n{endpoints}");
+        let counts: Vec<&str> = endpoints
+            .lines()
+            .filter(|line| !line.starts_with(' '))
+            .collect();
+        assert_eq!(counts.len(), 3);
+        for line in counts {
+            assert!(line.ends_with("net=0"), "{endpoints}");
+        }
+    }
+    let took = ended(&mut process).await;
+    eprintln!("J37: program ended {took:?} after the client closed (socket)");
+    assert!(took < Duration::from_secs(1));
+    // The app's connection ended with the program.
+    wait_for(|| (kit.answerer.live_streams() == 0).then_some(())).await;
+    drop(server_child.stdin.take());
+    ended(&mut server_child).await;
+    token.cancel();
+    channel.await.unwrap().unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn j33_both_versions_over_the_program_and_the_socket() {
+    // Without the app: handshake, lists and errors of the versions come from the
+    // program itself.
+    let home = TestHome::new("versions");
+    let mut child = spawn(&program(), &home.vars());
+    let client = &mut child.client;
+    let init = client.initialize().await;
+    assert_eq!(init["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(init["result"]["serverInfo"]["name"], "ragoxide");
+    let tools = client.request("tools/list", json!({})).await;
+    assert_eq!(tools["result"]["tools"], expected_tools());
+    let discover = client
+        .request("server/discover", json!({"_meta": modern_meta()}))
+        .await;
+    assert_eq!(
+        discover["result"]["supportedVersions"],
+        json!([MODERN, "2025-11-25"])
+    );
+    unsupported_versions(client).await;
+    let unavailable = client.tool("search", json!({"query": "Prüfplan"})).await;
+    assert_eq!(error_kind(&unavailable), "unavailable");
+    assert_only_messages(&client.raw);
+    let exit = child.end().await;
+    eprintln!(
+        "J22: program without the app ended after stdin in {:?} (socket)",
+        exit.took
+    );
+    assert_eq!(exit.code, Some(0));
+    assert!(exit.took < Duration::from_secs(1));
+
+    // With the app, after the replay of the handshake: the flows of both versions.
+    let kit = Options::new().build().await;
+    let token = kb_core::CancellationToken::new();
+    let server = kit.server.clone();
+    let path = home.socket();
+    let mut child = spawn(&program(), &home.vars());
+    // The program runs without the app ...
+    let first = child
+        .client
+        .tool("search", json!({"query": "Prüfplan"}))
+        .await;
+    assert_eq!(error_kind(&first), "unavailable");
+    // ... until the app opens its channel.
+    let shutdown = token.clone();
+    let socket = path.clone();
+    let channel = tokio::spawn(async move { server.serve_socket_at(&socket, shutdown).await });
+    wait_for_socket(&path).await;
+    let uri = flow_2025(&mut child.client).await;
+    assert_eq!(child.end().await.code, Some(0));
+    let mut child = spawn(&program(), &home.vars());
     flow_2026(&mut child.client, &uri).await;
     unsupported_versions(&mut child.client).await;
     assert_eq!(child.end().await.code, Some(0));

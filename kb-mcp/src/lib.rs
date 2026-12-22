@@ -1,8 +1,9 @@
 //! The knowledge base as an MCP server (package J, ADR 0004, ADR 0206 to ADR 0216).
 //!
 //! [`McpServer`] serves the tools `search`, `ask`, `get_document` and `list_documents`
-//! and the documents as resources over any byte connection, over stdio and, on Windows,
-//! over a named pipe that only the own user may open (the channel of the app). The
+//! and the documents as resources over any byte connection, over stdio and over the
+//! channel of the app that only the own user may open: a named pipe on Windows, a Unix
+//! domain socket elsewhere (F-J1-mac, ADR 0305). The
 //! program `ragoxide-mcp` connects an MCP client on stdio with that channel
 //! ([`run_bridge`]). Everything only reads: the server calls `search`, `ask` without
 //! chat, `documents`, `document`, `document_content` and the settings of the
@@ -22,11 +23,16 @@ mod pipe;
 pub mod pipe_security;
 mod protocol;
 mod render;
+#[cfg(unix)]
+mod socket;
+#[cfg(unix)]
+pub mod socket_security;
 mod tools;
 
 use std::io;
 
 use kb_core::{CancellationToken, KnowledgeBase};
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -35,6 +41,8 @@ pub use catalog::{resource_template, tools};
 pub use diag::LOG_VARIABLE;
 pub use protocol::{LEGACY_VERSION, MAX_LINE_BYTES, MODERN_VERSION, SERVER_NAME, SERVER_VERSION};
 pub use render::{document_uri, location, parse_document_uri};
+#[cfg(unix)]
+pub use socket::{APP_IDENTIFIER, MAX_SOCKET_PATH_BYTES, socket_path, socket_path_in};
 pub use tools::UNAVAILABLE_MESSAGE;
 
 /// The MCP server over one [`KnowledgeBase`] (F-J1). Clones of the knowledge base share
@@ -103,10 +111,37 @@ impl McpServer {
     ) -> io::Result<()> {
         pipe::serve(self.kb.clone(), name, shutdown).await
     }
+
+    /// The channel of the app on unix (F-J1-mac, ADR 0305): opens the Unix domain socket
+    /// [`socket_path`] in a folder with the rights `0700` and the socket with `0600`
+    /// (F-J17-mac), serves every connection of a process of the own user over this
+    /// server and closes others without a byte, until `shutdown` fires. Fails at once if
+    /// the path is longer than [`MAX_SOCKET_PATH_BYTES`], if an existing folder has other
+    /// rights or another owner, or if a server answers at the path already; a socket
+    /// file nobody listens on is replaced. After `shutdown`, running requests are
+    /// cancelled, all connections are closed within one second and the socket file is
+    /// removed. Needs a `tokio` runtime with IO enabled.
+    #[cfg(unix)]
+    pub async fn serve_socket(&self, shutdown: CancellationToken) -> io::Result<()> {
+        self.serve_socket_at(&socket_path()?, shutdown).await
+    }
+
+    /// [`McpServer::serve_socket`] at another path, for tests and for an app with
+    /// another data folder ([`socket_path_in`]).
+    #[cfg(unix)]
+    pub async fn serve_socket_at(
+        &self,
+        path: &std::path::Path,
+        shutdown: CancellationToken,
+    ) -> io::Result<()> {
+        socket::serve(self.kb.clone(), path, shutdown).await
+    }
 }
 
 /// Full name of the channel of the current user: `\\.\pipe\ragoxide-mcp-` and the first
-/// 16 hex digits of the SHA-256 of the user name (F-J1).
+/// 16 hex digits of the SHA-256 of the user name (F-J1). Windows only; on unix the
+/// channel is [`socket_path`].
+#[cfg(windows)]
 pub fn pipe_name() -> String {
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
@@ -115,6 +150,7 @@ pub fn pipe_name() -> String {
 }
 
 /// [`pipe_name`] for the user name `user`.
+#[cfg(windows)]
 pub fn pipe_name_for(user: &str) -> String {
     let digest = Sha256::digest(user.as_bytes());
     let hex: String = digest
