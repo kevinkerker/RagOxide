@@ -129,8 +129,9 @@ jobs:
       - name: generated TypeScript bindings up to date
         run: cargo test --package ragoxide-app --test bindings --locked
 
+      # --no-fail-fast: every gap of the platform shows in one run.
       - name: cargo test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - uses: pnpm/action-setup@v4
         with:
