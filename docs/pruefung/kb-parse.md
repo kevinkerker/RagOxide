@@ -597,3 +597,63 @@ Keine.
 Nach dem Durchgang wurde nur ein Test ergänzt, um den Vorschlag 1 des Prüfers aufzunehmen: `text_at_block_boundaries_stays_apart_on_the_whole_html_path` in `kb-parse/tests/office.rs` schickt eine kleine Seite durch den Parser und prüft Tabellenzellen mit Blöcken. Mit der Gegenprobe k5 des Prüfers wird er rot (Meldung des Bearbeiters; danach zurückgesetzt, Prüfsumme von `html.rs` unverändert). Bibliothek und Prüfprogramm sind gegenüber dem geprüften Stand nicht geändert; im Bericht des Pakets stehen die neue Testzahl und ein Absatz zum Test.
 
 Vom Projektmanager danach selbst gesehen: `cargo fmt --all --check` ohne Befund, `cargo test -p kb-parse` ohne Modelle für Lib (20), `office` (35) und `rules` (3) grün. Der Branch `paket-a-kb-parse` ist als `827ce63` committet und gepusht. Die Kleinigkeiten des dritten Durchgangs und seine zwei offenen Fragen stehen in `docs/todo.md`.
+
+## Mac-Nacharbeit B3/B4 (2026-12-22)
+
+Unabhängige Prüfung nach ADR 0011: Ich habe nichts gebaut und nichts korrigiert. Geprüft auf macOS (Apple Silicon, rustc 1.96.0), Worktree `RagOxide-wt/b3b4`, Branch `mac-parse`, Stand `5f2a1a3` (= `origin/mac-parse`), Diff `origin/main...HEAD` (7 Dateien: `kb-parse/src/parser.rs`, `kb-parse/src/worker.rs`, `kb-parse/tests/process.rs`, `kb-parse/tests/common/mod.rs`, README, BERICHT, `docs/todo.md`). Maßstab: A70-mac und A06-mac (`docs/abnahme-kb-parse.md`), der `kb-parse`-Teil von F-O10-mac (`docs/abnahme-app.md`), `docs/mac-release-plan.md` (B3, B4, M1), ADR 0300 und 0303 (Status „vorgeschlagen“).
+
+**Urteil: PASS** für den geprüften Umfang. Der Teil „mitten in einer großen PDF“ von A06-mac ist NICHT TESTBAR (keine Modellkopie auf diesem Rechner).
+
+### Selbst ausgeführt
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `cargo fmt --check` | sauber |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | ohne Warnung |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | ohne Warnung |
+| `cargo test --workspace --locked` (ohne Modelle) | 957 bestanden, 0 fehlgeschlagen, 4 ignoriert; kein Flake, keine Wiederholung nötig. Deckt sich mit der Zahl im BERICHT. |
+| `a06_mac_the_worker_ends_when_its_caller_is_killed` fünfmal einzeln (je zehn Runden `SIGKILL`, also 50 + 10 im Gesamtlauf) | 5 × grün; längste Nachlaufzeit des Workers je Lauf 0,358 / 0,294 / 0,308 / 0,252 / 0,296 s (Grenze 5 s) |
+| CI-Lauf 51031478465 (`windows-latest`, Kopf `mac-parse`) per `gh run view` | beide Jobs grün (fmt, clippy, test, deny in 19 min; ui in 10 min) |
+
+### Kriterien
+
+| Kriterium | Urteil | Beleg |
+| --- | --- | --- |
+| **A70-mac** Aufräumen alter Arbeitsordner auf macOS, Sperre über `File::try_lock`, ohne `unsafe` | **PASS** | `open_exclusive` sperrt außerhalb von Windows mit `try_lock` (kein `unsafe` im Diff); `sweep` läuft auf allen Plattformen. Test mit Kindprozess `a70_mac_…`: lebend bleibt der Ordner samt Markerdatei und `tmp/`, nach `SIGKILL` ist er nach dem ersten Aufruf des nächsten Parsers weg. Gegenprobe ohne Sperre (G2): rot mit „folder of a living caller touched“, wie das Kriterium verlangt. |
+| **A06-mac** Worker endet nach `kill -9` des Aufrufers in höchstens 5 s, zehnmal hintereinander, Gegenprobe ohne den Weg rot | **PASS** ohne Modelle; Teil „große PDF“ **NICHT TESTBAR** | Weg nach ADR 0303 (Wächter-Thread an stdin, ohne `unsafe`). `a06_mac_…_killed`: zehn Runden je Lauf, Aufrufer als eigener Prozess, echter Worker hängt an einer benannten Pipe; in 60 Runden längstens 0,36 s. Gegenprobe ohne `end_with_caller()` (G1): rot („still running 5 s after its caller was killed“). Der Test `…_during_a_large_pdf` existiert, meldet ohne `RAGOXIDE_TEST_MODELS_DIR` „übersprungen“. |
+| **F-O10-mac**, Teil `kb-parse` (Worker endet nach hartem Abbruch der App ohne eigenen Mechanismus der App) | **PASS** ohne Modelle; mit Modellen **NICHT TESTBAR** | Der Mechanismus sitzt vollständig in `kb-parse` (Parser hält das Schreibende, Worker beobachtet stdin); die App braucht dafür nichts. Gleiche Belege und gleiche Lücke wie A06-mac. O18-mac (ganze App) ist nicht Gegenstand dieses Durchgangs. |
+| Windows nicht schlechter (A06, A07, A08, A57, A59, A67, A70-Vorgänger `folders_left_…`, Aufräumen nach Abbruch) | **PASS** | Windows-Pfade in `open_exclusive` und `CallDir::create` unverändert (`#[cfg(windows)]`); `sweep` verliert nur die Sperre auf Nicht-Windows. Neu unter Windows: stdin als Pipe und der Wächter-Thread (siehe Bewertung). CI auf `windows-latest` grün, auch `process` und der A06-Test mit `kill_hard` (`taskkill /F` wie vorher). `model_dir` in `tests/common`: unter Windows inhaltlich gleich (`mklink /J` mit derselben Schreibweise), mit Modellen auf Windows in der CI nicht gelaufen. |
+
+### Gegenproben (Quelltext geändert, `cargo test -p kb-parse --test process`, danach `git checkout`)
+
+| | Mutation | Ergebnis |
+| --- | --- | --- |
+| G1 | Aufruf `end_with_caller()` entfernt | rot: `a06_mac_…_killed`, `the_worker_ends_with_its_own_code…` |
+| G2 | `file.try_lock()?` in `open_exclusive` entfernt | rot: `a70_mac_…` („folder of a living caller touched“), `folders_left_…` |
+| G3 | Umbenennen entfernt (`CALL_LOCK_STAGED` = `kb-parse.lock`) | **grün** (alle 18), wie im BERICHT angekündigt; siehe Bewertung „Race beim Marker“ |
+| G4 | `sweep` wieder nur unter Windows | rot: `a70_mac_…` („folder of the killed caller left behind“), `folders_left_…` |
+| G5 | Schreibende im `Child` gelassen (`Child::wait` schließt es) | rot: sechs Tests, der Worker endet sofort mit Code 3 |
+| G6 | stdin des Workers geerbt statt Pipe | rot: `a06_mac_…_killed` (erst nach 120 s), `a70_mac_…` |
+| G7 | Wächter ignoriert EOF und Lesefehler | rot: `a06_mac_…_killed`, `the_worker_ends_with_its_own_code…` |
+
+Nach den Gegenproben: `git status` sauber, kein Worker aus diesem Worktree übrig (`pgrep`).
+
+### Bewertung der kritischen Punkte
+
+- **`std::process::exit` aus dem Wächter-Thread.** Destruktoren auf dem Stack des Haupt-Threads laufen nicht; es gibt aber nichts, was der Worker aufräumen müsste: Er schreibt nur die Antwortdatei (nach dem Ende des Aufrufers ohne Nutzen) und nutzt den Arbeitsordner des Aufrufs als `current_dir`, `TEMP`, `TMP` und Modellordner. Diesen Ordner kann der Aufrufer nach `kill -9` selbst nicht löschen; er bleibt mit der Markerdatei liegen, deren Sperre mit dem Aufrufer endet, und der erste Aufruf des nächsten Parsers entfernt ihn (A70-mac, im Test belegt). Gelöscht wird auch dann richtig, wenn der Worker noch einige 100 ms weiterläuft (unter macOS lassen sich offene Dateien löschen). Hinweis: Auf macOS lenkt der Parser nur `TEMP` und `TMP` um, nicht `TMPDIR`, das `std::env::temp_dir` dort liest. In docling.rs (`f5934c7`) nutzen nur Tests und Pfade außerhalb von `kb-parse` (`video.rs`, `docling-rag`, CLI) `temp_dir`; für die Formate von `kb-parse` habe ich keine temporären Dateien außerhalb des Arbeitsordners gefunden. Offen und nicht testbar ohne Modelle: `exit` ruft `atexit`-Handler und statische C++-Destruktoren (ONNX Runtime), während deren Threads rechnen. Ein Absturz dabei wäre harmlos (der Prozess endet trotzdem), ein Hänger nicht; genau das prüft der vorhandene PDF-Test, der hier übersprungen wurde.
+- **Wächter unter Windows.** Wirkt dort zusätzlich zum Job-Objekt (F-O10) und schadet nach Lesart des Codes nicht: Der Parser startet den Worker jetzt mit `Stdio::piped()` und hält das Schreibende bis nach `wait`; im Abbruchpfad wird erst `kill` gerufen, dann fällt die Pipe. Einziger Aufrufer des Workers ist `DoclingParser` (Suche im Workspace). Nebenwirkung: Wer den Worker von Hand mit `<NUL` bzw. `</dev/null` startet, bekommt sofort Code 3; im README dokumentiert. CI unter Windows grün.
+- **Race beim Marker.** Ablauf außerhalb von Windows: Ordner anlegen → `kb-parse.lock.new` anlegen und sperren → umbenennen in `kb-parse.lock`. `sweep` betrachtet nur Ordner mit `kb-parse.lock`; vor dem Umbenennen ist der Ordner für ihn unsichtbar, danach gesperrt; `rename` ist atomar. Das ist richtig. Ohne das Umbenennen gäbe es zwischen `open` und `try_lock` ein Fenster, in dem ein fremder `sweep` den Ordner eines startenden Aufrufs löschen könnte; G3 zeigt, dass kein Test das fängt (nicht verlässlich herbeizuführen, im BERICHT offen benannt). Ebenso richtig: `flock` gilt auch zwischen zwei Handles desselben Prozesses, `sweep` im eigenen Prozess lässt laufende Aufrufe in Ruhe (`a59`, `a67` grün). Restlücke, Kleinigkeit: Endet ein Prozess genau zwischen Anlegen von `kb-parse.lock.new` und dem Umbenennen, bleibt sein Ordner ohne `kb-parse.lock` dauerhaft liegen (Mikrosekunden, wenige Byte). Nach `CallDir::remove` (Sperre fallen gelassen, dann gelöscht) kann ein fremder `sweep` mitlöschen; harmlos.
+
+### Kleinigkeiten (kein FAIL)
+
+1. A70-mac sagt „beim nächsten Erzeugen eines Parsers“; aufgeräumt wird beim ersten Aufruf von `parse` des nächsten Parsers (wie unter Windows, README und Test sagen es so). Wortlaut der Abnahme ggf. angleichen.
+2. Kein Test für das Umbenennen des Markers (G3 grün), begründet im BERICHT.
+3. Die Kommentarzeile zu `model_dir` in `tests/common/mod.rs` ist länger als die übrigen (rustfmt meldet nichts).
+
+### NICHT TESTBAR
+
+- **A06-mac / F-O10-mac mitten in einer großen PDF** (`a06_mac_…_during_a_large_pdf`): keine Modellkopie (`RAGOXIDE_TEST_MODELS_DIR` nicht gesetzt). Damit offen, ob `std::process::exit` neben laufenden ONNX-Threads ohne Hänger endet.
+- Übrige Modelltests auf macOS (A06 mit `kill_hard` und PDF, A58, `paged`): aus demselben Grund nur „übersprungen“.
+- `model_dir` mit Modellen unter Windows: in der CI ohne Modelle, nicht gelaufen.
+- `cargo deny`: nur in der CI (grün), lokal nicht ausgeführt.
+- O18-mac (ganze App mit `kill -9`): nicht Teil dieses Auftrags.

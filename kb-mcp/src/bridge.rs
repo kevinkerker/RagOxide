@@ -13,7 +13,6 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::time::Duration;
 
-#[cfg(windows)]
 use futures::FutureExt;
 use futures::StreamExt;
 use futures::channel::mpsc::{self, UnboundedSender};
@@ -31,7 +30,7 @@ use crate::protocol::{
 use crate::tools::{self, ToolResult, UNAVAILABLE, UNAVAILABLE_MESSAGE};
 
 /// Longest line accepted from the app (results with whole documents are large).
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 const APP_LINE_LIMIT: usize = 256 * 1024 * 1024;
 
 /// How long queued lines may take to reach the client after stdin ended.
@@ -44,30 +43,46 @@ const REPLAY_PREFIX: &str = "ragoxide-mcp-replay-";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeOptions {
     /// Full name of the pipe, `\\.\pipe\…` (see [`crate::pipe_name`]).
+    #[cfg(windows)]
     pub pipe_name: String,
     /// SID (`S-1-5-…`) the process behind the pipe must belong to (F-J17, task 2).
+    #[cfg(windows)]
     pub expected_owner: String,
+    /// Path of the socket of the app (see [`crate::socket_path`]).
+    #[cfg(unix)]
+    pub socket_path: std::path::PathBuf,
+    /// User id the process behind the socket must run as (F-J17-mac).
+    #[cfg(unix)]
+    pub expected_uid: u32,
 }
 
 impl BridgeOptions {
     /// The channel of the app of the current user: the pipe after [`crate::pipe_name`],
     /// owned by the user this process runs as.
+    #[cfg(windows)]
     pub fn for_current_user() -> io::Result<Self> {
         Ok(Self {
             pipe_name: crate::pipe_name(),
-            expected_owner: current_owner()?,
+            expected_owner: crate::pipe_security::current_user_sid()?,
         })
     }
-}
 
-#[cfg(windows)]
-fn current_owner() -> io::Result<String> {
-    crate::pipe_security::current_user_sid()
-}
+    /// The channel of the app of the current user: the socket after
+    /// [`crate::socket_path`], served by a process of the user this process runs as.
+    /// Needs a running `tokio` runtime (for [`crate::socket_security::current_uid`]).
+    #[cfg(unix)]
+    pub fn for_current_user() -> io::Result<Self> {
+        Ok(Self {
+            socket_path: crate::socket_path()?,
+            expected_uid: crate::socket_security::current_uid()?,
+        })
+    }
 
-#[cfg(not(windows))]
-fn current_owner() -> io::Result<String> {
-    Ok(String::new())
+    /// Without a channel on this platform.
+    #[cfg(not(any(windows, unix)))]
+    pub fn for_current_user() -> io::Result<Self> {
+        Ok(Self {})
+    }
 }
 
 /// An open connection to the app.
@@ -75,6 +90,22 @@ struct Link {
     to_app: UnboundedSender<Vec<u8>>,
     lines: BoxStream<'static, io::Result<LineRead>>,
     writing: BoxFuture<'static, io::Result<()>>,
+}
+
+impl Link {
+    #[cfg(any(windows, unix))]
+    fn new<R, W>(reader: R, writer: W) -> Self
+    where
+        R: AsyncRead + Unpin + Send + 'static,
+        W: AsyncWrite + Unpin + Send + 'static,
+    {
+        let (to_app, queue) = mpsc::unbounded();
+        Self {
+            to_app,
+            lines: lines(reader, APP_LINE_LIMIT).boxed(),
+            writing: write_lines(writer, queue).boxed(),
+        }
+    }
 }
 
 /// Opens the pipe and checks its owner before the first byte; `None` without a usable
@@ -110,15 +141,37 @@ async fn open_link(options: &BridgeOptions) -> Option<Link> {
     }
     log(Level::Info, format_args!("channel connected"));
     let (reader, writer) = tokio::io::split(client);
-    let (to_app, queue) = mpsc::unbounded();
-    Some(Link {
-        to_app,
-        lines: lines(reader, APP_LINE_LIMIT).boxed(),
-        writing: write_lines(writer, queue).boxed(),
-    })
+    Some(Link::new(reader, writer))
 }
 
-#[cfg(not(windows))]
+/// Connects to the socket and checks the user of its server before the first byte
+/// (F-J15-mac, F-J17-mac); `None` without a usable channel.
+#[cfg(unix)]
+async fn open_link(options: &BridgeOptions) -> Option<Link> {
+    let stream = match tokio::net::UnixStream::connect(&options.socket_path).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            log(Level::Debug, format_args!("no channel: {:?}", error.kind()));
+            return None;
+        }
+    };
+    if let Err(error) = crate::socket_security::check_peer_owner(&stream, options.expected_uid) {
+        // Dropping the stream closes it before anything was written.
+        log(
+            Level::Error,
+            format_args!(
+                "channel refused, its server belongs to another user: {:?}",
+                error.kind()
+            ),
+        );
+        return None;
+    }
+    log(Level::Info, format_args!("channel connected"));
+    let (reader, writer) = stream.into_split();
+    Some(Link::new(reader, writer))
+}
+
+#[cfg(not(any(windows, unix)))]
 async fn open_link(_options: &BridgeOptions) -> Option<Link> {
     None
 }

@@ -228,6 +228,30 @@ Gegenproben der Nacharbeit, Debug-Bau, je Datei sofort zurückgesetzt, alle rot:
 
 Grün bleibt nur das Weglassen von `child.kill()`: Der Prozess ist mit `kill_on_drop(true)` gestartet und wird beim Verlassen der Funktion trotzdem beendet; erst ohne beides wird der Test rot. Die Doppelung ist gewollt.
 
+## Mac-Nacharbeit B3 und B4 (2026-12-22)
+
+Auftrag aus `docs/mac-release-plan.md` (B3, B4), Weg für B4 nach ADR 0303 (Wächter über stdin, Status „vorgeschlagen“). Branch `mac-parse`, gebaut und getestet auf macOS (Apple Silicon).
+
+| Punkt | Änderung | Beleg |
+| --- | --- | --- |
+| B3, A70-mac | Aufräumen alter Arbeitsordner auch außerhalb von Windows. `open_exclusive` sperrt dort die Markerdatei nach dem Öffnen mit `File::try_lock` (macOS: `flock`, endet mit Handle oder Prozess, gilt auch zwischen zwei Handles desselben Prozesses); `sweep` läuft auf allen Plattformen. Die Markerdatei entsteht außerhalb von Windows als `kb-parse.lock.new`, wird gesperrt und dann umbenannt, damit ein fremdes Aufräumen sie nie ungesperrt sieht. Windows unverändert (`share_mode(0)`). Ohne `unsafe`. | `process` `a70_mac_the_folder_of_a_killed_caller_goes_and_that_of_a_living_one_stays` (Kindprozess: lebend bleibt sein Ordner samt Markerdatei und `tmp/`, nach `SIGKILL` entfernt ihn der erste Aufruf des nächsten Parsers); `folders_left_by_earlier_runs_are_removed_if_they_are_ours` läuft jetzt auch außerhalb von Windows (Markerdatei per `try_lock` gehalten) |
+| B4, A06-mac | Der Worker beobachtet seine Standardeingabe in einem eigenen Thread und endet mit Exit-Code 3 (`worker::EXIT_CALLER_GONE`), sobald sie endet. Der Parser startet ihn mit einer Pipe statt `Stdio::null()` und hält das Schreibende bis zum Ende des Aufrufs; es wird aus dem `Child` genommen, weil `tokio::process::Child::wait` die Standardeingabe vor dem Warten schließt. Das Protokoll bleibt unberührt: Der Worker nutzte stdin bisher nicht (Argumente und Antwortdatei), der Parser schreibt nie hinein. Plattformneutral, ohne `unsafe`. | `process` `a06_mac_the_worker_ends_when_its_caller_is_killed` (zehn Runden: Aufrufer als eigener Prozess, echter Worker liest eine benannte Pipe ohne Inhalt, Aufrufer per `SIGKILL` beendet, Worker nach höchstens 5 s weg; gemessen je Lauf längstens 0,05 bis 0,58 s); `the_worker_ends_with_its_own_code_when_its_standard_input_ends` (Exit-Code 3, keine Antwortdatei) |
+| A06-mac mit großer PDF | Test `a06_mac_the_worker_ends_when_its_caller_is_killed_during_a_large_pdf` (zehn Runden, Amtsblatt, `SIGKILL` 3 s nach dem Start des Workers). Läuft nur mit `RAGOXIDE_TEST_MODELS_DIR`; dafür bildet `model_dir` in `tests/common` den Modellordner außerhalb von Windows mit symbolischen Links statt `mklink /J`. | auf diesem Rechner übersprungen (keine Modellkopie), siehe „Nicht geprüft“ |
+| Testhilfen | `workers_in` außerhalb von Windows über `ps` (ohne Zombies), `kill_hard` (`taskkill /F` bzw. `kill -9`) statt fest `taskkill` im Test zu A06. | — |
+
+Schlusslauf auf macOS am 2026-12-22: `cargo fmt --all --check` sauber, `cargo clippy --workspace --all-targets --locked -- -D warnings` ohne Warnung, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` ohne Warnung, `cargo test --workspace --locked` 957 bestanden, 0 fehlgeschlagen, 4 ignoriert; davon `kb-parse` 98 (Lib 22, `office` 35, `paged` 20, `process` 18, `rules` 3), Tests mit Modellen melden „übersprungen“.
+
+Gegenproben (Mutation im Quelltext, Testprogramm `process`, Datei danach zurückgesetzt), alle rot:
+
+| Mutation | Ergebnis |
+| --- | --- |
+| Aufruf `end_with_caller()` im Worker entfernt | rot: `a06_mac_…_killed` („worker … still running 5 s after its caller was killed“), `the_worker_ends_with_its_own_code…` |
+| `try_lock` in `open_exclusive` entfernt | rot: `a70_mac_…` („folder of a living caller touched“), `folders_left_…` |
+| `sweep` wieder nur unter Windows | rot: `a70_mac_…` („folder of the killed caller left behind“), `folders_left_…` |
+| Schreibende der Pipe nicht aus dem `Child` genommen (`wait` schließt es) | rot: `a06_mac_…_killed` (Worker endet sofort, „no worker process appeared“, erst nach der Wartezeit von 120 s) |
+
+Nicht durch einen Test belegt: das Umbenennen nach dem Sperren (Wettlauf im Bereich von Mikrosekunden zwischen Anlegen und Sperren, nicht verlässlich herbeizuführen); begründet oben.
+
 ## Nicht geprüft
 
 - `cargo deny check`: im Worktree nicht ausgeführt (kein `cargo-deny` installiert, eine vorhandene Binärdatei durfte ich nicht ausführen). Ersatz: Lizenzen aller 332 Pakete im Baum von `kb-parse` (Windows) mit `cargo metadata` gegen die Liste in `deny.toml` geprüft, alle zugelassen (einige in der alten Schreibweise `MIT/Apache-2.0`). Sicherheitsmeldungen und „unmaintained“ nicht geprüft.
@@ -235,7 +259,8 @@ Grün bleibt nur das Weglassen von `child.kill()`: Der Prozess ist mit `kill_on_
 - Seitenansicht in pdf.js (Paket M); Boxen nur gegen die Sollboxen der eigenen Testdateien und die Seitengrößen geprüft.
 - Referenzgerät (ADR 0017); Zeiten nur auf dem Entwicklungsrechner, mit paralleler Last.
 - Ein mit Kennwort geschütztes DOCX aus Word selbst; die Testdatei ist mit msoffcrypto-tool verschlüsselt.
-- macOS, BigTIFF, HTML in anderen Kodierungen als UTF-8.
+- BigTIFF, HTML in anderen Kodierungen als UTF-8.
+- macOS (Stand 2026-12-22): ohne Modelle geprüft. A06-mac mitten in einer großen PDF ist mangels Modellkopie auf dem Mac nicht gelaufen (Test vorhanden, meldet „übersprungen“); offen bleibt damit auch, ob `std::process::exit` aus dem Wächter-Thread während laufender ONNX-Threads sauber endet (Exit-Handler laufen; denkbar wäre ein Hänger in einem Destruktor). Die übrigen Modelltests auf dem Mac (A06 mit `kill_hard`, A58) sind ebenfalls nicht mit Modellen gelaufen.
 
 ## Geänderte Dateien (`git status`)
 

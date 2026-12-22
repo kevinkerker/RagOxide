@@ -29,6 +29,10 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Threading",
 ] }
 
+# Unix domain socket of the channel and the user id of its peer (F-J1-mac, F-J17-mac).
+[target.'cfg(unix)'.dependencies]
+tokio = { version = "=1.54.1", default-features = false, features = ["net"] }
+
 [dev-dependencies]
 kb-core = { workspace = true, features = ["mock"] }
 async-trait = { workspace = true }
