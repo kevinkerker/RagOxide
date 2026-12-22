@@ -1,5 +1,7 @@
 # Abnahmekriterien: Schnittstelle zur Oberfläche und UI-Grundgerüst
 
+**Ergänzt am 2026-12-22 um macOS-Fassungen (ADR 0300 bis 0302).** Festlegungen und Kriterien mit dem Zusatz `-mac` gelten für das Mac-Release und stehen neben der Windows-Fassung, die unverändert bleibt; deren nur unter Windows prüfbare Teile vergibt der Prüfer bis zur Phase Windows als „ZURÜCKGESTELLT (Windows, ADR 0300)“ statt FAIL. Reine Windows-Eigenheiten ohne Mac-Gegenstück hat dieses Dokument nicht. Bauarbeiten, Reihenfolge und offene Fragen (M1 bis M10): `docs/mac-release-plan.md`.
+
 Stand 2026-11-16 (S04 nach ADR 0099, S08 neu gefasst). Gilt für Phase 0, Schritte 4 und 5 des Projektplans (`docs/Projektplan Lokale RAG-Wissens-App (Rust-Stack).md`). Die Kriterien sind aus dem Plan und den ADRs in `docs/adr/` abgeleitet, die Quelle steht je Kriterium in Klammern. Bei Widerspruch gelten die ADRs vor dem Plan, und ein ADR mit dem Status „ersetzt durch“ gilt nicht mehr. Die gewählten Entwürfe stehen in `docs/analyse/designstudie-*.md`.
 
 Geprüft werden `app/`, `ui/` und die dazugehörigen Teile der CI. Nicht im Umfang: die Inhalte der vier Bereiche (sie sind in Phase 0 Platzhalter und werden in Phase 1 von den Paketen K, L und M gebaut), `kb-*`, `corpus/`, `docs/`.
@@ -13,6 +15,7 @@ Geprüft werden `app/`, `ui/` und die dazugehörigen Teile der CI. Nicht im Umfa
   - M: Dokument mit Ankern, Quelldatei für die Anzeige samt Erkennung, ob sie seit dem Einlesen geändert wurde; Merkmal „aus Texterkennung“ je Seite; Datei im Standardprogramm öffnen und im Ordner zeigen. (Plan, Paket M; ADR 0010, 0038 bis 0041)
 - **S03** Fehler kommen in der Oberfläche typisiert mit Fehlerkategorie an. (ADR 0040)
 - **S04** Sicherheit: Öffnen, Zeigen und Liefern von Dateien gilt nur für Dokumente der Bibliothek, nie für beliebige Pfade aus der Oberfläche. Der Code der App hat keinen Weg zu einem externen Dienst außer dem Modell-Download, und die Oberfläche kann keinen öffnen; Dokumente, Fragen und Antworten verlassen den Rechner nicht. Verbindungen, die die WebView2-Laufzeit von sich aus aufbaut, sind davon ausgenommen (ADR 0099). Das Fenster hat nur die Fähigkeiten, die die Oberfläche braucht. Im Code stehen keine Geheimnisse. (ADR 0015, ADR 0039, ADR 0099)
+- **S04-mac** Auf macOS gilt S04 mit WKWebView statt der WebView2-Laufzeit: Verbindungen, die WKWebView von sich aus aufbaut, sind wie nach ADR 0099 ausgenommen und werden in `docs/abnahme-app.md`, O35-mac, mitgeschnitten. (ADR 0300)
 - **S05** Ein Mock-Backend in TypeScript bietet dieselbe Schnittstelle, sodass die Oberfläche ohne Tauri im Browser läuft. Die Zustände, die die Entwürfe zeigen, sind im Mock gezielt abrufbar und im README beschrieben: lange Wartezeit, Phasen mit und ohne Fortschritt, abgebrochene und fehlgeschlagene Antwort, keine Quelle und ähnliche Stellen, geänderte und entfernte Quelle, Seite aus Texterkennung, Excel-Tabelle, Offline-Paket, Download-Fehler, Rechner unter der Mindestanforderung, nicht erreichbarer Ordner, Einlesefehler, jede Stufe des Antwortmodells mit eigener Wartezeit, fehlendes Modell einer Stufe, Download einer höheren Stufe, Wechsel der Stufe mit Umladen, wartende Antwort. (Plan, Phase 0 Schritt 4; ADR 0055, 0058, 0062)
 
 ## Hülle
@@ -30,4 +33,5 @@ Geprüft werden `app/`, `ui/` und die dazugehörigen Teile der CI. Nicht im Umfa
 ## Prüfungen und Lizenzen
 
 - **S14** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` sowie Lint, Typprüfung, Tests, Build und Ende-zu-Ende-Tests der Oberfläche laufen ohne Fehler und Warnungen. Die CI führt diese Schritte auf Windows aus. (Plan, Phase 0 Schritt 1)
+- **S14-mac** Die CI führt diese Schritte zusätzlich auf macOS aus (ADR 0300).
 - **S15** Alle direkten Abhängigkeiten von `app/` und `ui/` und die eingebettete Schrift stehen unter Lizenzen, die kommerzielle Nutzung und Weitergabe erlauben. `app/` und `ui/` tragen `FSL-1.1-ALv2`. (ADR 0012, ADR 0019)

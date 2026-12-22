@@ -1,5 +1,7 @@
 # Abnahmekriterien: Workspace und kb-core
 
+**Ergänzt am 2026-12-22 um macOS-Fassungen (ADR 0300 bis 0302).** Festlegungen und Kriterien mit dem Zusatz `-mac` gelten für das Mac-Release und stehen neben der Windows-Fassung, die unverändert bleibt; deren nur unter Windows prüfbare Teile vergibt der Prüfer bis zur Phase Windows als „ZURÜCKGESTELLT (Windows, ADR 0300)“ statt FAIL. Ohne Mac-Gegenstück, also nur ZURÜCKGESTELLT: K51 (Test mit einem Namen aus einem halben UTF-16-Surrogatpaar; auf macOS lassen die Dateisysteme solche Namen nicht zu) und K50, soweit es Junctions betrifft. Bauarbeiten, Reihenfolge und offene Fragen (M1 bis M10): `docs/mac-release-plan.md`.
+
 Stand 2026-12-05: Fassung 12 vom 2026-12-05, Entscheidungen ADR 0188 bis 0194; sie baut auf Fassung 11 vom 2026-11-23 mit den Entscheidungen des Inhabers vom 2026-11-23 (ADR 0153 bis 0158) auf. Gilt für Phase 0, Schritte 1 bis 3 des Projektplans (`docs/Projektplan Lokale RAG-Wissens-App (Rust-Stack).md`). Die Kriterien sind aus dem Plan und den ADRs in `docs/adr/` abgeleitet, die Quelle steht je Kriterium in Klammern. Bei Widerspruch gelten die ADRs vor dem Plan, und ein ADR mit dem Status „ersetzt durch“ gilt nicht mehr.
 
 Fassung 2 ergänzt K18 bis K27 für die Entscheidungen aus den ADRs 0019 bis 0053 und passt K10 und K12 an. Fassung 3 ergänzt K28 bis K33 für die ADRs 0054 bis 0067 (Stufen des Antwortmodells, Mindestanforderung, Warteschlange, Modelldatei) und passt K16, K20, K22 und K23 an. Fassung 4 ergänzt K34 und passt K20, K23, K28, K31 und K33 an (Empfehlungen des sechsten Prüfdurchgangs, ADRs 0071 bis 0074). Fassung 5 ergänzt K35 und passt K16, K23, K32 und K33 an (Embedding- und Reranker-Test, ADRs 0077 und 0078). Fassung 6 passt K29 und K33 an (ADRs 0080 und 0081). Fassung 7 passt K25, K29, K32 und K33 an (ADRs 0082, 0084 und 0091). Fassung 8 passt K25 und K33 an (ADRs 0092 und 0095, Vorschläge des zehnten Prüfdurchgangs). Fassung 9 passt K07 und K14 an (ADR 0098). Fassung 10 ergänzt K36 (Tabellenkopf als eigener Teil, ADR 0136); der Inhaber hat `kb-core` am 2026-11-20 für genau diese Änderung freigegeben. Fassung 11 (Stand 2026-11-23) ergänzt K37 bis K47 für die Änderungsanträge nach Welle 1 (ADR 0147, Abschnitt „Änderungsanträge nach Welle 1“) mit den Entscheidungen des Inhabers vom 2026-11-23 (ADR 0153 bis 0158); die Freigabe zur Änderung von `kb-core` gilt genau für diese Punkte, sobald der Inhaber den Start des Pakets freigibt. Fassung 12 (Stand 2026-12-05) ergänzt K49 bis K56 für den Änderungsantrag aus Paket H (ADR 0172 bis 0175, Abschnitt „Änderungsantrag aus Paket H“) mit den Entscheidungen des Inhabers vom 2026-12-05 (ADR 0188 bis 0194); die Freigabe zur Änderung von `kb-core` gilt genau für diese Punkte, sobald der Inhaber den Start des Pakets freigibt.
@@ -11,6 +13,7 @@ Geprüft werden die Wurzeldateien des Workspace (`Cargo.toml`, `deny.toml`, `mod
 - **K01** Der Workspace enthält die Crates `kb-core`, `kb-parse`, `kb-chunk`, `kb-models`, `kb-hub`, `kb-index`, `kb-llm`, `kb-store`, `kb-ingest`, `kb-rag`, `kb-mcp`, `kb-cli` und `kb-eval` als Verzeichnisse im Wurzelverzeichnis. (Plan, Architektur und Phase 0 Schritt 1)
 - **K02** Jedes Fach-Crate hängt nur von `kb-core` ab, nie von einem anderen Fach-Crate. (Plan, Architektur)
 - **K03** Die CI läuft auf Windows und führt `fmt`, `clippy`, Tests und `cargo-deny` aus. (Plan, Phase 0 Schritt 1; ADR 0002)
+- **K03-mac** Die CI läuft zusätzlich auf `macos-latest` mit `fmt`, `clippy` und Tests (ADR 0300); `cargo-deny` genügt auf einer der beiden Plattformen.
 - **K04** `deny.toml` lässt nur Lizenzen zu, die kommerzielle Nutzung und Weitergabe erlauben, einschließlich MPL-2.0 und CDLA-Permissive-2.0. (ADR 0011, ADR 0012)
 - **K05** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` und `cargo test --workspace` laufen ohne Fehler und Warnungen.
 
@@ -220,6 +223,7 @@ Für alle Kriterien dieses Abschnitts gilt:
   - Prüfung: Tests in `kb-core/tests/` mit `MockIngestor` und `MockFiles`: (1) In einem überwachten Ordner liegen eine versteckte `notizen.md`, ein versteckter Unterordner mit `faq.html`, ein Unterordner mit dem Attribut System mit `schulung.pptx` und eine `~$budget.xlsx`, daneben die übrigen Testdateien: Die vier erscheinen weder in `documents()` noch in einem Ereignis oder Ergebnis, die übrigen sind `Indexed`. Heute ergäbe `~$budget.xlsx` `Failed` mit `Parse`, weil der `MockParser` den Namen nicht kennt. (2) Ein überwachter Ordner, der selbst versteckt ist, einer mit dem Attribut System und einer unter einem versteckten Vorfahren ergeben `FolderAvailable`, ihre Dateien sind `Indexed`. (3) Eine versteckte Datei, die wieder sichtbar wird, ist im nächsten Lauf `Indexed`. Gegenprobe: Ohne die Prüfung der Attribute im Mock wird (1) rot.
   - Bindings: unverändert.
   - (ADR 0173; `docs/abnahme-kb-ingest.md`, Änderungsantrag Teil a, H43)
+- **K49-mac** (ADR 0173, 0300; braucht eine neue Fassung von `kb-core` mit Freigabe des Inhabers) Der Absatz zu übergangenen Einträgen nennt für macOS das Merkmal „versteckt“ nach der Entscheidung zu Frage M4 in `docs/mac-release-plan.md` (Empfehlung: Punkt am Anfang des Namens oder Kennzeichen `UF_HIDDEN`; kein Gegenstück zu „System“). `MockFiles` kennt das Merkmal unter macOS; Tests wie K49 (1) bis (3) laufen auf macOS mit diesem Merkmal.
 - **K50** (ADR 0175; Teil b) Symbolischen Links wird nicht gefolgt, Junctions nach einem festen Verfahren in Runden.
   - Vertrag: Am Trait `Ingestor` steht nach dem Absatz aus K49 ein Absatz zu Junctions, sinngemäß:
     - „Junctions below a watched folder are followed. The files behind one keep the path through the junction; [`Settings::in_scope`], the exclusions and the document id apply to that path. Junctions and symbolic links are told apart by the kind of reparse point; other reparse points (cloud placeholders, for example) are ordinary files and folders. A folder a volume is mounted in counts as a junction to the root of that volume. The resolved path of a folder is its final target with every junction and link resolved; resolved paths are compared by their [`path_key`](crate::path_key), by whole components.“
@@ -258,6 +262,7 @@ Für alle Kriterien dieses Abschnitts gilt:
   - Abgrenzung: Dass H eine solche Datei dort, wo es sie lesen müsste, nicht liest und als `Failed` mit `Io` führt (ADR 0174, H44), ist vertragsgemäß und bleibt Sache von H. Der Vertrag schreibt es nicht vor, und der Mock liest sie aus `MockFiles`.
   - Bindings: unverändert (die Variante trägt ihren Rustdoc nicht in `ui/api/bindings.ts:832`).
   - (ADR 0174, Kontext und Folgen; ADR 0191; `docs/abnahme-kb-ingest.md`, Änderungsantrag Teil f, H44)
+- **K54-mac** (ADR 0174, 0300; mit derselben Fassung wie K49-mac) Der Satz zu Dateien, deren Inhalt nur online liegt, nennt neben den Windows-Attributen das Kennzeichen „dataless“ von macOS (`SF_DATALESS`).
 
 ### Begleittexte
 
@@ -295,6 +300,7 @@ Was die Kriterien in anderen Paketen auslösen:
 - Ein überwachter Ordner, der selbst eine Junction oder ein Link auf einen Ordner in einem anderen überwachten Ordner ist: Schritt 1 erkennt Dopplungen nur nach `path_key`, die Regeln aus K50 gelten nur für Junctions unterhalb eines überwachten Ordners, und ADR 0175 liest einen überwachten Ordner, der eine Junction ist, „wie jeder andere“. Die Dateien stehen dann unter beiden Pfaden doppelt in der Bibliothek. Kandidat für eine spätere Änderung; bis dahin nennt das README von `kb-core` die Grenze.
 - Parallelität (ADR 0176) und stündlicher Abgleich (ADR 0177).
 - Harte Links sowie versteckte Dateien unter macOS und Linux (Punkt am Anfang des Namens): Windows zuerst (ADR 0056).
+  - Für macOS vorgezogen durch ADR 0300 (2026-12-22): K49-mac, K54-mac.
 - Eine Anzeige, dass Inhalte über eine Junction kommen (ADR 0175, Folgen).
 
 ### Entscheidungen (Fassung 12)

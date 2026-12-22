@@ -4765,7 +4765,12 @@ dependencies = [
 name = "kb-rag"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "kb-core",
+ "kb-llm",
+ "kb-models",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
