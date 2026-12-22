@@ -1,9 +1,9 @@
 ---
 feature: app
 datum: 2026-12-22
-commit: Branch paket-o-app bei 9375bc5 (Merge-Basis mit main 3c3a201)
+commit: Branch paket-o-app bei cf6fd0e (zweiter Durchgang; erster bei 9375bc5)
 spec: docs/abnahme-app.md (Fassung 2, ergänzt 2026-12-12 und um die macOS-Fassungen vom 2026-12-22, ADR 0300 bis 0311)
-ergebnis: FAIL (erster Durchgang 2026-12-22, Teil Verdrahtung; FAIL in O10, O12, O40, O51; Paketierung, Messungen, echte Modelle und MCP NICHT TESTBAR bzw. ZURÜCKGESTELLT)
+ergebnis: PASS (zweiter Durchgang 2026-12-22, Teil Verdrahtung; kein FAIL; Paketierung, Messungen, echte Modelle und MCP NICHT TESTBAR bzw. ZURÜCKGESTELLT; erster Durchgang FAIL)
 ---
 
 # Prüfbericht Paket O (`app/`, Verdrahtung)
@@ -165,3 +165,80 @@ Alle drei Proben liefen über `wire` mit Testmanifest, Offline-Paket aus `common
 - MCP (O52, F-O22): nicht Teil dieses Bauschritts.
 - Windows lokal: nur über die CI-Läufe 51055135514 und 51050269408. Nur unter Windows prüfbare Kriterien sind ZURÜCKGESTELLT (ADR 0300).
 - Die Gegenproben des BERICHTS (`spawn_blocking` in `Slot::acquire`, `tls_provider_missing`) habe ich mit G01 und G04 unabhängig wiederholt, mit demselben Ergebnis.
+
+## Zweiter Durchgang (2026-12-22)
+
+- Commit/Bereich: Branch `paket-o-app`, Kopf `cf6fd0e`. Die Nacharbeit besteht aus `a299b38` (Merge von `origin/main` bis `8f9a4aa`, mit ADR 0312), `be1dd25` (`kb-parse`, Feature `docling`), `5c8d944` (Nacharbeit 1) und `cf6fd0e` (Test der größten Länge nur außerhalb von Windows). Der Branch enthält `origin/main` vollständig. Maßgeblich ist `git diff origin/main...HEAD`.
+- Prüfort wie im ersten Durchgang. Fremdlast: Last-Mittel 4 bis 6, gegen Ende bis 60 bei 12 Kernen (andere Sitzungen).
+- Gesamtergebnis: **PASS.** Die vier FAILs des ersten Durchgangs (O10, O12, O40, O51) sind behoben, jede Behebung macht meine Gegenprobe rot. Die Testlücken H1, H2 und H4 sind geschlossen. H3 ist bis auf den Halt durch den Chunker geschlossen, der ungetestet bleibt (H9). Kein Kriterium ist FAIL. Die Einstufungen NICHT TESTBAR und ZURÜCKGESTELLT des ersten Durchgangs gelten unverändert, dazu kommt der Windows-Teil von O40. `ui/` ist seit dem ersten Durchgang unverändert (`git diff e91e1f2..HEAD -- ui` ist leer), deshalb gelten dessen UI-Ergebnisse weiter.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`, dasselbe mit `--all-features` | je Exit 0 |
+| `cargo clippy -p ragoxide-app --all-targets [--features mock-backend] --locked -- -D warnings` | je Exit 0 |
+| `cargo clippy -p kb-parse --no-default-features --all-targets --locked -- -D warnings` | Exit 0 (Bau von A ohne docling.rs) |
+| `cargo test -p kb-parse --locked` (nur dieses Paket, Standard-Features) | Exit 0, 98 passed, 0 failed |
+| `cargo build -p kb-llm --bin kb-llm-fake-server -p kb-parse --bin kb-parse-worker`, danach `cargo test --workspace --locked --no-fail-fast` mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER` und `RAGOXIDE_TEST_PARSE_WORKER` | 1.057 passed, 1 failed, 4 ignored. Rot war `kb-mcp --test stdio` mit `j33_both_versions_over_the_program_and_the_socket` (`exit.took < 1 s`, gemessen 2,57 s unter Last). Einzeln dreimal wiederholt: 3× 12/12 grün. Der Test kommt mit B9 aus `main`, `kb-mcp` ist auf dem Branch nicht geändert (H10). Alle Tests von `kb-parse` und `ragoxide-app` sind grün, keiner der App ist übersprungen. |
+| `cargo test -p ragoxide-app --features mock-backend --locked` | Exit 0, 63 passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | Exit 0: advisories ok, bans ok, licenses ok, sources ok. `sys-locale` 0.3.2 steht unter MIT OR Apache-2.0. |
+| `cargo tree -p ragoxide-app -e normal -i docling-pdf` | „did not match any packages“ (leer). `-i ort` nennt nur noch `kb-models`. |
+| `cargo tree -p ragoxide-app -p kb-parse -p kb-mcp -e normal,features -i kb-core` | 0 × `mock` |
+| Programmdatei `target/debug/ragoxide` des echten Baus | 0 Treffer für `docling_pdf`/`docling-pdf` und für den Mock-Text |
+| `gh run view 51092240793` (Kopf `cf6fd0e`) | `success`. Check-Job 30:14 min, UI-Job 12:55 min. Im Log ist der Schritt „no mock of kb-core and no docling.rs in the real app“ grün, `RAGOXIDE_TEST_PARSE_WORKER` ist gesetzt. `tests\ingestion.rs` hat 4 Tests, alle ok, keiner übersprungen. e2e: 187 passed, 2 skipped. |
+| `gh run view 51068036278` (`5c8d944`) | `failure`, behoben durch `cf6fd0e`: Unter Windows öffnet der Index einen Datenordner der größten Länge nicht (siehe O40) |
+| Vergleich `main` für O41 | `main` ist durch die Tests von B9 selbst langsamer geworden: `8f9a4aa` 32:03 min, `a02f4c0` 39:45 min Wandzeit. Der Branch enthält diesen Stand und braucht 30:14 min. Eine Mehrzeit durch O ist nicht messbar, sicher unter +10 min. |
+
+### Kriterien (nur Änderungen gegenüber dem ersten Durchgang)
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| O01 | PASS (Vermerk) | Neu außerhalb von `app/` ist `kb-parse/` (`Cargo.toml`, `README.md`, `src/convert/mod.rs`, `src/worker.rs`). Grundlage ist ADR 0312, Status „vorgeschlagen“, Freigabe durch den Koordinator. Der BERICHT nennt die Änderung. Kein Testcode von A ist geändert, die Änderungen an `kb-parse/tests` stammen aus `main` (B3/B4). **Vermerk:** Bestätigt der Inhaber ADR 0312 nicht, verstößt die Änderung an `kb-parse/` gegen „Verzeichnis“. Die Commits an `docs/todo.md` sind unverändert, siehe erster Durchgang. Es sind keine neuen dazugekommen. |
+| O03 | PASS | neu: `sys-locale =0.3.2` (Zweck und Lizenz in README und BERICHT); `tokio` zusätzlich mit Feature `fs`; deny grün |
+| O05 | PASS | H1 ist geschlossen: `the_wiring_runs_beside_other_work_on_one_thread` zählt die Ticks je Abschnitt. G19 (Modellverwaltung direkt gebaut) macht ihn jetzt rot. |
+| O09 | PASS | wie im ersten Durchgang. Das Einlesen nach dem Bereitstellen ohne Neustart ist jetzt im Branch getestet (`after_rebuilding_the_index_every_document_is_read_in_again`, erster Teil, mit echtem Worker). |
+| O10 | **PASS** (Dialog und Ausgangscode des Prozesses NICHT TESTBAR – folgt mit B13) | FAIL 1 ist behoben: `IngestionParser` prüft vor jedem Aufruf, ob der Worker vorhanden ist, und meldet sonst `Error::Parse` („the parse worker … is missing“). Test `a_missing_parse_worker_fails_the_file_with_parse`, G12 macht ihn rot. Eine unlesbare Datei bleibt `io`. FAIL 2 ist behoben: Schlägt der Start nach dem Öffnen des Speichers fehl, liest `wire` die Einstellungen (`error.language`). Sonst gilt `sys-locale` (`get_locale`, unter macOS `CFLocaleCopyPreferredLanguages` laut Quelltext 0.3.2, ohne `LANG`). `en…` wird Englisch, alles andere Deutsch. Tests `the_start_dialog_speaks_the_language_of_the_settings` (G13 macht ihn rot) und `locales_map_to_the_languages_of_the_app`. Den Teil [Stufe 2] (Neu-Einlesen nach `EmbeddingMismatch`) deckt jetzt der Branch ab (`after_rebuilding_the_index_every_document_is_read_in_again`, G20 macht ihn rot). Das Protokoll unter `logs/` ist laut README von „keine geänderte Datei“ ausgenommen (H7 als Vorschlag an die Abnahme im BERICHT). |
+| O12 | **PASS** (Test mit PDF NICHT TESTBAR, echte Modelle; O12-mac NICHT TESTBAR – folgt mit B12) | Mit ADR 0312 hat `kb-parse` das Feature `docling` (Standard an), die App bindet `kb-parse` mit `default-features = false` ein. `cargo tree -p ragoxide-app -e normal -i docling-pdf` ist leer. ONNX Runtime kommt nur noch über `kb-models` (Embedder, gewollt). Die Programmdatei enthält keine Zeichenfolge von docling-pdf. Die Tests von A sind mit Standard-Features unverändert grün (98, `-p kb-parse` allein) und ohne Feature clippy-sauber. Die CI prüft das. Hinweis H11 zum Bauaufruf des DMG. |
+| O40 | **PASS** (macOS; Windows-Teil ZURÜCKGESTELLT (Windows, ADR 0300); PDF-Teil NICHT TESTBAR) | `wire` prüft vor dem Anlegen eines Ordners die Länge des absoluten Datenordners gegen `paths::max_data_dir_chars(manifest)`, berechnet aus der längsten Datei unter `models/partial files/<id>/`. Darüber kommt `DataFolderTooLong { length, max }` mit Code 18 und einer Meldung mit beiden Zahlen (DE/EN). Größte zulässige Länge mit dem heutigen `models.toml`: 183 Zeichen (Unit-Test, selbst ausgegeben). Test `a_data_folder_over_the_path_limit_ends_the_start_with_its_own_message`: `max + 1` endet mit eigener Meldung, nichts wird angelegt. Genau `max` startet, und die Modellverwaltung nimmt alle Modelldateien an. G14 (Grenze um 1 verschoben) und G15 (keine Prüfung) machen ihn rot. Windows-Rest: Dort öffnet LanceDB einen Datenordner von 183 Zeichen nicht (CI-Lauf 51068036278, `IndexUnreadable`). Die genannte größte Länge stimmt unter Windows also nicht, und ein Datenordner zwischen der wahren Grenze des Index und 183 endet dort mit der allgemeinen Meldung „Index unlesbar“ statt mit der eigenen. Das ist nur unter Windows prüfbar und offen benannt (BERICHT, Vorschlag für `docs/todo.md`), deshalb ZURÜCKGESTELLT. Hinweis H12 zur Prüfsummen-Datei von `kb-hub`. |
+| O41 | PASS (Release-Workflow NICHT TESTBAR – folgt mit B12) | siehe Prüfbefehle |
+| O43 | NICHT TESTBAR – folgt mit B12/B15 (gebauter Teil PASS) | Die Mängel des ersten Durchgangs sind behoben: Das README nennt `parse` für den fehlenden Worker samt Prüfung in `IngestionParser`, die Sprache des Dialogs über Einstellungen und `sys-locale`, Code 18 und die Ausnahme des Protokolls. |
+| O44 | PASS (Stand Verdrahtung) | Der BERICHT hat einen Abschnitt „Nacharbeit 1“ je Punkt mit Gegenprobe, nennt `kb-parse/` unter den Änderungen außerhalb von `app/` und hat Vorschläge für `docs/todo.md`, statt sie zu committen. |
+| O47 | PASS | H3 ist geschlossen für den Parser: `parsing_for_ingestion_keeps_the_embedder`, G16 macht ihn rot. Den Halt durch den Chunker (`LazyChunker::chunk`) deckt kein Test (G17 bleibt grün, H9). |
+| O51 | **PASS** | Der Aufruf steht jetzt als Schritt (0) in `wiring::wire`, den `run` über `start` nutzt. `tests/tls_provider.rs` startet über `wire` und baut danach `ClientConfig::builder()` ohne Anbieter. Gegenprobe G11 (Aufruf aus `wire` entfernt) macht ihn rot. Damit ist die verlangte Gegenprobe „ohne den Aufruf beim Start wird der Test rot“ erfüllt. Hinweis: Im Bau mit `mock-backend` läuft `wire` nicht, dort setzt niemand einen Anbieter. Der Bau mit dem Feature wird nie ausgeliefert (F-O1), deshalb ist das kein Befund. |
+| F-O9 | PASS (Logik) | H2 ist geschlossen: `the_end_frees_the_store_off_the_executor_thread` prüft auf einer Laufzeit mit einem Thread, dass der Speicher beim Beenden und nach einem Startfehler außerhalb des Executors fällt. G18 macht ihn rot. |
+
+Alle übrigen Kriterien sind wie im ersten Durchgang bewertet, der Code dazu ist unverändert. O08, O11-mac, O15-mac bis O18-mac, O53-mac, O19-mac, O20-mac und O48-mac sowie die Paketierungskriterien bleiben NICHT TESTBAR (B12/B13/B14/B15/B17). Die nur unter Windows prüfbaren Kriterien bleiben ZURÜCKGESTELLT. O39 und O52 bleiben NICHT TESTBAR.
+
+### Eigene Gegenproben
+
+Jede Gegenprobe ändert eine Stelle per `perl`. Danach lief `cargo test -p ragoxide-app --locked --no-fail-fast` mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER` und `RAGOXIDE_TEST_PARSE_WORKER`, anschließend `git checkout -- <datei>`. Am Ende ist `git status` sauber.
+
+| Nr. | Bruch | Ziel | Ergebnis |
+|---|---|---|---|
+| G11 | `crate::install_crypto_provider()` aus `wire` entfernt | O51 | rot: `a_client_configuration_builds_after_the_start` |
+| G12 | Prüfung des Workers in `IngestionParser` abgeschaltet | O10 | rot: `a_missing_parse_worker_fails_the_file_with_parse` |
+| G13 | Einstellungen beim Startfehler nicht gelesen (`language = None`) | O10, F-O5 | rot: `the_start_dialog_speaks_the_language_of_the_settings` |
+| G14 | Grenze um 1 verschoben (`length > max + 1`) | O40 | rot: `a_data_folder_over_the_path_limit_ends_the_start_with_its_own_message` |
+| G15 | Längenprüfung abgeschaltet | O40 | rot: derselbe Test |
+| G16 | `IngestionParser` hält den Embedder nicht (wie G05) | O47, H3 | rot: `parsing_for_ingestion_keeps_the_embedder` |
+| G17 | `LazyChunker` hält den Embedder nicht | O47, H3 | **grün** (H9) |
+| G18 | `Wired::shutdown` lässt auf dem Executor fallen (wie G07) | F-O9, H2 | rot: `the_end_frees_the_store_off_the_executor_thread` |
+| G19 | Modellverwaltung direkt gebaut (wie G08) | O05, H1 | rot: `the_wiring_runs_beside_other_work_on_one_thread` |
+| G20 | kein `requeue_all` (wie G02) | O10, H4 | rot: `after_rebuilding_the_index_every_document_is_read_in_again` |
+
+### Hinweise (kein FAIL)
+
+- **H9 Halt durch den Chunker ungetestet:** `LazyChunker::chunk` hält seit der Nacharbeit den Embedder. Das schließt die Lücke zwischen Umwandeln und Einbetten aus H3, kein Test deckt es aber (G17 grün). Vorschlag: ein Test wie `parsing_for_ingestion_keeps_the_embedder` mit langsamem Zähler.
+- **H10 Neuer Flake in `kb-mcp`:** `stdio::j33_both_versions_over_the_program_and_the_socket` war im vollen Lauf unter Last rot (2,57 s statt < 1 s bis zum Ende nach stdin). Einzeln war der Test 3× grün. Er kommt aus `main` (B9) und hat nichts mit O zu tun. Er steht nicht in `docs/todo.md`.
+- **H11 Bauaufruf des DMG (B12):** Mit `cargo tree -p ragoxide-app -p kb-parse -e normal -i docling-pdf` ist docling.rs wieder in der App. Die Features werden innerhalb eines Aufrufs vereinigt, und der Worker braucht `docling`. Der Bau des DMG muss App und Worker deshalb in getrennten Cargo-Aufrufen bauen. Auch die Prüfung nach O02 („genau der Aufruf, mit dem der Installer gebaut wird“) und der CI-Schritt gelten nur für `-p ragoxide-app` allein. Dazu: Der CI-Schritt wertet jeden Fehler von `cargo tree` als „nicht eingebunden“. Ein anderer Fehler, etwa im Netz oder beim Lock, ließe ihn still grün.
+- **H12 Prüfsummen-Datei:** Neben einer Teil-Datei legt `kb-hub` `<Teil-Datei> sha256` an, 7 Zeichen länger, die `max_data_dir_chars` nicht mitzählt. Unter macOS ist das ohne Folge, weil die Grenze von 259 Zeichen dort nur eine Regel von `kb-hub` ist. Unter Windows kann diese Datei bei genau `max` über die Grenze der Win32-Pfade gehen. Der BERICHT nennt es als Hinweis an D. Es gehört zum Windows-Rest von O40.
+- H1 bis H4 sind geschlossen, H3 bis auf H9. H5 (Bundle mit Mock nur bei Bau ohne Tauri-CLI) und H8 (CI-Prüfung nur für `-p ragoxide-app`, siehe H11) bleiben für B12 offen. H6 (Flake `kb-models`) und H7 (Protokoll) stehen als Vorschläge für `docs/todo.md` bzw. die Abnahme im BERICHT.
+
+### Nicht geprüft
+
+- Wie im ersten Durchgang: alles mit gebauter `.app` oder DMG (B12/B13/B14), die Messungen (B17), echte Modelle, MCP und Windows lokal.
+- Unter Windows die wahre größte Länge des Datenordners für den Index (O40, Windows-Rest).
+- Playwright lokal habe ich nicht wiederholt, weil `ui/` unverändert ist. In der CI ist e2e grün (51092240793: 187 passed, 2 skipped).
