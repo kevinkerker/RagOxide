@@ -116,6 +116,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The app links the index library, whose build generates code with protoc (ADR 0129).
+      - name: Install protoc
+        uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
+
       - name: app with embedded interface
         working-directory: .
         run: cargo build --package ragoxide-app --features tauri/custom-protocol
