@@ -26,18 +26,33 @@ pub struct GeneratorConfig {
     /// Context size the server starts with (`PipelineConfig::context_tokens`); 0 is
     /// `Error::Config`.
     pub context_tokens: u32,
-    /// Path of `llama-server.exe` in its folder of the release (the server needs the
-    /// libraries next to it).
+    /// Path of `llama-server` (`llama-server.exe` on Windows) in its folder of the
+    /// release (the server needs the libraries next to it). The archive per platform:
+    /// [`crate::server_runtime_for_target`].
     pub server: PathBuf,
     /// Threads for generation and prompt processing (`-t`, `-tb`); 0 is `Error::Config`.
     pub threads: u32,
     /// Idle time after which the model of `Balanced` or `Thorough` is unloaded, counted
     /// from the end of the last call (ADR 0170). `Fast` stays loaded.
     pub idle_timeout: Duration,
+    /// The watchdog program `kb-llm-watchdog` of this package (see
+    /// [`watchdog_file_name`]), outside Windows: the server runs under it and ends when
+    /// the app ends, also after a hard kill (ADR 0303, F-F4-mac). The app must set it;
+    /// `None` starts the server directly, which then outlives a hard kill of the app
+    /// (for tests and measurements only). Ignored on Windows, where a job object ends
+    /// the server (F-F4).
+    pub watchdog: Option<PathBuf>,
+}
+
+/// File name of the watchdog program, `kb-llm-watchdog` with the program suffix of the
+/// platform; the app ships it next to its executable (package O).
+pub fn watchdog_file_name() -> String {
+    format!("kb-llm-watchdog{}", std::env::consts::EXE_SUFFIX)
 }
 
 impl GeneratorConfig {
-    /// Configuration with the default idle time ([`DEFAULT_IDLE_TIMEOUT`]).
+    /// Configuration with the default idle time ([`DEFAULT_IDLE_TIMEOUT`]) and without
+    /// watchdog.
     pub fn new(
         manifest: ModelManifest,
         model_dir: impl Into<PathBuf>,
@@ -54,6 +69,7 @@ impl GeneratorConfig {
             server: server.into(),
             threads,
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
+            watchdog: None,
         }
     }
 }
@@ -68,6 +84,7 @@ pub(crate) struct Resolved {
     pub(crate) server: PathBuf,
     pub(crate) threads: u32,
     pub(crate) idle_timeout: Duration,
+    pub(crate) watchdog: Option<PathBuf>,
 }
 
 /// Model and drafter of one level, as absolute paths in `canonical_path` form, and the
@@ -106,6 +123,7 @@ impl Resolved {
             server: config.server,
             threads: config.threads,
             idle_timeout: config.idle_timeout,
+            watchdog: config.watchdog,
         })
     }
 

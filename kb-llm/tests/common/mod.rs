@@ -31,6 +31,26 @@ pub fn fake_server() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_kb-llm-fake-server"))
 }
 
+/// The watchdog built with this package, outside Windows (ADR 0303); every test with
+/// the stand-in runs the server under it there, as the app does.
+pub fn watchdog() -> Option<PathBuf> {
+    (!cfg!(windows)).then(|| PathBuf::from(env!("CARGO_BIN_EXE_kb-llm-watchdog")))
+}
+
+/// [`GeneratorConfig::new`] with the stand-in and, outside Windows, the watchdog.
+pub fn config_for(
+    manifest: ModelManifest,
+    model_dir: &Path,
+    tier: HardwareTier,
+    context: u32,
+    threads: u32,
+) -> GeneratorConfig {
+    GeneratorConfig {
+        watchdog: watchdog(),
+        ..GeneratorConfig::new(manifest, model_dir, tier, context, fake_server(), threads)
+    }
+}
+
 /// Milliseconds since the Unix epoch, the clock of the records.
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -82,7 +102,7 @@ impl Setup {
     }
 
     pub fn config(&self, tier: HardwareTier) -> GeneratorConfig {
-        GeneratorConfig::new(manifest(), &self.model_dir, tier, CONTEXT, fake_server(), 4)
+        config_for(manifest(), &self.model_dir, tier, CONTEXT, 4)
     }
 
     pub fn generator(&self, tier: HardwareTier) -> LlamaGenerator {

@@ -45,6 +45,15 @@ path = "fake-server/main.rs"
 test = false
 doc = false
 
+# Watchdog that starts llama-server and kills it when its standard input ends, so the
+# server ends with the app where no job object exists (macOS; ADR 0303, F-F4-mac).
+# Shipped next to the app (package O); uses only std and tokio of this package.
+[[bin]]
+name = "kb-llm-watchdog"
+path = "watchdog/main.rs"
+test = false
+doc = false
+
 [lints]
 workspace = true
 
