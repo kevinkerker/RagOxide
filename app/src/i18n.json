@@ -2,11 +2,33 @@
   "de": {
     "watch": "Ordner für die Bibliothek wählen",
     "exclude": "Unterordner zum Ausschließen wählen",
-    "offline_package": "Ordner mit dem Offline-Paket wählen"
+    "offline_package": "Ordner mit dem Offline-Paket wählen",
+    "start_title": "RagOxide kann nicht starten",
+    "start_data_folder": "Der Datenordner lässt sich nicht anlegen oder beschreiben. Bitte prüfe die Rechte des Ordners und starte die App erneut.",
+    "start_disk_full": "Auf dem Laufwerk des Datenordners ist kein Platz mehr frei. Bitte schaffe Platz und starte die App erneut.",
+    "start_database_in_use": "Die Datenbank wird gerade von einem anderen Programm benutzt. Bitte schließe es und starte die App erneut.",
+    "start_database_newer": "Die Datenbank stammt aus einer neueren Version von RagOxide. Bitte installiere wieder die neuere Version; die Daten bleiben unverändert.",
+    "start_database_read_only": "Die Datenbank ist schreibgeschützt. Bitte entferne den Schreibschutz und starte die App erneut; die Daten bleiben unverändert.",
+    "start_database_unreadable": "Die Datenbank lässt sich nicht lesen. Die Datei bleibt unverändert.",
+    "start_index_unreadable": "Der Suchindex lässt sich nicht lesen. Die Dateien bleiben unverändert.",
+    "start_configuration": "Die Konfiguration der App ist fehlerhaft. Bitte installiere die App neu.",
+    "start_index_rebuilt": "Der Suchindex stammt aus einer anderen Version der App oder passt nicht zum Embedding-Modell. Der alte Index ist umbenannt und bleibt erhalten; alle Dokumente werden neu eingelesen.",
+    "start_data_folder_too_long": "Der Pfad des Datenordners ist mit {length} Zeichen zu lang für die Modelldateien darunter; höchstens {max} Zeichen gehen. Bitte verwende einen kürzeren Benutzernamen oder Pfad und starte die App erneut."
   },
   "en": {
     "watch": "Choose a folder for the library",
     "exclude": "Choose a subfolder to exclude",
-    "offline_package": "Choose the folder with the offline package"
+    "offline_package": "Choose the folder with the offline package",
+    "start_title": "RagOxide cannot start",
+    "start_data_folder": "The data folder cannot be created or written. Please check the permissions of the folder and start the app again.",
+    "start_disk_full": "The drive of the data folder is full. Please free some space and start the app again.",
+    "start_database_in_use": "Another program is using the database. Please close it and start the app again.",
+    "start_database_newer": "The database comes from a newer version of RagOxide. Please install the newer version again; the data stay unchanged.",
+    "start_database_read_only": "The database is read-only. Please remove the write protection and start the app again; the data stay unchanged.",
+    "start_database_unreadable": "The database cannot be read. The file stays unchanged.",
+    "start_index_unreadable": "The search index cannot be read. The files stay unchanged.",
+    "start_configuration": "The configuration of the app is broken. Please install the app again.",
+    "start_index_rebuilt": "The search index comes from another version of the app or does not match the embedding model. The old index was renamed and kept; all documents are read in again.",
+    "start_data_folder_too_long": "The path of the data folder has {length} characters, too long for the model files below it; at most {max} characters fit. Please use a shorter user name or path and start the app again."
   }
 }

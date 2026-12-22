@@ -63,8 +63,18 @@ function pdfjsAssets(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [svelte(), svelteTesting(), fontLicence(), pdfjsAssets()],
+  // The mock backend stays out of the bundle of the app (ADR 0250): the Tauri CLI sets
+  // TAURI_ENV_PLATFORM for `beforeBuildCommand`. Dev server, tests and the bundle tests in
+  // the browser keep it; RAGOXIDE_MOCK_BACKEND=0 leaves it out of any build.
+  define: {
+    __RAGOXIDE_MOCK_BACKEND__: JSON.stringify(
+      command === "serve" ||
+        (!process.env.TAURI_ENV_PLATFORM && process.env.RAGOXIDE_MOCK_BACKEND !== "0"),
+    ),
+  },
+
   resolve: {
     alias: {
       $api: dir("./api"),
@@ -83,10 +93,18 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     emptyOutDir: true,
+    // The mock modules and their fixtures only compute data at load time; marked free of
+    // side effects, they drop out of a bundle that does not use them (ADR 0250).
+    rollupOptions: {
+      treeshake: {
+        moduleSideEffects: (id: string) =>
+          !/[\\/]api[\\/]mock[\\/]|[\\/]kb-core[\\/]testdata[\\/]/.test(id),
+      },
+    },
   },
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["{api,shell,chat,library,viewer,settings}/**/*.test.ts"],
   },
-});
+}));
