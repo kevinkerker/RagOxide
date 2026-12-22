@@ -1,22 +1,35 @@
 //! The conversion inside the worker process: docling.rs on one file, then the mapping of
 //! its JSON and conversion report onto the contract types.
 
+#[cfg(feature = "docling")]
 mod html;
+#[cfg(feature = "docling")]
 mod paged;
+#[cfg(feature = "docling")]
 mod table;
+#[cfg(feature = "docling")]
 mod text;
+#[cfg(feature = "docling")]
 mod tree;
+#[cfg(feature = "docling")]
 mod xlsx;
 
+#[cfg(feature = "docling")]
 use std::collections::BTreeMap;
+#[cfg(feature = "docling")]
 use std::path::Path;
 
+#[cfg(feature = "docling")]
 use docling::{ConversionStatus, DocumentConverter, InputFormat, SourceDocument};
-use kb_core::{Anchor, DocumentFormat, Element, ElementKind, Page, TableCell};
+#[cfg(feature = "docling")]
+use kb_core::{Anchor, DocumentFormat, ElementKind, TableCell};
+use kb_core::{Element, Page};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(feature = "docling")]
 use paged::{PageFrame, TextOrigin};
+#[cfg(feature = "docling")]
 use tree::{DoclingJson, Raw, RawKind, field};
 
 /// The parsed content of one file, everything of a `Document` except its source.
@@ -62,12 +75,14 @@ pub(crate) enum Failure {
     Parse(String),
 }
 
+#[cfg(feature = "docling")]
 /// The refusal of an Excel binary workbook until the package for `.xlsb` is built: the
 /// `.xlsb` path of the fork has no cell limit yet (ADR 0264, ADR 0286,
 /// `docs/pruefung/fork-patch-0007.md`, V3). A readable file only; an unreadable one is
 /// `Io` as for every format.
 pub(crate) const XLSB_NOT_SUPPORTED: &str = "Excel binary workbooks (.xlsb) cannot be read yet";
 
+#[cfg(feature = "docling")]
 /// Options of docling.rs that the package sets (README, "Optionen von docling.rs").
 fn converter(format: DocumentFormat) -> DocumentConverter {
     DocumentConverter::new()
@@ -81,6 +96,7 @@ fn converter(format: DocumentFormat) -> DocumentConverter {
         .generate_page_images(format == DocumentFormat::Image)
 }
 
+#[cfg(feature = "docling")]
 /// Converts the file at `path` of `format`. With `trace`, the result carries the docling
 /// JSON and the source item of every element.
 pub(crate) fn convert(
@@ -199,6 +215,7 @@ pub(crate) fn convert(
     })
 }
 
+#[cfg(feature = "docling")]
 /// ADR 0133: the content of the file must be what its extension names. docling.rs
 /// recognises the content itself (`InputFormat::detect`, its own detection for files
 /// without extension). PDF, images, DOCX, PPTX and XLSX must be recognised as their
@@ -262,6 +279,7 @@ fn content_matches(
     )))
 }
 
+#[cfg(feature = "docling")]
 /// Whether decoded content is text: it holds no NUL, and at most one in twenty of its
 /// characters are control characters (other than tab, line feed, form feed and carriage
 /// return) or U+FFFD, the mark of bytes the encoding could not decode. Random bytes have
@@ -281,6 +299,7 @@ fn is_text(text: &str) -> bool {
     odd * 20 <= chars
 }
 
+#[cfg(feature = "docling")]
 /// What a candidate becomes, by format and content layer, or `None` if it is not read.
 /// `in_notes` is set for slide notes.
 fn layer_rule(format: DocumentFormat, raw: &Raw<'_>) -> Option<(bool, bool)> {
@@ -299,6 +318,7 @@ fn layer_rule(format: DocumentFormat, raw: &Raw<'_>) -> Option<(bool, bool)> {
     }
 }
 
+#[cfg(feature = "docling")]
 /// Elements of all formats except XLSX, with the docling item each comes from.
 fn map_tree(
     json: &DoclingJson<'_>,
@@ -396,12 +416,14 @@ fn map_tree(
     out
 }
 
+#[cfg(feature = "docling")]
 /// The text without surrounding whitespace starts with `(` and ends with `)`.
 fn in_brackets(text: &str) -> bool {
     let t = text.trim();
     t.starts_with('(') && t.ends_with(')')
 }
 
+#[cfg(feature = "docling")]
 /// One `Anchor::Slide` per slide the item's `prov` names, else the slide of its chapter.
 fn slide_anchors(raw: &Raw<'_>, in_notes: bool) -> Vec<Anchor> {
     let mut slides: Vec<u32> = Vec::new();
@@ -421,6 +443,7 @@ fn slide_anchors(raw: &Raw<'_>, in_notes: bool) -> Vec<Anchor> {
         .collect()
 }
 
+#[cfg(feature = "docling")]
 /// The table of a table item: cells with text, positions relative to the table, the
 /// header flags of docling.rs, and a cell box for PDF and images.
 fn table_of(
@@ -476,6 +499,7 @@ fn table_of(
     table::table(count("num_rows"), count("num_cols"), cells)
 }
 
+#[cfg(feature = "docling")]
 /// The anchor of a table cell: its box on the place of the table that holds its centre.
 fn cell_anchor(
     cell: &Value,
@@ -500,7 +524,8 @@ fn cell_anchor(
         .and_then(on)
 }
 
-#[cfg(test)]
+#[cfg(feature = "docling")]
+#[cfg(all(test, feature = "docling"))]
 mod tests {
     use super::*;
 

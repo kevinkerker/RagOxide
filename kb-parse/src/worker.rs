@@ -7,15 +7,22 @@
 //! no data: it is the lifeline to the caller, and the worker ends when it ends
 //! ([`EXIT_CALLER_GONE`], ADR 0303).
 
+#[cfg(feature = "docling")]
 use std::ffi::OsString;
+#[cfg(feature = "docling")]
 use std::io::Read;
+#[cfg(feature = "docling")]
 use std::path::PathBuf;
+#[cfg(feature = "docling")]
 use std::process::ExitCode;
 
+#[cfg(feature = "docling")]
 use kb_core::DocumentFormat;
 use serde::{Deserialize, Serialize};
 
-use crate::convert::{self, Converted, Failure};
+#[cfg(feature = "docling")]
+use crate::convert;
+use crate::convert::{Converted, Failure};
 
 /// Exit code of a worker whose standard input ended before the reply was written: the
 /// caller is gone (ended, crashed or killed), nobody waits for the reply.
@@ -37,6 +44,7 @@ pub(crate) enum Reply {
 /// 2 for wrong arguments or a reply that could not be written, [`EXIT_CALLER_GONE`] when
 /// standard input ended first. A crash shows as any other exit; the parser then reports
 /// [`kb_core::Error::Parse`].
+#[cfg(feature = "docling")]
 pub fn main() -> ExitCode {
     end_with_caller();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -84,6 +92,7 @@ pub fn main() -> ExitCode {
 /// writes to it; the operating system closes it when the caller ends in any way, also
 /// when it is killed, so the worker does not outlive its caller (ADR 0303, A06-mac). A
 /// thread of its own waits for that, the conversion runs on.
+#[cfg(feature = "docling")]
 fn end_with_caller() {
     std::thread::spawn(|| {
         let mut stdin = std::io::stdin().lock();
