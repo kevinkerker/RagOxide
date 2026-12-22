@@ -13,7 +13,7 @@
 //! 7. stand-ins for embedder, token counter, chunker and reranker (C, B) that load on
 //!    first use ([`LazyModels`], F-O3, F-O19); no reranker below the minimum (ADR 0056),
 //! 8. answer model (F) with `llama-server` from its folder next to the program,
-//! 9. ingestion (H) and answering: [`PendingAnswerer`] until package I is merged (F-O1),
+//! 9. ingestion (H) and answering (I), sharing embedder, index and reranker,
 //! 10. `KnowledgeBase`, `Backend` and the folder watcher.
 //!
 //! A failure in 1, 2, 4 or 5 ends the start with a [`StartError`]; missing models, a
@@ -33,7 +33,6 @@ use kb_core::{
 use crate::backend::{Backend, EventSink};
 use crate::lazy::{DEFAULT_IDLE_UNLOAD, LazyModels, ModelLoader, OnnxLoader};
 use crate::paths::{AppPaths, Programs};
-use crate::pending::PendingAnswerer;
 use crate::start_error::{StartError, StartFailure};
 
 /// The shared model manifest, built into the program.
@@ -395,7 +394,7 @@ async fn wire_after_store(
         Arc::clone(&store),
     ));
     let answerer = Arc::new(
-        PendingAnswerer::new(
+        kb_rag::RagAnswerer::new(
             embedder,
             index,
             models.reranker(),

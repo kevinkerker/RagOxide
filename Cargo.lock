@@ -7471,6 +7471,7 @@ dependencies = [
  "kb-llm",
  "kb-models",
  "kb-parse",
+ "kb-rag",
  "kb-store",
  "rustls",
  "serde",

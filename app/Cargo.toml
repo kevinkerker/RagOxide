@@ -39,6 +39,7 @@ kb-ingest = { path = "../kb-ingest" }
 kb-llm = { path = "../kb-llm" }
 kb-models = { path = "../kb-models" }
 kb-parse = { path = "../kb-parse" }
+kb-rag = { path = "../kb-rag" }
 kb-store = { path = "../kb-store" }
 
 futures = { workspace = true }

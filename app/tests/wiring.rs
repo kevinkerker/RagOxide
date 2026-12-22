@@ -8,8 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use kb_core::{AnswerLevel, CancellationToken, ErrorKind, SearchRequest, SyncMode};
-use ragoxide_app::api::{FolderPurpose, OperationId};
-use ragoxide_app::pending::NOT_WIRED;
+use ragoxide_app::api::{AskArgs, FolderPurpose, OperationId};
 use ragoxide_app::start_error::StartFailure;
 use ragoxide_app::wiring::{Components, StartNotice, wire};
 
@@ -51,10 +50,23 @@ async fn the_app_starts_without_models_and_loads_them_after_providing() {
     assert!(!state.embedder_loaded && !state.reranker_loaded);
     assert!(!state.counter_built && !state.chunker_built);
 
-    // Asking and searching end with the placeholder's error before a stream (O14).
+    // Searching needs the embedder: `model_missing` before providing (answering, I).
     let error = backend.search(&search("Prüfintervall")).await.unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Config);
-    assert!(error.message.ends_with(NOT_WIRED), "{}", error.message);
+    assert_eq!(error.kind, ErrorKind::ModelMissing, "{}", error.message);
+    // Asking in the fast level is refused while its answer model is missing.
+    let error = backend
+        .ask(
+            AskArgs {
+                op: OperationId("a0".into()),
+                question: "Wie oft wird geprüft?".into(),
+                chat: None,
+                level: AnswerLevel::Fast,
+            },
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::ModelMissing, "{}", error.message);
     // The real ingestor (H) runs: a synchronisation without folders ends empty.
     assert!(
         backend
@@ -110,6 +122,29 @@ async fn the_app_starts_without_models_and_loads_them_after_providing() {
         assert_eq!(scores.len(), 1);
         assert!(wired.models.state().reranker_loaded);
     }
+
+    // Search and answer after providing, without a restart: the library is empty, so
+    // there are no hits and the answer says so without calling the answer model.
+    assert!(
+        backend
+            .search(&search("Prüfintervall"))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let answer = backend
+        .ask(
+            AskArgs {
+                op: OperationId("a1".into()),
+                question: "Wie oft wird geprüft?".into(),
+                chat: None,
+                level: AnswerLevel::Fast,
+            },
+            |_| {},
+        )
+        .await
+        .expect("answer after providing");
+    assert!(answer.no_sources);
 
     // The answer model starts the stand-in with a model path below the data folder.
     if server.is_some() {

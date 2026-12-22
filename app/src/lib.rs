@@ -8,8 +8,7 @@
 //!   `kb-core` with its feature `ts`),
 //! - `commands`: the command list and the Tauri glue,
 //! - `backend`: the command logic, testable without a window,
-//! - `wiring`, `lazy`, `pending`: the real backend, its lazy models and the placeholder
-//!   for answering (stage 1, ADR 0238),
+//! - `wiring`, `lazy`: the real backend and its lazy models,
 //! - `slot`, `start_error`, `paths`, `log`: start, end, files and log of the app,
 //! - `bindings`: generation of `ui/api/bindings.ts`.
 
@@ -22,7 +21,6 @@ pub mod log;
 #[cfg(feature = "mock-backend")]
 pub mod mock;
 pub mod paths;
-pub mod pending;
 pub mod slot;
 pub mod start_error;
 pub mod wiring;

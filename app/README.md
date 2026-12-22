@@ -2,7 +2,7 @@
 
 Tauri-2-App über `KnowledgeBase` und `ModelHub`. Seit Paket O baut sie das Backend aus den echten Crates; das Phase-0-Backend über die Mocks von `kb-core` gibt es nur noch hinter dem Feature `mock-backend`. Abnahme: `docs/abnahme-app.md`, Stand und Nachweise: `BERICHT.md`.
 
-Stand: Stufe 1 nach ADR 0238 mit echtem Einlesen (H ist auf `main`) und dem Platzhalter für Antworten (I fehlt). Die Paketierung (Installer, DMG, mitgelieferte Laufzeiten, Signatur, Release-Workflow, Lizenzhinweise, Smoke-Test) ist nicht gebaut: Nach dem Richtungswechsel des Inhabers (macOS zuerst, ADR 0300) wartet sie auf die Entscheidung zur macOS-Paketierung.
+Stand: Stufe 2 nach ADR 0238 für die Verdrahtung: Einlesen (H) und Antworten (I) sind echt, Platzhalter gibt es nicht mehr. MCP (J) ist noch nicht eingebunden (ADR 0248, 0284). Die Paketierung (Installer, DMG, mitgelieferte Laufzeiten, Signatur, Release-Workflow, Lizenzhinweise, Smoke-Test) ist nicht gebaut: Nach dem Richtungswechsel des Inhabers (macOS zuerst, ADR 0300) wartet sie auf die Entscheidung zur macOS-Paketierung.
 
 ## Backends (F-O1)
 
@@ -13,12 +13,11 @@ Stand: Stufe 1 nach ADR 0238 mit echtem Einlesen (H ist auf `main`) und dem Plat
 
 - Nur `mock-backend` schaltet `kb-core/mock` ein. Die CI prüft mit `cargo tree --package ragoxide-app --edges normal,features --invert kb-core`, dass im echten Bau kein `mock` aktiv ist.
 - Die Tests `tests/backend.rs` und `tests/shutdown.rs` brauchen das Feature (`required-features`), alle anderen laufen im echten Bau.
-- Platzhalter bis zum Merge von I: `PendingAnswerer` (`pending.rs`) nimmt dieselben Bausteine wie `kb_rag::RagAnswerer::new` (Embedder, Index, Reranker, Antwortmodell, `PipelineConfig`); `search`, `ask` und `ask_again` enden vor dem Strom mit `config` und „answering is not wired yet“. Der Austausch ist eine Zeile in `wiring.rs`. Ein Bau mit Platzhalter wird nie ausgeliefert.
-- Einlesen ist echt (`kb_ingest::FileIngestor`); einen `PendingIngestor` gibt es deshalb nicht.
+- Einlesen `kb_ingest::FileIngestor`, Antworten `kb_rag::RagAnswerer`; beide teilen Embedder, Index und Speicher. Bis zum Merge von I stand an dieser Stelle der Platzhalter `PendingAnswerer` (Stufe 1); er ist entfernt.
 
 ## Verdrahtung und Start (F-O2, F-O4)
 
-`wiring::wire` baut ohne Tauri-Typen in dieser Reihenfolge: Datenordner, `models.toml` aus dem Programm (geprüft), Modellverwaltung (`LocalModelHub`, auf einem blockierenden Thread) und Hardware-Stufe, Speicher (`SqliteStore`), Index (`LanceIndex`, Raum aus dem Eintrag des Embedders), Parser (`DoclingParser`, Worker neben dem Programm, Arbeitsordner `work/`), Hüllen für Embedder, Zähler, Chunker und Reranker, Antwortmodell (`LlamaGenerator`), Einlesen und Antworten, `KnowledgeBase`, `Backend`, Ordnerüberwachung. `min_relevance` kommt vom Reranker-Eintrag in `models.toml`, sonst gelten die Standardwerte von `PipelineConfig`.
+`wiring::wire` baut ohne Tauri-Typen in dieser Reihenfolge: Datenordner, `models.toml` aus dem Programm (geprüft), Modellverwaltung (`LocalModelHub`, auf einem blockierenden Thread) und Hardware-Stufe, Speicher (`SqliteStore`), Index (`LanceIndex`, Raum aus dem Eintrag des Embedders), Parser (`DoclingParser`, Worker neben dem Programm, Arbeitsordner `work/`), Hüllen für Embedder, Zähler, Chunker und Reranker, Antwortmodell (`LlamaGenerator`), Einlesen (H) und Antworten (I), `KnowledgeBase`, `Backend`, Ordnerüberwachung. `min_relevance` kommt vom Reranker-Eintrag in `models.toml`, sonst gelten die Standardwerte von `PipelineConfig`.
 
 Das Fenster erscheint sofort: `setup` startet die Verdrahtung im Hintergrund, und jeder Befehl wartet in `BackendSlot::wait`, bis das Backend da ist. Kein `block_on` im `setup`, kein blockierender Konstruktor auf einem Executor-Thread. Die Nahtstellen (`wiring::Components`) erlauben in Tests langsame oder blockierende Doubles.
 
@@ -71,7 +70,7 @@ Beim Ende der Ereignisschleife (`RunEvent::Exit`: letztes Fenster geschlossen, �
 
 | Crate | Version | Zweck | Lizenz |
 |---|---|---|---|
-| `kb-chunk`, `kb-hub`, `kb-index`, `kb-ingest`, `kb-llm`, `kb-models`, `kb-parse`, `kb-store` | Workspace | Verdrahtung | FSL-1.1-ALv2 |
+| `kb-chunk`, `kb-hub`, `kb-index`, `kb-ingest`, `kb-llm`, `kb-models`, `kb-parse`, `kb-rag`, `kb-store` | Workspace | Verdrahtung | FSL-1.1-ALv2 |
 | `tauri-plugin-single-instance` | =2.5.5 | Einzelinstanz | Apache-2.0 OR MIT |
 | `tokio` | =1.54.1 | Laden, Entladen, Warten auf die Verdrahtung | MIT |
 | `rustls` | =0.23.46 | Anbieter beim Start | Apache-2.0 OR ISC OR MIT |
