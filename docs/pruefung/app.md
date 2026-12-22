@@ -1,0 +1,167 @@
+---
+feature: app
+datum: 2026-12-22
+commit: Branch paket-o-app bei 9375bc5 (Merge-Basis mit main 3c3a201)
+spec: docs/abnahme-app.md (Fassung 2, ergänzt 2026-12-12 und um die macOS-Fassungen vom 2026-12-22, ADR 0300 bis 0311)
+ergebnis: FAIL (erster Durchgang 2026-12-22, Teil Verdrahtung; FAIL in O10, O12, O40, O51; Paketierung, Messungen, echte Modelle und MCP NICHT TESTBAR bzw. ZURÜCKGESTELLT)
+---
+
+# Prüfbericht Paket O (`app/`, Verdrahtung)
+
+## Erster Durchgang (2026-12-22)
+
+- Datum: 2026-12-22
+- Commit/Bereich: Worktree `RagOxide-wt/o`, Branch `paket-o-app`, Kopf `9375bc5` (= `origin/paket-o-app`). Maßgeblich ist `git diff origin/main...HEAD`. `origin/main` (`c17ea7d`) ist inzwischen um vier Commits weiter (Mac-Nacharbeit B3/B4 an `kb-parse`). Diese Commits berühren `app/` nicht.
+- Umfang: Stufe 2 der Verdrahtung nach ADR 0238. Einlesen (H) und Antworten (I) sind echt verdrahtet, MCP (J) noch nicht. Nicht Teil dieses Bauschritts sind die Paketierung (DMG, ADR 0302), der Release-Workflow, die Messungen auf dem Referenzgerät, echte Modelle und MCP (O52). Diese Teile stehen als NICHT TESTBAR mit dem Schritt aus `docs/mac-release-plan.md`, in dem sie folgen: B12 Paketierung, B13 Beenden/Einzelinstanz/Menü/Pfade, B14 Smoke-Test, B15 Doku, B17 Messungen. Nur unter Windows prüfbare Teile stehen als ZURÜCKGESTELLT (Windows, ADR 0300).
+- Spezifikation: `docs/abnahme-app.md`. Die Fassung auf dem Branch ist identisch mit der auf `origin/main`.
+- Prüfort: MacBook Pro, Apple M6, 12 Kerne, rustc 1.96.0, cargo-deny 0.22.3. Geprüft im Worktree selbst und mit dessen Target. Fremdlast: Last-Mittel 4,2 bis 5,8 bei 12 Kernen, weil andere Sitzungen parallel liefen.
+- Gesamtergebnis: **FAIL.** Vier Kriterien sind FAIL:
+  - O10: Ein fehlender Worker ergibt `io` statt `parse`. Die Sprache des Startdialogs weicht von F-O5/F-O5-mac ab.
+  - O12: Die ML-Teile von docling sind in die App gelinkt.
+  - O40: Der Test zur Pfadlänge fehlt.
+  - O51: Die Gegenprobe greift nicht.
+
+  Der Kern der Verdrahtung trägt dagegen. Gemeint sind F-O2 bis F-O4, das Laden und Entladen, der Neuaufbau des Index und das Beenden auf Ebene des Backends. Die Prüfbefehle sind grün, die zentralen Gegenproben werden rot.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0 |
+| `cargo clippy -p ragoxide-app --all-targets --locked -- -D warnings`, dasselbe mit `--features mock-backend` | je Exit 0, jeweils nach `touch app/src/lib.rs` neu geprüft |
+| `cargo build -p kb-llm --bin kb-llm-fake-server`, danach `RAGOXIDE_TEST_FAKE_LLAMA_SERVER=<target>/debug/kb-llm-fake-server cargo test --workspace --locked --no-fail-fast` | 1.022 passed, 1 failed, 4 ignored. Rot war `kb-models --test construction` mit `files_are_loaded_once_when_built`: `…/testdata/models/tiny-embedd/model.onnx_data` wurde nicht gefunden (gekürzter Pfad). Einzeln dreimal wiederholt: 3× 11/11 grün. Dieser Flake steht nicht in `docs/todo.md` und hat nichts mit O zu tun, denn `kb-models` ist unverändert (H6). Die Tests der App melden mit gesetzter Variable kein „übersprungen“. |
+| `cargo test -p ragoxide-app --features mock-backend --locked` | Exit 0, 54 passed (darunter die 25 alten Tests in `tests/backend.rs`, unverändert) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | Exit 0: advisories ok, bans ok, licenses ok, sources ok. Nur Warnungen `duplicate`. `deny.toml` ist unverändert. |
+| `ui/`: `eslint .`, `prettier --check .`, `svelte-check --fail-on-warnings`, `vitest run`, `vite build` | je Exit 0. vitest: 26 Dateien, 465 Tests |
+| `ui/`: `vite build` mit und ohne `TAURI_ENV_PLATFORM=darwin` | Ohne die Variable hat `index-*.js` 428,77 kB und enthält den Fixture-Text „Jedes Gerät wird mindestens“. Mit der Variable hat `index-*.js` 370,83 kB, der Fixture-Text fehlt, dafür steht „this build has no mock backend“ darin. `dist/` wurde danach entfernt. |
+| `ui/`: Playwright (`--reporter=line --global-timeout=900000`), Chromium von Playwright | 169 passed, 3 skipped, 1 failed, 16 did not run (5,0 min). Rot war `viewer/e2e/bundle.spec.ts:139`, weil der Test `pnpm exec vite build` aufruft und das lokale `pnpm` 9.15.9 mit „packages field missing or empty“ abbricht. `package.json` verlangt `pnpm@12.6.0`. Die 16 nicht gelaufenen Tests sind der Rest dieser seriellen Datei. Die Ursache liegt in der Umgebung, nicht im Branch: Derselbe Fehler steht im BERICHT. Ein zweiter Lauf nur dieser Datei mit `pnpm@12.6.0` über `npx` kam bis Test 17/17 ohne Fehlermeldung. Ich habe ihn danach bei der Zeitmessung M27 abgebrochen, ein vollständiges Ergebnis fehlt also. In der CI (51055135514) lief e2e mit 187 passed, 2 skipped. Danach `pkill -f ms-playwright`, `pkill -f vite`, kein Prozess übrig. |
+| `gh run view 51055135514` (Kopf `9375bc5`) | `success`. Job „fmt, clippy, test, deny“ lief 20:54 min, Job „ui …“ 12:46 min, beide auf `windows-latest`. Im Log laufen die Schritte „cargo clippy for the real app (without mock-backend)“, „no mock of kb-core in the real app“ und „build kb-llm-fake-server“. `cargo test` lief mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER`. Von der App waren grün: `wiring` (8 Tests), `lazy` (5), `tls_provider`, `tls_provider_missing`, `version`. Kein „übersprungen“ bei der App. Danach `backend` (25), `bindings` (2) und `shutdown` (3) mit `--features ragoxide-app/mock-backend`. |
+| `gh run view 51050269408` (`deb2f0e`) | `success`. Check-Job 18:41 min, UI-Job 24:05 min (Wandzeit 24:05) |
+| Vergleich `main` | Lauf 51026124473 (`c2a0669`): Wandzeit 18:34 min. 51026303160: 18:31 min. 51023832043: 18:33 min. |
+
+### Kriterien
+
+„G“ verweist auf die Tabelle „Eigene Gegenproben“, „P“ auf „Eigene Proben“.
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| O01 | Diff nur in erlaubten Orten, im Bericht genannt | PASS (ohne `f1d123d`, `de5f953`) | `git diff --stat origin/main...HEAD`: 26 Dateien. Außerhalb von `app/` stehen `.github/workflows/ci.yml`, `Cargo.lock`, `ui/api/bindings.ts`, `ui/api/index.ts`, `ui/vite.config.ts` (ADR 0250) und `docs/todo.md`. Der `Cargo.lock`-Diff betrifft nur die Abhängigkeiten von `ragoxide-app` und das neue Paket `tauri-plugin-single-instance` 2.5.5. `docs/todo.md` kommt allein aus den getrennten Commits `f1d123d` und `de5f953` (je +1/−1). **Vermerk:** Die Änderung an `docs/` verstößt gegen „Verzeichnis“ und fehlt in der Liste „Änderungen außerhalb von app/“ des BERICHTS. Wie bei Paket I (`docs/pruefung/kb-rag.md`, I01) entscheidet die Hauptsitzung, ob die Commits bleiben. |
+| O02 | Kein `kb-core/mock` im echten Bau | PASS (Teil Installer NICHT TESTBAR – folgt mit B12) | `cargo tree -p ragoxide-app -p kb-parse -e normal,features -i kb-core`: nur `default` und `ts`. Mit `-p kb-mcp` zusätzlich (Stufe 2): 0 × `mock`. Gegenprobe mit `--features ragoxide-app/mock-backend`: `kb-core feature "mock"` erscheint. Die Programmdatei `target/debug/ragoxide` des echten Baus enthält weder „Jedes Gerät wird mindestens“ (`app/src/mock.rs:35`) noch „Writing more than once“ (`kb-core/src/mock/mod.rs`) noch `MockAnswerer` oder `MockFiles` (je 0 Treffer). Der Bau mit dem Feature enthält den Text (2 Treffer). Die alten Tests in `tests/backend.rs` sind unverändert und laufen mit dem Feature grün. Offen bleiben die Programmdateien des DMG (B12). |
+| O03 | Abhängigkeiten fest, begründet, deny grün | PASS | `tauri-plugin-single-instance =2.5.5`, `tokio =1.54.1`, `rustls =0.23.46`, `tempfile =3.27.0`. `sha2` und `futures` kommen fest über den Workspace. README und BERICHT nennen Zweck und Lizenz. `deny.toml` ist unverändert, `cargo deny check` grün, keine Meldung `unmaintained`. |
+| O04 | Keine Modellnamen, Prüfsummen, Archivnamen | PASS | `grep -rnE "gemma\|qwen\|gguf\|b12359\|bge\|[0-9a-f]{64}" app/src`: kein Treffer. `MODELS_TOML` kommt über `include_str!`. |
+| O05 | Kein `unsafe`, kein `block_on` auf Laufzeit-Threads, `spawn_blocking` | PASS | Kein `unsafe` in `app/src`. Das einzige `block_on` außerhalb von `mock.rs` steht in `lib.rs:203` (`shutdown`, Hauptthread in `RunEvent::Exit`, kein Thread der Laufzeit). Die Konstruktoren von C laufen in `Slot::acquire` per `spawn_blocking`. Die Modellverwaltung, das Anlegen der Ordner und das Schließen des Speichers laufen ebenfalls per `spawn_blocking`. Test mit einem Thread: `loading_does_not_block_the_only_executor_thread_and_builds_once`. G01 macht ihn rot. Hinweis H1: G08 bleibt grün. |
+| O06 | Kommentar `offline_package_levels`, Bindings neu | PASS | `commands.rs` nennt ADR 0181/0184 und den direkten Aufruf durch L. `ui/api/bindings.ts` hat zwei Zeilen dazu. `tests/bindings.rs` ist lokal und in der CI grün. |
+| O07 | Echte Bausteine nach F-O2, Test im leeren Datenordner | PASS | `wiring.rs` folgt der Reihenfolge (1) bis (10) aus F-O2 (gelesen). `cargo tree -p ragoxide-app -e normal --depth 1` nennt `kb-store`, `kb-index`, `kb-parse`, `kb-chunk`, `kb-models`, `kb-hub`, `kb-llm`, `kb-ingest` und `kb-rag`. `Backend` bekommt `LocalModelHub`. Test `the_app_starts_without_models_and_loads_them_after_providing`: leerer Datenordner, Testmodelle von C, Testmanifest, Ersatzserver. Er ist lokal und in der CI grün, nicht übersprungen. |
+| O08 | Fenster ≤ 2 s, Befehle warten | NICHT TESTBAR – folgt mit B13/B17 (Logik PASS) | `setup` startet die Verdrahtung nur als Task (`lib.rs`, `start`), kein `block_on`. Befehle warten in `BackendSlot::wait`: `commands_wait_for_the_backend_and_end_after_the_app_stops` und `the_wiring_runs_beside_other_work_on_one_thread` (langsamer Speicher, ein wartender Befehl antwortet danach). Die Zeit bis zum sichtbaren Fenster braucht die gebaute App. |
+| O09 | Start ohne Modelle, Laden nach `provide_models` ohne Neustart | PASS (Teil höhere Stufe NICHT TESTBAR) | Test wie O07. Ohne Modelle: `models_ready` ist falsch, Bibliothek, Umfang und Einstellungen gehen, nichts ist gebaut, `model_missing` vor dem Bereitstellen. Danach laden Embedder, Zähler und Reranker ohne Neustart. [Stufe 2] Eigene Probe P01: Nach `provide_models(fast)` liest der echte Worker eine `.md` ein (`Indexed`, 1 Chunk), und `search` findet sie, ohne Neustart. Fragen nach dem Bereitstellen deckt der Test nur mit leerer Bibliothek ab (`no_sources`). Der Download einer höheren Stufe braucht echte Modelle bzw. Netz und ist NICHT TESTBAR. |
+| O10 | Fehler beim Start nach F-O5 | **FAIL** | Erfüllt: neuere Datenbank, schreibgeschützt, Datenordner nicht anlegbar und Index unlesbar ergeben je eine eigene Art und Code ≠ 0. Alle Prüfsummen sind vorher und nachher gleich (`tests/wiring.rs`, 4 Tests, G09 macht den Umbenennungstest rot). Fehlender `llama-server` ergibt `generator`. [Stufe 2] `EmbeddingMismatch`: Der Ordner wird umbenannt, ein neuer Index entsteht, der Hinweistext deckt beide Ursachen ab (`i18n.json`). Eigene Probe P03: Danach liest ein `sync` das Dokument neu ein, und es ist im neuen Index auffindbar. **FAIL 1, fehlender Worker:** Reproduktion P02: `wire` mit nicht vorhandenem `kb-parse-worker`, Modelle bereitgestellt, Ordner mit `pruefung.md` angemeldet, `sync(Normal)`. Ergebnis: `Failed { kind: Io, message: "I/O error: cannot start worker …: No such file or directory" }`. F-O5 und O10 verlangen `parse`, und das README behauptet „die Datei mit `parse`“. **FAIL 2, Sprache des Startdialogs:** `fail()` nimmt immer `system_language()`, auch wenn die Einstellungen lesbar wären, etwa bei unlesbarem Index nach geöffnetem Speicher. `system_language()` liest nur `LC_ALL`, `LC_MESSAGES` und `LANG`. Eine aus Finder oder Dock gestartete Mac-App bekommt diese Variablen nicht (`launchctl getenv LANG` ist leer). Der Dialog ist dann immer deutsch, unabhängig von der Sprache von macOS (`defaults read -g AppleLanguages`). F-O5-mac verlangt „Einstellungen, wenn lesbar, sonst Sprache von macOS“. Die Abweichung ist im BERICHT genannt, aber durch kein ADR gedeckt. NICHT TESTBAR (B13): der native Dialog und der Ausgangscode des Prozesses. |
+| O11 | Pfade nach F-O6 | ZURÜCKGESTELLT (Windows, ADR 0300) | Unter Windows prüfbarer Teil (Programmordner, `%TEMP%`). |
+| O11-mac | Pfade nach F-O6-mac | NICHT TESTBAR – folgt mit B12/B13 (Teil Datenordner PASS) | `AppPaths`: alles unter dem Datenordner, `work/` neben `models/` (Unit-Test und `tests/wiring.rs`). Temp-Ordner nach dem Beenden und `codesign --verify` der `.app` brauchen die gebaute App. |
+| O12 | Eine ONNX-Umgebung je Prozess | **FAIL** (Test NICHT TESTBAR) | Reproduktion: `cargo tree -p ragoxide-app -e normal -i docling-pdf` ergibt `docling-pdf ← docling ← kb-parse ← ragoxide-app`. `-i ort` zeigt `docling-onnx` und `docling-pdf` in der App. Das Kriterium verlangt, dass die App die ML-Teile von docling nicht einbindet. Im Code ruft die App sie nicht auf: `parser.rs` nutzt aus `convert` nur Datentypen, `convert::convert` läuft nur in `worker.rs`. Gelinkt sind sie trotzdem. Behebung nur über `kb-parse` (Kandidat 1 im BERICHT, Antrag an A), die Entscheidung liegt beim Inhaber. Der Reihenfolgentest mit PDF braucht echte Parser-Modelle. |
+| O12-mac | `otool -L`, `vmmap` | NICHT TESTBAR – folgt mit B12 | braucht das Bundle |
+| O13 | Threads nach F-O8 | PASS (Teil Last NICHT TESTBAR – folgt mit B17) | `MAX_THREADS = 8`, `default_threads()` = `available_parallelism().min(8)`, für Embedder und Antwortmodell. Steht im README. |
+| O14 | Platzhalter, ab Stufe 2 keine | PASS | Stufe 2: `grep -rn "not wired yet\|Pending\|MockAnswerer" app/src` ohne `mock.rs` ergibt keinen Treffer, `pending.rs` ist entfernt. `RagAnswerer` ist verdrahtet. Ohne `kb-core/mock` (O02) kann im echten Bau kein Mock stecken. |
+| O15 | Einzelinstanz (Windows) | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O15-mac | Einzelinstanz auf macOS | NICHT TESTBAR – folgt mit B13 | Code: `tauri_plugin_single_instance` ist als erstes Plugin registriert und holt das Fenster nach vorn. Der Ausgangscode 0 ist nur aus dem Quelltext des Plugins belegt, nicht im Test. |
+| O16 | Beenden (Windows-Prozesse) | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O16-mac | Beenden über ⌘Q, Menü, letztes Fenster | NICHT TESTBAR – folgt mit B13 (Logik PASS) | `tests/shutdown.rs`: Eine laufende Antwort wird abgebrochen und als abgebrochen gespeichert, `shutdown` kehrt erst danach zurück. Ein Abgleich wird abgebrochen, danach startet keine neue Operation. G10 macht den Test rot. `RunEvent::Exit` → `shutdown` mit `timeout(SHUTDOWN_LIMIT = 5 s)`. Die Komponenten werden auf einem blockierenden Thread fallen gelassen (gelesen; G07 bleibt grün, H2). Zur Prozessliste, zum echten Download und zu ⌘Q fehlt die gebaute App. |
+| O17 | `WM_ENDSESSION` | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O17-mac | Abmelden | NICHT TESTBAR – folgt mit B13 | Der Weg im Code (`ExitRequested` → `Exit` → `shutdown`) ist ungeprüft. |
+| O18 | Harter Abbruch, Job-Objekt | ZURÜCKGESTELLT (Windows, ADR 0300) | F-O10 ist nicht gebaut. |
+| O18-mac | `kill -9` | NICHT TESTBAR – folgt mit B13 | Nach F-O10-mac über F und A (B4 ist auf `main`, B6 noch offen). |
+| O19, O20, O48 | Messkriterien (Windows) | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O19-mac, O20-mac, O48-mac | Messkriterien auf dem M6 | NICHT TESTBAR – folgt mit B17 | Nur Testmodelle: erstes Laden 136 ms in der CI, erneutes Laden 7 ms. Für echte Modelle sagt das nichts. |
+| O47 | Entladen nach F-O19 | PASS | `tests/lazy.rs`: getrenntes Entladen (`embedder_and_reranker_unload_each_on_its_own`), laufender Aufruf und `UseGuard` halten (`a_running_call_and_a_use_guard_keep_the_model`, G06 macht ihn rot). Erneutes Laden gibt dasselbe Ergebnis und baut bei gleichzeitigen Aufrufen einmal. Laufzeit mit einem Thread (G01). Mit echten Hüllen: `models_unload_when_idle_and_load_again`. `DEFAULT_IDLE_UNLOAD = 5 min`. Den laufenden Abgleich hält die Hülle `IngestionParser` (`hold_embedder`), das ist gelesen. Hinweis H3: G05 bleibt grün, und zwischen Umwandeln und Einbetten (Chunking) hält nichts den Embedder. |
+| O21 bis O28, O30, O31, O33 | Installer, MSI, Setup, Signatur, SmartScreen, Hinweisdatei | ZURÜCKGESTELLT (Windows, ADR 0300) | Zu O24 ist ohne Mac-Gegenstück nur ZURÜCKGESTELLT vorgesehen. |
+| O21-mac, O22-mac, O23-mac, O25-mac, O29-mac, O30-mac, O33-mac | DMG, Größe, Inhalt, Abhängigkeiten, Version, ad-hoc-Signatur, Hinweisdatei | NICHT TESTBAR – folgt mit B12 | nicht gebaut |
+| O26-mac, O27-mac, O28-mac, O31-mac | Aktualisieren, Zurück, Entfernen, Gatekeeper | NICHT TESTBAR – folgt mit B14 | O27-mac: Den Teil „Meldung nach ADR 0119, Datenbank unverändert“ belegt `a_database_of_a_newer_version_ends_the_start_and_stays_unchanged` auf Ebene von `wire`. |
+| O29 | Version | PASS (Teil Installer ZURÜCKGESTELLT bzw. B12) | `tests/version.rs`: `tauri.conf.json` = Workspace-Version 0.1.0 |
+| O32 | Kein Updater | PASS | Kein `tauri-plugin-updater` in `app/Cargo.toml`, `Cargo.lock` und Code. Die einzige neue Verbindung läuft über die Modellverwaltung. |
+| O34 | Offene Lizenzpunkte in README/BERICHT | NICHT TESTBAR – folgt mit B12 | gehört zur Hinweisdatei und Paketierung, im README noch nicht vorhanden |
+| O35 | Netzmitschnitt Windows | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O35-mac | Netzmitschnitt macOS | NICHT TESTBAR – folgt mit B14 | |
+| O36 | Fähigkeiten, CSP, Plugin ohne Berechtigung | PASS | `capabilities/` und `tauri.conf.json` sind nicht im Diff. `tests/capabilities.rs` grün. Das Plugin der Einzelinstanz trägt keine Fähigkeit ein. |
+| O37, O49, O50 | Konsole, Registrierung, WebView2-Pflege | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O38 | Smoke-Test Sandbox | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O38-mac | Smoke-Test macOS | NICHT TESTBAR – folgt mit B14 | |
+| O39 | Ende-zu-Ende mit echten Modellen | NICHT TESTBAR (echte Modelle, B17) | Der Test ist nicht gebaut. Der BERICHT nennt das. Die Variablen sind nicht gesetzt. |
+| O40 | Nicht-ASCII und Pfadlänge | **FAIL** (Teil PDF NICHT TESTBAR) | Erfüllt: Datenordner `…/Jürgen Müller/Daten der App` mit Speicher, Index, Bereitstellen und Ersatzserver mit Modellpfad dort (Test wie O07). **FAIL:** Es gibt keinen zweiten Test mit einem Datenordner über der Grenze von 259 Zeichen (`kb-hub/src/layout.rs:20`, `MAX_PATH_CHARS`) und keine eigene verständliche Meldung der App. Der BERICHT nennt keine größte zulässige Länge. Reproduktion: `grep -rn "259\|MAX_PATH" app/src app/tests` ergibt keinen Treffer. Der BERICHT selbst nennt die Stelle „offen“. Das Kriterium braucht weder Paketierung noch echte Modelle. Das Einlesen eines PDF dort braucht die Parser-Modelle (Variablen) und ist NICHT TESTBAR. |
+| O41 | CI | PASS (Release-Workflow NICHT TESTBAR – folgt mit B12) | Der bestehende Workflow ist grün (51055135514, 51050269408). Zusätzlich gibt es Clippy ohne Feature, mit `--all-features` (enthält `mock-backend`), die Prüfung `cargo tree` auf `mock`, den Bau von `kb-llm-fake-server` mit Variable und Tests ohne und mit Feature. Mehrzeit der Wandzeit gegen `main` (18:31 bis 18:34 min): +2:20 min beim Kopf (20:54) und +5:31 min bei `deb2f0e` (24:05). Beides liegt unter +10 min. |
+| O41-mac | Release-Workflow und CI auf `macos-latest` | NICHT TESTBAR – folgt mit B1/B12 | Es gibt keinen Job auf `macos-latest`, beide Jobs laufen auf `windows-latest`. |
+| O42 | Ohne Fehler und Warnungen | PASS (macOS lokal, Windows über CI) | Siehe Prüfbefehle. Den einzigen roten Test (kb-models, H6) habe ich einzeln dreimal grün wiederholt. `pnpm e2e` ist lokal grün bis auf `bundle.spec.ts`, das wegen der lokalen pnpm-Fassung scheitert. In der CI ist e2e grün (187 passed). |
+| O43 | README Windows-Fassung | NICHT TESTBAR – folgt mit B12/B15 (gebauter Teil PASS mit Mängeln) | Vorhanden: Backends, Verdrahtung, Laden/Entladen mit Wartezeit, Startfehler, Pfade, Threads, Beenden, Einzelinstanz, F-O15, Protokoll, ADR 0250. Es fehlen Installer, Laufzeiten, Signatur, Lizenzhinweise, Smoke-Test, Handbuch-Hinweise und Job-Objekt (offen benannt). Mängel: Die Aussage „die Datei mit `parse`“ ist falsch (O10). Die Sprache des Startdialogs ist als Ist-Stand beschrieben statt als Abweichung. |
+| O43-mac | README macOS | NICHT TESTBAR – folgt mit B15 | |
+| O44 | BERICHT | PASS (Stand Verdrahtung) | Gebautes, Stufe, Prüfläufe, CI mit Zeiten, Abhängigkeiten, Änderungen außerhalb von `app/` (ohne `docs/todo.md`, siehe O01), Kriterien-Stand, Entscheidungen, Anträge, Widersprüche, „nicht geprüft“ und die Liste für das Referenzgerät. Messwerte und Nachweise folgen mit B12/B14/B17. Der BERICHT beurteilt O10 und O14 nicht vollständig: Der fehlende Worker ist dort nicht geprüft. |
+| O45 | Sprache, keine Pfade und Hinweise, UTF-8/LF | PASS | Alle 26 geänderten Dateien: kein BOM, kein CR. Suche nach `Claude\|Anthropic\|Copilot\|ChatGPT\|/Users/\|/home/\|C:\\Users\|/tmp/\|/private/` ergibt keinen Treffer. Bezeichner und Kommentare sind englisch, README und BERICHT deutsch. |
+| O46 | Tor 2 (Windows) | ZURÜCKGESTELLT (Windows, ADR 0300) | |
+| O46-mac | Abnahme Mac-Release | NICHT TESTBAR – folgt mit B12/B14 | |
+| O51 | Anbieter für rustls | **FAIL** | `run()` ruft `install_crypto_provider()` als erste Zeile auf (gelesen). Der Test `tls_provider.rs` ruft aber die Funktion selbst auf, nicht den Start der App. Reproduktion G03: Die Zeile `install_crypto_provider();` aus `run()` entfernen, danach `cargo test -p ragoxide-app`. Alle Tests bleiben grün. Das Kriterium verlangt: „Ohne den Aufruf beim Start wird der Test rot.“ Erst ein leerer Rumpf der Funktion (G04) macht `a_client_configuration_builds_after_the_start` rot. `tls_provider_missing.rs` belegt nur, dass ohne Anbieter `builder()` abbricht. Vorschlag: den Aufruf in einen Pfad legen, den ein Test durchläuft (etwa in `wire` oder eine gemeinsame Startfunktion), oder den Test über diesen Pfad führen. Version `rustls` 0.23.46 mit `aws_lc_rs`, die Features stehen im BERICHT. |
+| O52 | Schalter MCP | NICHT TESTBAR (Stufe 2 MCP, nicht Teil dieses Bauschritts) | |
+| O53-mac | Menü und Tastenkürzel | NICHT TESTBAR – folgt mit B13 | nicht bearbeitet, das sagt auch der BERICHT |
+
+### Festlegungen und genannte Abweichungen
+
+- **F-O1:** PASS. `mock-backend` ist der einzige Weg zu `kb-core/mock` (O02). `tests/backend.rs` und `tests/shutdown.rs` haben `required-features`.
+- **F-O2:** PASS. `wire` ist ohne Tauri-Typen gebaut, die Reihenfolge stimmt. Fehler in (1), (2), (4) und (5) beenden den Start. Fehlende Modelle beenden ihn nicht.
+- **F-O3, F-O19:** PASS (O47). Der Tokenizer bleibt über Zähler und Chunker erhalten, wie vorgesehen.
+- **F-O4:** PASS (O08, Logik).
+- **F-O5, F-O5-mac:** FAIL, siehe O10 (Worker, Sprache).
+- **F-O6, F-O6-mac:** PASS für den Datenordner.
+- **F-O8:** PASS.
+- **F-O9, F-O9-mac:** PASS für die Logik. Das Beenden läuft in `RunEvent::Exit`, blockierend auf dem Hauptthread, kein Thread der Laufzeit, höchstens 5 s. Schließen des letzten Fensters beendet die App, das entspricht der Empfehlung zu M9. Prozessebene: B13.
+- **F-O14:** PASS. Die Variable wird lokal und in der CI gesetzt, sonst steht sichtbar „übersprungen: … braucht die Variable“ (`tests/common/mod.rs`).
+- **F-O21:** PASS im Code, der Test ist schwach (O51).
+- **Abweichung „Neuaufbau des Index vorgezogen“:** zulässig. F-O5 ordnet den Neuaufbau Stufe 2 zu, und die Verdrahtung ist mit echtem H Stufe 2. Ein Abbruch des Starts bei `EmbeddingMismatch` widerspräche F-O5. Das Verhalten ist geprüft: Umbenennen (G09) und neues Einlesen (P03). Testlücke H4: G02 (ohne `requeue_all`) bleibt in den Tests des Branches grün.
+- **Abweichung „Sprache des Startdialogs“:** nicht zulässig ohne Entscheidung, siehe O10 FAIL 2. Für die Behebung braucht es keine neue Freigabe einer Abhängigkeit (O03 verlangt nur Begründung). Unter macOS liefert etwa `defaults read -g AppleLanguages` bzw. `CFLocale` die Sprache, ein Crate wie `sys-locale` geht für beide Plattformen. Zusätzlich sollten die Einstellungen gelesen werden, wenn der Speicher offen ist.
+- **Abweichung „Mock-Backend im Bundle“:** zulässig nach ADR 0250 (b). Das Bundle, das die Tauri-CLI baut (`beforeBuildCommand` mit `TAURI_ENV_PLATFORM`), enthält das Mock-Backend nicht. Das ist nachgemessen: 370,83 kB statt 428,77 kB, ohne Fixture-Text. Ein schlichtes `pnpm build` behält es für die Bundle-Tests im Browser. Folge für B12: Das DMG muss über die Tauri-CLI gebaut werden, nicht über `pnpm build` plus `cargo build --features tauri/custom-protocol`, wie es der UI-Job der CI tut (H5).
+- **Abweichung „Lage llama-server“:** für diesen Schritt zulässig, offen für B12. `Programs::in_folder` sucht `<Programmordner>/llama-server/llama-server`, in der `.app` also `Contents/MacOS/llama-server/llama-server`. F-O7-mac legt ihn nach `Contents/Resources/llama-server/`. B12 muss den Pfad anpassen. Bis dahin endet jede Frage in der gebauten App mit `generator`.
+
+### Eigene Gegenproben
+
+Jede Gegenprobe ändert eine Stelle in `app/src/` per `perl`. Danach lief `cargo test -p ragoxide-app --locked --no-fail-fast` (G10 mit `--features mock-backend`), anschließend `git checkout -- <datei>`. Während G01 bis G10 lagen meine Proben P01 bis P03 als `app/tests/zz_probe.rs` im Baum. Danach habe ich die Datei gelöscht. P02 ist in jedem Lauf rot (O10 FAIL 1) und ist unten nicht mitgezählt. Am Ende ist `git status` sauber.
+
+| Nr. | Bruch | Ziel | Ergebnis |
+|---|---|---|---|
+| G01 | `Slot::acquire` baut direkt statt per `spawn_blocking` | O05, F-O3 | rot: `loading_does_not_block_the_only_executor_thread_and_builds_once` |
+| G02 | Kein `requeue_all` nach `EmbeddingMismatch` | O10 [Stufe 2] | Tests des Branches grün (H4). Rot nur meine Probe `probe_rebuilt_index_reads_all_documents_again`. |
+| G03 | Aufruf `install_crypto_provider()` aus `run()` entfernt | O51 | **grün** (FAIL O51) |
+| G04 | Rumpf von `install_crypto_provider` leer | O51 | rot: `a_client_configuration_builds_after_the_start` |
+| G05 | `IngestionParser` hält den Embedder nicht | O47, F-O19 | grün (H3) |
+| G06 | Entladen trotz laufender Nutzung (`busy` ignoriert) | O47 | rot: `a_running_call_and_a_use_guard_keep_the_model` |
+| G07 | `Wired::shutdown` lässt die Komponenten auf dem Executor fallen | F-O9, O05 | grün (H2) |
+| G08 | Modellverwaltung direkt statt per `spawn_blocking` gebaut | O05 | grün, 167 Ticks bei 300 ms Blockade (H1) |
+| G09 | Alten Index löschen statt umbenennen | F-O5 | rot: `an_index_of_another_embedding_is_renamed_and_built_again` |
+| G10 | `Backend::shutdown` wartet nicht auf laufende Operationen | F-O9, O16 | rot: `shutdown_cancels_a_writing_answer_and_waits_for_it` |
+
+### Eigene Proben
+
+Alle drei Proben liefen über `wire` mit Testmanifest, Offline-Paket aus `common::test_models_in` und dem echten `target/debug/kb-parse-worker`. Die Datei war `Dokumente/pruefung.md` („# Prüfintervall … Elektrofachkraft …“).
+
+| Nr. | Ablauf | Ergebnis |
+|---|---|---|
+| P01 | Bereitstellen (fast), Ordner anmelden, `sync(Normal)`, `list_documents`, `search("Elektrofachkraft")` | `Indexed { chunks: 1 }`, Treffer da, ohne Neustart (O09 Stufe 2) |
+| P02 | wie P01, aber Worker-Pfad existiert nicht | `Failed { kind: Io, … cannot start worker … }`: **FAIL O10** (erwartet `parse`) |
+| P03 | wie P01 mit Dimension 768, `shutdown`, neu verdrahten mit Dimension 512 (anderer Raum), `sync(Normal)`, `search` | Hinweis `IndexRebuilt`, Dokument neu eingelesen (`Indexed`), Treffer im neuen Index (O10 Stufe 2) |
+
+### Hinweise (kein FAIL)
+
+- **H1 Testlücke O05:** Baut man die Modellverwaltung direkt auf dem einzigen Executor-Thread (G08), bleibt `the_wiring_runs_beside_other_work_on_one_thread` grün. Die Ticks während des asynchronen Wartens auf den Speicher reichen für die Schwelle 40. Der Code ist richtig, nur der Test erkennt den Bruch nicht. Vorschlag: Ticks je Abschnitt zählen oder die Wartezeit des Speichers aus dem Test nehmen. Kleinere blockierende Aufrufe auf dem Executor sind `std::fs::rename` des Index und `hub.hardware()` (kurz).
+- **H2 Testlücke F-O9:** Dass `Wired::shutdown` den Speicher außerhalb eines Executor-Threads fallen lässt, prüft kein Test (G07 grün). `the_app_starts…` öffnet den Speicher danach nur erneut, und das gelingt auch so.
+- **H3 Entladen während des Abgleichs:** Nur das Umwandeln (`IngestionParser`) und die Aufrufe des Embedders halten ihn. Zwischen beiden liegt das Chunking. Praktisch ist das kurz, aber ungeschützt, und kein Test deckt den Halt durch den Parser (G05 grün).
+- **H4 Testlücke Neuaufbau:** `an_index_of_another_embedding_is_renamed_and_built_again` prüft nicht, dass die Dokumente neu eingelesen werden (G02 grün). Meine Probe P03 wäre eine passende Ergänzung.
+- **H5 Bundle in der CI:** Der UI-Job baut die App mit `cargo build --features tauri/custom-protocol` nach `pnpm build` und bettet damit ein Bundle mit Mock-Backend ein. Für die Prüfung der CI ist das richtig, für den Release-Bau (B12) nicht. Dort muss die Tauri-CLI bauen, oder `RAGOXIDE_MOCK_BACKEND=0` muss gesetzt sein.
+- **H6 Neuer Flake in `kb-models`:** `construction::files_are_loaded_once_when_built` war im vollen Workspace-Lauf einmal rot. Die Datei `…/testdata/models/tiny-embedd/model.onnx_data` wurde nicht gefunden, der Pfad ist gekürzt. Vermutlich wechselt ein paralleler Test derselben Datei das Arbeitsverzeichnis (`snapshot(&cwd)`). Einzeln war der Test 3× grün. Er steht nicht in `docs/todo.md` und sollte dort aufgenommen werden.
+- **H7 Protokoll bei Startfehler:** Die gebaute App schreibt vor und nach einem Startfehler in `logs/ragoxide.log` im Datenordner. Eine Prüfsumme über den ganzen Datenordner (O10, „keine geänderte Datei“) wäre dann nicht gleich. Die Tests über `wire` schreiben kein Protokoll. Vorschlag: Die Abnahme sollte klarstellen, dass das Protokoll ausgenommen ist.
+- **H8 CI prüft `mock` nur für `-p ragoxide-app`:** Der Schritt „no mock of kb-core in the real app“ nimmt nicht den Aufruf des Installers mit `-p kb-parse` (und in Stufe 2 `-p kb-mcp`). Heute ist das Ergebnis gleich. Für B12 sollte der Schritt den Bauaufruf des DMG übernehmen (O02).
+
+### Nicht geprüft
+
+- Alles mit gebauter `.app` oder DMG: Fenster-Zeit, Einzelinstanz mit zwei Prozessen, ⌘Q, Abmelden, `kill -9`, Prozessliste, Startdialog und Ausgangscode, Temp-Ordner, Menü, Gatekeeper, Netz. Das folgt mit B12/B13/B14.
+- Messkriterien (O19-mac, O20-mac, O48-mac) auf dem M6: B17.
+- Echte Modelle (O39, Teile von O09, O12, O40): Die Variablen sind nicht gesetzt.
+- MCP (O52, F-O22): nicht Teil dieses Bauschritts.
+- Windows lokal: nur über die CI-Läufe 51055135514 und 51050269408. Nur unter Windows prüfbare Kriterien sind ZURÜCKGESTELLT (ADR 0300).
+- Die Gegenproben des BERICHTS (`spawn_blocking` in `Slot::acquire`, `tls_provider_missing`) habe ich mit G01 und G04 unabhängig wiederholt, mit demselben Ergebnis.
