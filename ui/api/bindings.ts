@@ -1760,7 +1760,8 @@ export interface Commands {
    * `pick_folder` for `offline_package` (`<folder>/<entry id>/<file path>`, size as in
    * `models.toml`, not hashed), from fast to thorough; only levels this machine offers
    * (ADR 0076). L provides only these, so an incomplete package starts no download.
-   * Package L through the shell (`setup.provideFromPackage`).
+   * Package L calls it directly and through the shell (`setup.provideFromPackage`,
+   * ADR 0181, ADR 0184).
    */
   offline_package_levels: { args: PathArgs; event: null; result: Array<AnswerLevel> };
   /**

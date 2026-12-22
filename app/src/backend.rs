@@ -22,6 +22,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::StreamExt;
@@ -65,6 +66,14 @@ struct Inner {
     picked: Mutex<HashSet<(FolderPurpose, String)>>,
     /// Exclusions the folder watcher dropped, not yet acknowledged, oldest first.
     removed_exclusions: Arc<Mutex<Vec<PathBuf>>>,
+    /// Task of the running folder watcher, awaited at shutdown.
+    watcher_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    /// Commands with an operation id that have not ended yet.
+    active: AtomicUsize,
+    /// Signalled whenever such a command ends.
+    ended: tokio::sync::Notify,
+    /// Set by `shutdown`: no new operation, no new watcher.
+    stopped: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -81,6 +90,8 @@ struct Registration<'a> {
 impl Drop for Registration<'_> {
     fn drop(&mut self) {
         lock(&self.backend.inner.operations).remove(&self.op);
+        self.backend.inner.active.fetch_sub(1, Ordering::SeqCst);
+        self.backend.inner.ended.notify_waiters();
     }
 }
 
@@ -103,6 +114,10 @@ impl Backend {
                 watcher: Arc::new(Mutex::new(None)),
                 picked: Mutex::new(HashSet::new()),
                 removed_exclusions: Arc::new(Mutex::new(Vec::new())),
+                watcher_task: Mutex::new(None),
+                active: AtomicUsize::new(0),
+                ended: tokio::sync::Notify::new(),
+                stopped: AtomicBool::new(false),
             }),
         }
     }
@@ -150,6 +165,12 @@ impl Backend {
     fn register(&self, op: OperationId) -> ApiResult<Registration<'_>> {
         let cancel = CancellationToken::new();
         let mut operations = lock(&self.inner.operations);
+        if self.inner.stopped.load(Ordering::SeqCst) {
+            return Err(ApiError::new(
+                ErrorKind::Cancelled,
+                "the app is shutting down",
+            ));
+        }
         if operations.contains_key(&op) {
             return Err(ApiError::new(
                 ErrorKind::InvalidInput,
@@ -157,11 +178,37 @@ impl Backend {
             ));
         }
         operations.insert(op.clone(), cancel.clone());
+        self.inner.active.fetch_add(1, Ordering::SeqCst);
         Ok(Registration {
             backend: self,
             op,
             cancel,
         })
+    }
+
+    /// Ends the backend (F-O9): no new operation or watcher starts; running answers,
+    /// synchronisations and downloads are cancelled (a cancelled answer is saved as
+    /// cancelled, ADR 0045; partial downloads stay), the folder watcher is stopped, and
+    /// the call returns once all of them have ended. The caller bounds the time.
+    pub async fn shutdown(&self) {
+        self.inner.stopped.store(true, Ordering::SeqCst);
+        for cancel in lock(&self.inner.operations).values() {
+            cancel.cancel();
+        }
+        if let Some(cancel) = lock(&self.inner.watcher).take() {
+            cancel.cancel();
+        }
+        let task = lock(&self.inner.watcher_task).take();
+        if let Some(task) = task {
+            let _ = task.await;
+        }
+        loop {
+            let ended = self.inner.ended.notified();
+            if self.inner.active.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            ended.await;
+        }
     }
 
     /// Cancels a running operation. Unknown or finished operations are ignored.
@@ -389,6 +436,9 @@ impl Backend {
     /// stopped watcher's run ends with `ingest_finished` (`op` null); its late progress
     /// events are dropped, so the status bar never keeps a run nobody finishes.
     fn restart_watcher(&self) {
+        if self.inner.stopped.load(Ordering::SeqCst) {
+            return;
+        }
         let cancel = CancellationToken::new();
         {
             let mut current = lock(&self.inner.watcher);
@@ -424,7 +474,7 @@ impl Backend {
                 }
             })
         };
-        tauri::async_runtime::spawn(async move {
+        let task = tauri::async_runtime::spawn(async move {
             let result = kb.watch(progress, scope, cancel.clone()).await;
             let _current = lock(&watcher);
             if cancel.is_cancelled() {
@@ -436,6 +486,9 @@ impl Backend {
             }
             emit(Event::IngestFinished(IngestFinished { op: None }));
         });
+        // The previous watcher was cancelled above; only the newest is awaited at
+        // shutdown, an older one ends on its own.
+        *lock(&self.inner.watcher_task) = Some(task);
     }
 
     fn scope_of(&self, settings: &Settings) -> LibraryScope {

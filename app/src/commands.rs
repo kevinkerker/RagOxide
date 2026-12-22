@@ -26,6 +26,7 @@ use crate::api::{
     ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState, Signature, SyncArgs,
 };
 use crate::backend::{ApiResult, Backend};
+use crate::slot::BackendSlot;
 
 impl IpcResponse for DocumentFile {
     fn body(self) -> tauri::Result<InvokeResponseBody> {
@@ -36,7 +37,8 @@ impl IpcResponse for DocumentFile {
 macro_rules! command_fn {
     ($name:ident () -> $ret:ty) => {
         #[tauri::command(rename_all = "snake_case")]
-        async fn $name(app: AppHandle, backend: State<'_, Backend>) -> ApiResult<$ret> {
+        async fn $name(app: AppHandle, slot: State<'_, BackendSlot>) -> ApiResult<$ret> {
+            let backend = slot.wait().await?;
             handlers::$name(&app, &backend).await
         }
     };
@@ -44,9 +46,10 @@ macro_rules! command_fn {
         #[tauri::command(rename_all = "snake_case")]
         async fn $name(
             app: AppHandle,
-            backend: State<'_, Backend>,
+            slot: State<'_, BackendSlot>,
             args: $args,
         ) -> ApiResult<$ret> {
+            let backend = slot.wait().await?;
             handlers::$name(&app, &backend, args).await
         }
     };
@@ -54,10 +57,11 @@ macro_rules! command_fn {
         #[tauri::command(rename_all = "snake_case")]
         async fn $name(
             app: AppHandle,
-            backend: State<'_, Backend>,
+            slot: State<'_, BackendSlot>,
             args: $args,
             on_event: Channel<$event>,
         ) -> ApiResult<$ret> {
+            let backend = slot.wait().await?;
             handlers::$name(&app, &backend, args, on_event).await
         }
     };
@@ -222,7 +226,8 @@ commands! {
     /// `pick_folder` for `offline_package` (`<folder>/<entry id>/<file path>`, size as in
     /// `models.toml`, not hashed), from fast to thorough; only levels this machine offers
     /// (ADR 0076). L provides only these, so an incomplete package starts no download.
-    /// Package L through the shell (`setup.provideFromPackage`).
+    /// Package L calls it directly and through the shell (`setup.provideFromPackage`,
+    /// ADR 0181, ADR 0184).
     offline_package_levels(args: PathArgs) -> Vec<AnswerLevel>;
     /// Shows the model folder in Explorer or Finder ("Speicherort zeigen" when the disk is
     /// full, ADR 0049). Takes no path: only this folder. Package L.

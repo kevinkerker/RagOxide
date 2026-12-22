@@ -35,12 +35,35 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+      # The real app without the Phase 0 backend (F-O1): no mock of kb-core in it.
+      - name: cargo clippy for the real app (without mock-backend)
+        run: cargo clippy --package ragoxide-app --all-targets -- -D warnings
+
+      - name: no mock of kb-core in the real app
+        shell: bash
+        run: |
+          if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
+            echo "kb-core/mock is active in the real app"; exit 1
+          fi
+
       # ui/api/bindings.ts must match the Rust types of app/ (regenerate: pnpm gen:types).
       - name: generated TypeScript bindings up to date
         run: cargo test --package ragoxide-app --test bindings
 
+      # Stand-in for llama-server in the tests of app/ (F-O14).
+      - name: build kb-llm-fake-server
+        run: cargo build --package kb-llm --bin kb-llm-fake-server
+
       - name: cargo test
         run: cargo test --workspace
+        env:
+          RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server.exe
+
+      # The tests over the Phase 0 backend (F-O1).
+      - name: cargo test for the app with mock-backend
+        run: cargo test --package ragoxide-app --features mock-backend
+        env:
+          RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server.exe
 
       - name: Install cargo-deny
         uses: taiki-e/install-action@v2
