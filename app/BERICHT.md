@@ -63,6 +63,16 @@ Dazu die Workspace-Crates `kb-chunk`, `kb-hub`, `kb-index`, `kb-ingest`, `kb-llm
 
 Kein Prozess `kb-llm-fake-server` oder `kb-parse-worker` blieb nach den Tests übrig (`ps`).
 
+## CI
+
+| Lauf | Commit | Ergebnis | Dauer |
+|---|---|---|---|
+| 51029745155 | f1d123d (Stufe 1) | Check-Job grün (61 min, kalter Cache), UI-Job rot: „app with embedded interface“ ohne `protoc`, seit die App den Index baut | – |
+| 51038227821 | nach Merge, `kb-rag` | grün | 60 min (kalter Cache nach geändertem `Cargo.lock`) |
+| 51050269408 | CI-Schritte zusammengelegt | grün | 24 min Wandzeit: Check-Job 18:41 min, UI-Job 24:04 min |
+
+Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI-Job 10:49). Mehrzeit mit warmem Cache im Check-Job 0:07 min; die Wandzeit steigt um rund 5,5 min, weil der UI-Job die App jetzt mit allen Crates baut („app with embedded interface“ 13:26 min statt 0:30, in diesem Lauf ohne Treffer im Cache des UI-Jobs). Innerhalb von O41 (höchstens +10 min). Die Tests mit `mock-backend` und die Bindings-Prüfung laufen im Workspace mit `--features ragoxide-app/mock-backend`, damit nur die App neu gebaut wird (0:40 min).
+
 ## Kriterien
 
 „erfüllt“ heißt: Nachweis lokal auf macOS. „offen: Windows“ heißt: nach ADR 0300 bis zur Phase Windows zurückgestellt oder nur unter Windows prüfbar. „wartet auf ADR“: Paketierung, nach Vorgabe des Koordinators nicht begonnen.
@@ -96,7 +106,7 @@ Kein Prozess `kb-llm-fake-server` oder `kb-parse-worker` blieb nach den Tests ü
 | O36 | erfüllt | `capabilities/default.json` unverändert, `tests/capabilities.rs` grün; das Plugin der Einzelinstanz braucht keine Fähigkeit; CSP unverändert |
 | O39 | offen | braucht echte Modelle (`RAGOXIDE_TEST_APP_MODELS_DIR` u. a.) und den Worker; nicht gebaut |
 | O40 | teilweise | Datenordner `…/Jürgen Müller/Daten der App`: Speicher, Index, Bereitstellen und Ersatzserver mit Modellpfad dort im Test grün. Test zur Grenze von 259 Zeichen: offen; `kb-hub` prüft sie in `layout.rs` (`MAX_PATH_CHARS`), eine eigene Meldung der App fehlt noch |
-| O41 (bestehender Workflow) | siehe CI | Clippy und Tests für `app` mit und ohne Feature ergänzt; Laufzeit siehe CI-Abschnitt |
+| O41 (bestehender Workflow) | erfüllt | grün; Clippy für `app` mit (`--all-features`) und ohne Feature, Tests im echten Bau (`cargo test --workspace`) und mit Feature; +5,5 min Wandzeit (Abschnitt CI). Release-Workflow: wartet auf ADR |
 | O42 | erfüllt (macOS) | siehe Prüfläufe |
 | O43 | teilweise | `README.md` für den gebauten Teil; Installer, WebView2, Signatur, Smoke-Test, Handbuch-Hinweise: wartet auf ADR |
 | O44 | dieser Bericht | |
