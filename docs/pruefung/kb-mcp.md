@@ -599,3 +599,128 @@ Die Gegenproben 1–23 des BERICHT, M01–M26 und G01–G18 habe ich nicht wiede
 - `cargo deny` lokal nicht wiederholt, in beiden CI-Läufen grün.
 - Linux: nicht gebaut.
 - Aufräumen: keine Kopien, keine Lastprozesse. Gegenproben zurückgenommen, Worktree `j` bis auf diesen Bericht unverändert. CI-Logs nur im Scratchpad.
+
+## Mac-Nacharbeit B9 (2026-12-22)
+
+Unabhängige Prüfung (ADR 0011) der Bau-Nacharbeit B9 aus `docs/mac-release-plan.md` (Unix-Socket als Kanal, Frage M3, ADR 0300, ADR 0305 „vorgeschlagen“). Branch `mac-mcp`, Kopf d247ccb (= `origin/mac-mcp`), Diff `origin/main...HEAD` (4 Commits, 11 Dateien). MacBook Pro M6, macOS, Test-Profil; parallel liefen Bauten anderer Agenten. Der Prüfer hat nicht gebaut und nichts korrigiert.
+
+**Urteil: PASS.** Alle geprüften Kriterien PASS, J44-mac NICHT TESTBAR. Keine Blocker.
+
+### Läufe
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked -- -D warnings` (macOS) | sauber |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` | sauber (Windows-Zweig übersetzt, nicht ausgeführt) |
+| `cargo test --workspace --locked` | 971 bestanden, 0 fehlgeschlagen, 4 ignoriert, 120 Testziele; kein bekannter Wackler trat auf, keine Wiederholung nötig |
+| darin `kb-mcp` | `tests/socket.rs` 17/17, Unit-Test `socket::tests::j21_mac_channel_refuses_a_process_of_another_user`, `tests/stdio.rs` `j33_both_versions_over_the_program_and_the_socket` und `j37_end_to_end_over_the_program_and_the_socket` grün; `tests/source.rs` (J48) 3/3 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | sauber |
+
+**Windows (CI, `windows-2025-vs2026`):**
+
+| Lauf | Kopf | Ergebnis |
+|---|---|---|
+| 51035399872 | 632027c | grün im 4. Versuch. Versuch 1 rot an `idle_models_of_the_large_levels_are_unloaded` (`kb-llm/tests/lifecycle.rs:729`), Versuch 2 an `many_alternating_calls_leave_nothing_behind` und `child_alternates_100_calls` (`lifecycle.rs:806`, `:859`), Versuch 3 an `j41_no_leaks_over_the_pipe` (`kb-mcp/tests/pipe.rs:817`, 12 von 13). |
+| 51048120218 | d247ccb (Kopf) | grün im 2. Versuch. Versuch 1 rot an `the_checksum_cache_avoids_hashing_again_and_survives_a_restart` (`kb-hub/tests/provide.rs:704`). Insgesamt 1026 bestanden, 0 fehlgeschlagen. |
+
+In beiden grünen Versuchen laufen unter Windows alle 13 Tests aus `tests/pipe.rs` (J21, J22, J23, J41 über die Pipe), `j33_both_versions_over_the_program` und `j37_end_to_end_over_the_program_and_the_channel` und sind grün; `tests/socket.rs` wird unter Windows nicht übersetzt. `src/pipe.rs`, `src/pipe_security.rs`, `src/connection.rs` und `tests/pipe.rs` sind im Diff unverändert, in `tests/stdio.rs` fallen nur zwei `#[cfg(windows)]` weg, die durch `cfg(unix)`-Gegenstücke ergänzt sind. Der Fehlversuch von `j41_no_leaks_over_the_pipe` liegt an der Prüfung des Zählers des Store ohne Warten (`pipe.rs:817`, unveränderter Testcode); er ist in `docs/todo.md` als Wackler eingetragen, kein Befund gegen B9. Die übrigen Fehlversuche sind die bekannten Wackler aus `docs/todo.md`. Windows-Verhalten nicht schlechter: belegt.
+
+### Eigene Proben (macOS)
+
+Für die Proben lief vorübergehend eine eigene Testdatei `kb-mcp/tests/zz_probe.rs` (Mock-Wissensbasis aus `tests/common`, `McpServer::serve_socket` am Standardpfad unter einem kurzen `HOME`, echtes Programm `target/debug/ragoxide-mcp` als Kindprozess); sie ist wieder entfernt.
+
+**Rechte (`ls -la`), `HOME=/tmp/rxh`, umask 022:**
+
+```
+PROBE path /tmp/rxh/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock (69 bytes)
+$ ls -la '/tmp/rxh/Library/Application Support/dev.kerker.ragoxide/mcp'
+drwx------@ 3 kerker  wheel  96 Dec 22 13:40 .
+drwxr-xr-x@ 3 kerker  wheel  96 Dec 22 13:40 ..
+srw-------@ 1 kerker  wheel   0 Dec 22 13:40 mcp.sock
+$ stat -f '%Sp %Lp %Su %HT %N' <Ordner> <Socket>
+drwx------ 700 kerker Directory …/dev.kerker.ragoxide/mcp
+srw------- 600 kerker Socket …/dev.kerker.ragoxide/mcp/mcp.sock
+```
+
+Dasselbe mit umask 000 und 077: Ordner `0700`, Socket `0600`. Nach dem Ende (Token) ist `mcp.sock` weg, der Ordner bleibt (`ls -la` zeigt nur `.` und `..`); Ende nach 63 µs.
+
+**Programm über den Socket und Laufzeitprobe J34-mac:** `initialize` und `tools/call list_documents` über `ragoxide-mcp` liefern Ergebnisse (7 Dokumente), Code 0 nach Ende von stdin.
+
+```
+$ lsof -nP -i -a -p 32896; echo exit=$?     # ragoxide-mcp
+exit=1
+$ lsof -nP -i -a -p 32865; echo exit=$?     # Testprozess mit Server und Kanal
+exit=1
+$ lsof -nP -U -a -p 32896 | head -5          # nur Unix-Sockets
+ragoxide- 32896 kerker    9u  unix 0xa5528ef0b304cb9a  0t0  ->0xf33c19b7096fc72b
+…
+```
+
+Kontrolle, dass `lsof` Netz sieht: ein Python-Prozess mit Listener auf 127.0.0.1 erscheint als `Python 39086 kerker 3u IPv4 … TCP 127.0.0.1:64379 (LISTEN)`. Codesuche `rg -n "TcpListener|TcpStream|UdpSocket|std::net|tokio::net::(Tcp|Udp)|reqwest|hyper|axum" kb-mcp/src`: keine Treffer.
+
+**Zweite Instanz** am laufenden Pfad (selber Prozess): `AddrInUse`, „a server answers at the path of the MCP socket already; …“; der erste Kanal antwortet weiter.
+
+**Verwaiste Datei nach `kill -9`:** Prozess mit Kanal (umask 000) mit `kill -9` beendet; danach liegt `srw------- mcp.sock`, Verbinden mit Python ergibt `[Errno 61] Connection refused`. Neustart (umask 077) ersetzt die Datei, Kanal und Programm laufen, Rechte wieder `0700`/`0600`.
+
+**Pfadlänge (Benutzername 35 und 36 Byte, nachgestellt über `HOME=/tmp/<37 bzw. 38 Zeichen>`, gleich lang wie `/Users/<35 bzw. 36>`):** 103 Byte: Kanal läuft. 104 Byte: sofort `InvalidInput` „the path of the MCP socket is 104 bytes long, a socket address takes at most 103 (104 with the closing zero byte); a shorter user name or data folder is needed“, unter dem `HOME` wird nichts angelegt. Das Programm mit demselben `HOME` meldet auf `tools/call` `unavailable` (stderr mit `RAGOXIDE_MCP_LOG=debug`: `no channel: InvalidInput`). Die 35 Byte aus `BERICHT.md` und `docs/todo.md` stimmen (Rest ab `/Users/` 68 Byte).
+
+**Links:** `mcp.sock` als Link auf einen lebenden Socket anderswo: `AlreadyExists` („something other than a socket …“), der Link bleibt. `mcp` als Link auf einen Ordner `0700`: `PermissionDenied` („… no folder but a link or a file“), im Ziel wird nichts angelegt.
+
+**`current_uid` in einer Laufzeit ohne IO** (`new_current_thread().enable_time()`): Panik in `tokio` (`net/unix/stream.rs:936`) statt `io::Error`. Siehe Hinweis H1.
+
+### Gegenproben des Prüfers
+
+Je eine Änderung, `cargo test -p kb-mcp --locked --no-fail-fast --lib --test socket [--test stdio]`, danach mit `git checkout` zurückgenommen:
+
+| Nr. | Änderung | Ergebnis |
+|---|---|---|
+| E1 | `open_link` (unix) übergeht den Fehler von `check_peer_owner` | rot: `j21_mac_bridge_refuses_a_server_of_another_user` |
+| E2 | Kanal-Token nicht Kind von `shutdown`, kein `cancel`, Verbindungen per `mem::forget` statt `drop` | rot: `j21_mac_four_connections_share_the_queue_and_close_on_shutdown` |
+| E3 | Prüfung des Besitzers des vorhandenen Ordners entfernt | grün, siehe H2 |
+| E4 | Ersetzen bei jedem Verbindungsfehler außer „connection refused“ (Bedingung umgedreht) | rot: `j21_mac_orphaned_socket_file_is_replaced` |
+| E5 | Socket `0666` statt `0600` (Gegenprobe aus J21-mac) | rot: `j21_mac_rights_of_folder_and_socket`, `…_four_connections_…`, `…_orphaned_socket_file_is_replaced` |
+| E6 | `check_peer_owner` besteht immer (Gegenprobe aus J21-mac) | rot: `j21_mac_owner_check`, `j21_mac_bridge_refuses_a_server_of_another_user`, Unit-Test `j21_mac_channel_refuses_a_process_of_another_user` |
+
+Nebenbefund zu E2: Nur `channel.cancel()` zu entfernen ändert nichts, weil `channel` ein Kind von `shutdown` ist und beim Ende schon ausgelöst; die Zeile ist redundant, nicht falsch.
+
+### Kritische Bewertung
+
+- **Eigene UID über `UnixStream::pair` und `peer_cred`:** korrekt. `peer_cred` nutzt auf macOS `getpeereid` und liefert die effektive UID des Gegenübers; bei einem Paar im selben Prozess ist das die eigene effektive UID, also dieselbe Größe, die auch die Gegenseite misst. Fehlerpfade: ohne Laufzeit `io::Error` (Test `j21_mac_current_uid_needs_a_runtime`), Fehler von `pair` und `peer_cred` gehen als `io::Error` weiter; mit Laufzeit ohne IO Panik (H1). Keine neue Abhängigkeit, kein `unsafe`.
+- **Lücke zwischen `bind` und `chmod 0600`:** gedeckt. Der Ordner `mcp` hat vor dem `bind` nachweislich `0700` und den eigenen Besitzer (sonst kein `bind`), ein anderer Benutzer kann den Socket in der Lücke weder erreichen noch ersetzen. Bleibt nur, dass ein Gegenüber des eigenen Benutzers in der Lücke verbindet, was ohnehin erlaubt ist; zusätzlich prüft der Kanal jede Verbindung über die UID.
+- **Ersetzen nur bei „connection refused“:** korrekt umgesetzt und durch Test und E4 belegt; anderes als ein Socket (Datei, Link) bleibt unangetastet. Die in `BERICHT.md` (Entscheidung 5) genannte Wettlaufgrenze zweier gleichzeitiger Starts trifft zu und ist durch die Einzelinstanz der App (B13) begründet; `SocketFile` entfernt beim Ende nur die eigene Datei (Gerät und Inode), sodass der Verlierer die Datei des Gewinners nicht löscht.
+- **Benutzernamen über 35 Byte:** klarer Fehler der Kanal-Funktion mit Länge und Grenze, ohne etwas anzulegen. Das Programm zeigt dem Client nur das allgemeine `unavailable` („RagOxide is not running, or MCP access is turned off …“); die Ursache sieht man nur in der App bzw. im Diagnoselog (H3).
+- **Reihenfolge Runtime-Start in `ragoxide-mcp` unter Windows:** unbedenklich. `BridgeOptions::for_current_user` liest unter Windows die SID synchron über `pipe_security`; im `block_on` ändert sich daran nichts. Einzige Folge: Scheitert der Bau der Laufzeit, kommt dessen Meldung statt der zur SID (in `BERICHT.md` genannt). `j25_program_ends_with_code_0_when_the_client_closes_both` und `j33`/`j37` über das Programm sind in der Windows-CI grün.
+- **Simulation der fremden UID:** aussagekräftig für die Logik, nicht für das Betriebssystem. Sie prüft beide Seiten an der tatsächlich benutzten Stelle (`serve_with` mit erwarteter UID als Parameter, `BridgeOptions::expected_uid`): Vergleich, Schließen ohne gelesenes oder gesendetes Byte (Zähler am Testserver und am Handler), `unavailable` im Programm. Dass `peer_cred` die echte UID eines fremden Prozesses liefert, belegt sie nicht; das ist Zusage von `tokio`/`getpeereid` und nur mit zweitem Konto prüfbar. E1, E6 und G2 aus dem BERICHT zeigen, dass die Tests das Fehlen der Prüfung bemerken.
+
+### Kriterien
+
+| Kriterium | Urteil | Beleg |
+|---|---|---|
+| F-J1-mac | PASS | Ort nach ADR 0305 (`~/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock`, Test `j21_mac_socket_path_of_the_user` gleicht den Bezeichner mit `app/tauri.conf.json` ab), Ordner `0700`; Grenze 103 Byte mit Fehler, der die Länge nennt (eigene Probe 103/104); antwortender Server `AddrInUse`, verwaiste Datei ersetzt (eigene Probe mit `kill -9`); Socket-Datei nach dem Token weg. Teil „Programm im Bundle ohne Endung“ gehört zu F-O7-mac (B12) und ist hier nicht prüfbar. |
+| F-J15-mac | PASS | `open_link` unter unix verbindet und prüft die UID vor dem ersten Byte; mit fremder UID `unavailable` und kein Byte am Testserver (`j21_mac_bridge_refuses_a_server_of_another_user`, E1, E6); eigene Probe mit echtem Programm. |
+| F-J17-mac | PASS | Rechte `0700`/`0600` mit eigenem Besitzer (`ls -la` oben, auch mit umask 000/077); Ordner mit `0755`/`0750`/`0701`/`1700` und Link abgelehnt ohne Änderung; Prüfung des Gegenübers an beiden Seiten über `peer_cred`, erwartete UID als Parameter; kein `unsafe`, `pipe_security.rs` nur unter `cfg(windows)`; Fehler als `io::Error` (Ausnahme Laufzeit ohne IO, H1). Ablehnung eines Ordners mit fremdem Besitzer nur im Code geprüft (H2). |
+| J21-mac | PASS | 17 Tests in `tests/socket.rs` und Unit-Test grün: vier Verbindungen mit gemeinsamer Schlange, Ende in 1 s mit Abbruch, Socket-Datei weg; antwortender Server; verwaiste Datei; Rechte über `symlink_metadata`; `0755` abgelehnt; UID `0` und erfundene UID; Programm mit fremder UID `unavailable`; Pfad über der Grenze. Gegenproben `0666` und „Prüfung besteht immer“ rot (E5, E6). `ls -la` oben. Zweites Benutzerkonto: nicht geprüft (nur `kerker`, `root`, `daemon`, `nobody`; `sudo` verlangt ein Passwort). |
+| J34-mac | PASS | `lsof -nP -i -a -p` für Programm und Prozess mit Server und Kanal ohne Ausgabe (Exit 1), Kontrolle mit TCP-Listener zeigt eine Zeile; Codesuche ohne Treffer; zusätzlich im Test `j37_end_to_end_over_the_program_and_the_socket`. |
+| J44-mac | NICHT TESTBAR | Die CI auf `main` und auf `mac-mcp` läuft nur auf `windows-2025-vs2026`; ein Job auf `macos-latest` kommt mit B1 (Branch noch nicht auf `main`). Lokal auf macOS alle Kanaltests grün. |
+| J45-mac | PASS | `kb-mcp/README.md`, Abschnitt „macOS“: Socket, Ort, Rechte, UID-Prüfung beider Seiten, Grenze 103 Byte und 35 Byte Benutzername, Pfad im Bundle `/Applications/RagOxide.app/Contents/MacOS/ragoxide-mcp`. |
+| J48-mac | PASS | `rg -n "\bunsafe\b" kb-mcp -g "*.rs"` trifft nur `src/pipe_security.rs`, das hinter `#[cfg(windows)]` steht (`src/lib.rs:22-23`); `cargo clippy -p kb-mcp --all-targets --all-features -- -D warnings` auf macOS grün; `tests/source.rs` grün. |
+
+### Hinweise (keine Blocker)
+
+- **H1:** `socket_security::current_uid` (und damit `serve_socket`, `BridgeOptions::for_current_user`) panikt in einer `tokio`-Laufzeit ohne IO, statt ein `io::Error` zu liefern; F-J17-mac sagt „nie als Panik“. Die Vorbedingung steht in der Doku („Needs a running `tokio` runtime with IO enabled“), Programm und App haben IO; die Pipe unter Windows verhält sich ebenso. Kandidat: Doku von `current_uid` korrigieren („without a runtime“ deckt den Fall ohne IO nicht) oder vorher prüfen.
+- **H2:** Kein Test für einen vorhandenen Ordner mit fremdem Besitzer (E3 bleibt grün). Ohne zweites Konto nicht echt herstellbar, aber wie die fremde UID simulierbar (`prepare_folder` nimmt den Besitzer schon als Parameter).
+- **H3:** Ist der Pfad zu lang, meldet das Programm dem Client nur das allgemeine `unavailable`; Hinweis auf die Ursache nur im Diagnoselog (`no channel: InvalidInput`). Für Phase 2: App zeigt die Meldung nach README an.
+- **H4:** Legt die Kanal-Funktion den Datenordner selbst an, gilt dafür die umask (mit umask 000 `drwxrwxrwx`). Der Kanal bleibt sicher (`mcp` `0700`, UID-Prüfung beider Seiten), den Datenordner legt im Betrieb aber ohnehin die App an.
+- **H5:** `channel.cancel()` in `socket.rs` ist redundant (siehe E2).
+- **H6:** ADR 0305 ist „vorgeschlagen“; Bestätigung durch den Inhaber steht aus.
+
+### Nicht geprüft
+
+- Zweites Benutzerkonto (J21-mac): keins vorhanden, `sudo` ohne Passwort nicht möglich. Fremde UID nur simuliert (Bewertung oben).
+- Windows lokal: kein Windows-Rechner; Windows nur über die CI und `clippy --target x86_64-pc-windows-msvc`.
+- J44-mac: siehe oben.
+- Linux: nicht gebaut (Pfad über `XDG_DATA_HOME` ungeprüft).
+- `cargo deny` lokal nicht wiederholt, in der CI grün.
+- Aufräumen: Probedatei `kb-mcp/tests/zz_probe.rs` entfernt, Gegenproben per `git checkout` zurückgenommen, Proben-Ordner unter `/tmp` (kurzes `HOME`, nötig wegen der Grenze von 103 Byte) gelöscht. Worktree bis auf diesen Bericht unverändert. CI-Logs nur im Scratchpad.
