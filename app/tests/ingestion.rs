@@ -204,6 +204,12 @@ async fn a_data_folder_over_the_path_limit_ends_the_start_with_its_own_message()
     assert!(message.contains(&max.to_string()), "{message}");
     assert!(!too_long.exists(), "nothing is created");
 
+    // On Windows the index (LanceDB) does not open below a data folder of this length:
+    // its own file paths pass the limit of Win32 paths first (open: Windows, ADR 0300).
+    // On macOS the limit of the model hub is the only one.
+    if cfg!(windows) {
+        return;
+    }
     let fits = folder_of(max);
     let wired = wire(
         config(&fits, &models.manifest, None),
