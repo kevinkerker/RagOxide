@@ -105,6 +105,8 @@ MacBook Pro M6, 32 GB (ADR 0300), Antwortmodell mit Metal (ADR 0301). Gilt als L
 
 ## Offene Fragen für den Inhaber
 
+Stand 2026-12-22, Nachtsession: M1 bis M3 und M5 bis M10 sind mit der Empfehlung als ADR 0303 bis 0311 (Status „vorgeschlagen“) angelegt, damit der Bau weiterläuft; M4 bleibt offen, weil sie eine Fassung von `kb-core` braucht (B7, B8 warten).
+
 **M1 Ende der Kindprozesse ohne Job-Objekt** (`kb-llm`, `kb-parse`; F-F4-mac, A06-mac, F-O10-mac). macOS kennt kein Job-Objekt und kein Signal beim Tod des Elternprozesses.
 1. **Wächter über stdin (Empfehlung):** Ein Kind endet, wenn seine stdin-Verbindung zur App endet; das schließt das Betriebssystem auch nach `kill -9`. `kb-parse-worker` kann das selbst, für `llama-server` (beobachtet stdin nicht) startet `kb-llm` einen kleinen eigenen Wächter, der den Server startet und beendet. Ohne `unsafe`, plattformneutral; ein Programm mehr im Bundle.
 2. Wächter-Thread mit `kqueue` auf das Ende der App: genau, aber `unsafe` oder ein weiteres Crate.
