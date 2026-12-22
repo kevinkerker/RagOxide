@@ -6,11 +6,12 @@ Stand: 2026-12-12. Grundlage: `docs/abnahme-kb-mcp.md` Fassung 4 (J01 bis J56, F
 
 Gebaut, alles unter `kb-mcp/`:
 
-- **Bibliothek** `kb_mcp`: `McpServer` über einer `KnowledgeBase` mit `serve_connection`, `serve_stdio` und unter Windows `serve_pipe`/`serve_pipe_named` (Kanal der App); `run_bridge` mit `BridgeOptions` (Ablauf des Programms); `pipe_name`/`pipe_name_for`; Werkzeugliste und Vorlage (`tools`, `resource_template`).
+- **Bibliothek** `kb_mcp`: `McpServer` über einer `KnowledgeBase` mit `serve_connection`, `serve_stdio`, unter Windows `serve_pipe`/`serve_pipe_named` und unter unix `serve_socket`/`serve_socket_at` (Kanal der App); `run_bridge` mit `BridgeOptions` (Ablauf des Programms); `pipe_name`/`pipe_name_for` (nur Windows), `socket_path`/`socket_path_in` (nur unix); Werkzeugliste und Vorlage (`tools`, `resource_template`).
   - `src/protocol.rs`: Zeilen, Fassungen 2025-11-25 und 2026-07-28, Fehlercodes, lokale Antworten (`initialize`, `server/discover`, `ping`, `tools/list`, `resources/templates/list`).
   - `src/connection.rs`: eine Verbindung: Zeilen bis 16 MiB, Dispatch, Grenzen je Verbindung, Abbruch, Verbindungsende, Serialisierung großer Ergebnisse auf dem Blocking-Pool.
   - `src/tools.rs`, `src/render.rs`, `src/catalog.rs`: die vier Werkzeuge, Ressourcen, Markdown der Dokumente, Fundstellen, Adressen, Cursor, Schemata.
   - `src/pipe.rs`: Kanal (Named Pipe), `src/pipe_security.rs`: Rechte und Besitzerprüfung (einziges Modul mit `unsafe`), `src/bridge.rs`: Ablauf von `ragoxide-mcp`, `src/diag.rs`: Diagnose auf stderr.
+  - Seit B9 (2026-12-22): `src/socket.rs`: Kanal unter unix (Unix-Socket), `src/socket_security.rs`: UID des Gegenübers, beide ohne `unsafe`.
 - **Programm** `src/bin/ragoxide-mcp.rs` (Konsolenprogramm, `run_bridge` auf stdio, Panic-Hook nur nach stderr).
 - **Beispiel** `examples/mock_server.rs` (Mock-Wissensbasis mit `kb-core/testdata`, Testvariablen `RAGOXIDE_MCP_EXAMPLE_DELAY_MS` und `RAGOXIDE_MCP_EXAMPLE_PANIC`).
 - **Tests** in `tests/` (Testmittel in `tests/common/mod.rs`, erwartete Werkzeugliste in `tests/data/tools.json`).
@@ -226,7 +227,7 @@ Ausgabe (zwei Läufe): `43188 tcp=0 udp=0`, `24972 tcp=0 udp=0`, `18456 tcp=0 ud
 - **J38, J39 (Phase 2):** MCP Inspector und ein echter MCP-Client (LM Studio, Jan) gegen die echte App; damit ist die Abnahme der Pakettabelle („Tools laufen mit dem MCP Inspector und in einem MCP-Client“) in Phase 1 nur zur Hälfte erfüllt (ADR 0213). Einziger Nachweis mit einem MCP-Client ist J37 mit `rmcp`.
 - **Echte App, echte Modelle:** In Phase 1 nur Mocks; Dauern je Stufe und das Verhalten beim Modellwechsel sind nicht gemessen.
 - **Zweites Benutzerkonto:** Ein zweites Konto stand nicht zur Verfügung; dass ein fremder Benutzer nicht verbinden kann und das Programm dessen Server ablehnt, ist nur über die DACL und die Besitzerprüfung mit fremder SID belegt.
-- **macOS und Linux:** Seit 2026-12-20 baut und testet das Paket auf macOS (siehe „Nacharbeit nach Prüfung 2“); Linux nicht gebaut. Unter unix gibt es keinen Kanal, die Kanaltests laufen nur unter Windows.
+- **macOS und Linux:** Seit 2026-12-20 baut und testet das Paket auf macOS (siehe „Nacharbeit nach Prüfung 2“); Linux nicht gebaut. Den Kanal unter unix gibt es seit B9 (siehe „B9: Kanal unter macOS“); unter Linux ist er nicht gebaut und nicht getestet.
 - **CI auf `windows-latest`:** Stand 2026-12-20 siehe „Nacharbeit nach Prüfung 3“.
 - **Release-Profil:** J04 nur im Test-Profil gemessen, wie J04 verlangt.
 
@@ -400,3 +401,74 @@ Nur der Test ist geändert, der Server nicht. `dacl()` in `tests/pipe.rs` liest 
 
 - **J04 in der CI ohne Werte:** Die CI ruft `cargo test --workspace` ohne `--nocapture` auf, Fremdlast und Zeit von J04 sind dort nicht sichtbar. Empfehlung des Prüfers: J04 in der CI mit sichtbarer Ausgabe. Nicht umgesetzt, `.github/workflows/ci.yml` gehört zu Paket O; Entscheidung beim Inhaber (ADR 0299 „vorgeschlagen“).
 - **K4:** Rückverweis von ADR 0293 auf 0299 erst, wenn 0299 angenommen ist.
+
+## B9: Kanal unter macOS (F-J1-mac, F-J15-mac, F-J17-mac)
+
+Stand 2026-12-22, Branch `mac-mcp` (von `main` 6917fb7), Bau-Nacharbeit B9 aus `docs/mac-release-plan.md`. Ort nach ADR 0305 (Frage M3, Option 1, Status „vorgeschlagen“; gilt für diesen Bau). MacBook Pro M6, Test-Profil; parallel liefen Bauten anderer Agenten.
+
+### Umfang
+
+- `src/socket.rs` (nur unix): `serve_socket`/`serve_socket_at`, `socket_path`/`socket_path_in`, `APP_IDENTIFIER`, `MAX_SOCKET_PATH_BYTES`. Ablauf beim Öffnen: Länge prüfen (vor jedem Zugriff auf das Dateisystem), Ordner `mcp` mit genau `0700` anlegen oder einen vorhandenen prüfen (echter Ordner, eigener Benutzer, genau `0700`, sonst `PermissionDenied` ohne Änderung), erste Instanz (antwortender Server `AddrInUse`, verwaiste Datei ersetzt, anderes als ein Socket `AlreadyExists`), `bind`, dann `0600`. Jede angenommene Verbindung: UID über `peer_cred`, fremde ohne ein Byte geschlossen. Ende: Socket-Datei entfernt (nur wenn Gerät und Inode noch passen, auch wenn das Future fallen gelassen wird), Verbindungen in höchstens 0,9 s zu, wie die Pipe.
+- `src/socket_security.rs` (nur unix, öffentlich): `current_uid` (über `UnixStream::pair` und `peer_cred`, Fehler statt Panic ohne Laufzeit), `check_peer_owner(stream, expected_uid)`.
+- `src/bridge.rs`: `BridgeOptions` hat unter Windows `pipe_name`/`expected_owner` und unter unix `socket_path`/`expected_uid`; `open_link` verbindet unter unix mit dem Socket und prüft die UID des Servers vor dem ersten Byte. Der gemeinsame Teil (Zeilenleser und Schreiber) steht in `Link::new`; der Windows-Zweig ruft ihn mit denselben Werten auf wie vorher.
+- `src/lib.rs`: `pipe_name`/`pipe_name_for` nur unter Windows.
+- `src/bin/ragoxide-mcp.rs`: baut die Laufzeit vor `BridgeOptions::for_current_user` (unter unix braucht das Lesen der eigenen UID die Laufzeit). Unter Windows bleibt das Verhalten gleich, nur die Reihenfolge der beiden Fehlermeldungen beim Start ist getauscht.
+- `Cargo.toml`: `tokio` mit Feature `net` zusätzlich unter `cfg(unix)`; keine neue Abhängigkeit, `Cargo.lock` unverändert.
+
+### Entscheidungen
+
+1. **Eigene UID ohne `libc`:** Die Standardbibliothek hat kein `getuid`, und `peer_cred` von `std` ist nicht stabil. `current_uid` liest die UID deshalb über ein verbundenes Paar von `tokio::net::UnixStream` (das Gegenüber ist der eigene Prozess). So bleibt es bei der einen sicheren Schnittstelle aus F-J17-mac und ohne neue Abhängigkeit (`rustix` wäre die Alternative gewesen). Preis: Die Funktion braucht eine laufende `tokio`-Laufzeit; ohne meldet sie einen Fehler.
+2. **Länge 103 Byte:** Das Feld `sun_path` hat auf macOS 104 Byte samt Nullbyte; `std` lehnt ab 104 Byte Pfad ab. Die Grenze steht als `MAX_SOCKET_PATH_BYTES` (unter anderen unix 107). Mit `/Users/<Name>/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock` (68 Byte ohne Namen) reicht das für Benutzernamen bis 35 Byte, nicht 40 wie in M3 geschätzt. Den Dateinamen `mcp.sock` aus ADR 0305 habe ich nicht gekürzt.
+3. **Vorhandener Ordner mit falschen Rechten wird nicht korrigiert**, sondern abgelehnt (F-J17-mac „benutzt … nicht“). Ein neu angelegter Ordner bekommt `0700` ausdrücklich, damit eine ungewöhnliche umask nichts ändert.
+4. **Rechte des Sockets erst nach `bind`:** Ohne `umask` (bräuchte `libc`) entsteht der Socket mit den Rechten der umask und bekommt sofort danach `0600`. In der Lücke schützt der Ordner mit `0700`.
+5. **Verwaiste Datei:** Nur ein Socket, an dem das Verbinden mit `ConnectionRefused` scheitert, wird entfernt. Grenze: Zwei Instanzen, die im selben Augenblick starten, können beide die verwaiste Datei sehen; die zweite scheitert dann am `bind` mit `AddrInUse` oder ersetzt die Datei der ersten. Die App ist Einzelinstanz (B13), deshalb nicht weiter abgesichert.
+6. **Ort für das Programm:** `socket_path` nutzt `std::env::home_dir` (zuerst `HOME`) und den Bezeichner der App; ein Test vergleicht `APP_IDENTIFIER` mit `app/tauri.conf.json`. Eine App mit anderem Datenordner kann `serve_socket_at` nutzen, das Programm findet sie dann aber nicht.
+7. **Fremde UID an der Kanal-Funktion:** Ohne zweites Konto lässt sie sich nur simulieren. Die Schleife des Kanals (`serve_with`) nimmt die erwartete UID als Parameter; ein Unit-Test in `src/socket.rs` startet sie mit `0` und einer erfundenen UID und zeigt: keine Verbindung wird bedient, kein Byte gelesen, der Client bekommt nichts. Die öffentliche Funktion nutzt immer die eigene UID.
+
+### Tests
+
+Neu unter unix: `tests/socket.rs` (17 Tests, Gegenstück zu `tests/pipe.rs`: Rechte, vier Verbindungen mit gemeinsamer Schlange und Ende in 1 s, antwortender Server, verwaiste Datei, Ordner `0755`/`0750`/`0701`/`1700` und Link, Pfad mit 103 und 104 Byte, UID-Prüfung mit `0` und erfundener UID, fremder Server, Pfad des Benutzers, `current_uid` ohne Laufzeit, J22/J23/J41 über den Socket), der Unit-Test `socket::tests::j21_mac_channel_refuses_a_process_of_another_user` und in `tests/stdio.rs` `j37_end_to_end_over_the_program_and_the_socket` (echtes Programm, `rmcp`, J34-mac mit `lsof`) und `j33_both_versions_over_the_program_and_the_socket`. Das Programm bekommt dort einen eigenen `HOME` unter `/tmp` (unter `/var/folders/…` wäre der Pfad über 103 Byte). Die Windows-Tests sind unverändert.
+
+Gemessen: Ende mit vier Verbindungen und laufender Frage 1 bis 3 ms; Rechte laut Test `uid 501, folder 0700, socket 0600`. J34-mac (`lsof -nP -i -a -p <pid>` für Programm, Beispielserver und Testprozess mit dem Kanal): je `net=0`, `lsof` gibt nichts aus. Kontrolle, dass `lsof` Verbindungen sieht: ein Python-Prozess mit TCP-Listener auf 127.0.0.1 erscheint mit einer Zeile `TCP 127.0.0.1:<port> (LISTEN)`.
+
+### Gegenproben
+
+Je eine Änderung in `src/socket.rs` bzw. `src/socket_security.rs`, `cargo test -p kb-mcp --locked --no-fail-fast --lib --test socket`, danach zurückgenommen (Dateien gegen eine Sicherung verglichen):
+
+| Nr. | Änderung | Rot |
+|---|---|---|
+| G1 | Socket `0666` statt `0600` | `j21_mac_rights_of_folder_and_socket`, `…_four_connections_…`, `…_orphaned_socket_file_is_replaced` |
+| G2 | `check_peer_owner` besteht immer | Unit-Test `j21_mac_channel_refuses_a_process_of_another_user`, `j21_mac_owner_check`, `j21_mac_bridge_refuses_a_server_of_another_user` |
+| G3 | Rechte des vorhandenen Ordners nicht geprüft | `j21_mac_folder_with_other_rights_is_refused` |
+| G4 | Grenze 104 statt 103 Byte | `j21_mac_path_length` (bei 104 Byte scheitert erst `bind` mit der Meldung von `std` ohne Länge) |
+| G5 | verwaiste Datei nicht ersetzt | `j21_mac_orphaned_socket_file_is_replaced` |
+| G6 | Socket-Datei beim Ende nicht entfernt | `…_rights_of_folder_and_socket`, `…_four_connections_…`, `…_orphaned_…` |
+| G7 | `metadata` statt `symlink_metadata` (Link als Ordner) | `j21_mac_folder_with_other_rights_is_refused` |
+| G8 | neuer Ordner mit `0755` | 8 Tests in `tests/socket.rs` und der Unit-Test (der Kanal öffnet nicht mehr) |
+| G9 | Längenprüfung entfernt | `j21_mac_path_length` |
+| G10 | antwortender Server wird ersetzt statt `AddrInUse` | `j21_mac_answering_server_is_a_clear_error` |
+
+Zwei Tests hingen bei den Gegenproben, statt rot zu werden (G3, G7: der Kanal öffnete und lief ohne Token weiter; G8: Verbindungsschleife des Unit-Tests ohne Frist). Beide haben jetzt eine Frist von 5 s (`refused` in `tests/socket.rs`, Schleife im Unit-Test), die Gegenproben liefen danach erneut rot durch.
+
+### Schlusslauf
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-mcp --all-targets --all-features --locked --target x86_64-pc-windows-msvc -- -D warnings` | sauber (Windows-Zweig übersetzt, nicht ausgeführt) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | sauber |
+| `cargo test -p kb-mcp --locked` | 86 bestanden, 0 fehlgeschlagen (vorher 66; neu 17 in `tests/socket.rs`, 2 in `tests/stdio.rs`, 1 Unit-Test) |
+| `cargo test --workspace --locked --no-fail-fast` | 971 bestanden, 0 fehlgeschlagen, 4 ignoriert, 120 Testziele, zweimal; keiner der bekannten Wackler trat auf |
+
+Nicht ausgeführt: die Tests unter Windows auf einem eigenen Rechner; dafür läuft die CI auf `windows-latest`.
+
+### Kriterien
+
+- **F-J1-mac, F-J15-mac, F-J17-mac:** umgesetzt wie oben; Abweichung nur bei der geschätzten Länge des Benutzernamens (35 statt rund 40 Byte).
+- **J21-mac:** alle Teile mit Test, bis auf die Probe mit einem zweiten Benutzerkonto (kein Konto vorhanden; ersetzt durch die simulierte fremde UID an beiden Seiten). `ls -la` macht der Prüfer.
+- **J34-mac:** Laufzeitprobe im Test, Codesuche unverändert (`rg -n "TcpListener|TcpStream|UdpSocket|std::net|tokio::net::(Tcp|Udp)|reqwest|hyper|axum" kb-mcp/src` ohne Treffer).
+- **J44-mac:** offen. Die CI auf `main` läuft noch nur auf `windows-latest` (B1 nicht gemergt); die Kanaltests nach J21-mac laufen dort erst mit dem Mac-Job.
+- **J45-mac:** README beschreibt Socket, Ort, Rechte, UID-Prüfung, Längengrenze und den Pfad im Bundle.
+- **J48-mac:** `rg -n "\bunsafe\b" kb-mcp -g "*.rs"` trifft nur `src/pipe_security.rs`, das unter macOS nicht übersetzt wird; `tests/source.rs` grün.
+- **J04-mac:** nicht Teil von B9 (B17).
