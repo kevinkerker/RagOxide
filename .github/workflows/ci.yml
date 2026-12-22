@@ -46,10 +46,6 @@ jobs:
             echo "kb-core/mock is active in the real app"; exit 1
           fi
 
-      # ui/api/bindings.ts must match the Rust types of app/ (regenerate: pnpm gen:types).
-      - name: generated TypeScript bindings up to date
-        run: cargo test --package ragoxide-app --test bindings
-
       # Stand-in for llama-server in the tests of app/ (F-O14).
       - name: build kb-llm-fake-server
         run: cargo build --package kb-llm --bin kb-llm-fake-server
@@ -58,6 +54,11 @@ jobs:
         run: cargo test --workspace
         env:
           RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server.exe
+
+      # ui/api/bindings.ts must match the Rust types of app/ (regenerate: pnpm gen:types).
+      # After `cargo test`; with the feature it shares the build of the next step.
+      - name: generated TypeScript bindings up to date
+        run: cargo test --package ragoxide-app --features mock-backend --test bindings
 
       # The tests over the Phase 0 backend (F-O1).
       - name: cargo test for the app with mock-backend
