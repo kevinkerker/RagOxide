@@ -3,9 +3,12 @@
 //! Called by [`DoclingParser`](crate::DoclingParser) once per file as
 //! `kb-parse-worker <file> <reply.json> [--trace]`, with the docling.rs settings in its
 //! environment (README, "Worker-Prozess"). The reply goes to a file, not to standard
-//! output, so that anything docling.rs prints cannot mix with it.
+//! output, so that anything docling.rs prints cannot mix with it. Standard input carries
+//! no data: it is the lifeline to the caller, and the worker ends when it ends
+//! ([`EXIT_CALLER_GONE`], ADR 0303).
 
 use std::ffi::OsString;
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -13,6 +16,10 @@ use kb_core::DocumentFormat;
 use serde::{Deserialize, Serialize};
 
 use crate::convert::{self, Converted, Failure};
+
+/// Exit code of a worker whose standard input ended before the reply was written: the
+/// caller is gone (ended, crashed or killed), nobody waits for the reply.
+pub const EXIT_CALLER_GONE: i32 = 3;
 
 /// What the worker writes into its reply file.
 #[derive(Debug, Serialize, Deserialize)]
@@ -27,9 +34,11 @@ pub(crate) enum Reply {
 /// Entry point of the worker binary `kb-parse-worker`.
 ///
 /// Exit code 0 when a reply was written (also for a file that could not be parsed),
-/// 2 for wrong arguments or a reply that could not be written. A crash shows as any
-/// other exit; the parser then reports [`kb_core::Error::Parse`].
+/// 2 for wrong arguments or a reply that could not be written, [`EXIT_CALLER_GONE`] when
+/// standard input ended first. A crash shows as any other exit; the parser then reports
+/// [`kb_core::Error::Parse`].
 pub fn main() -> ExitCode {
+    end_with_caller();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let trace = args.iter().any(|a| a == "--trace");
     let paths: Vec<PathBuf> = args
@@ -68,4 +77,25 @@ pub fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Ends the process with [`EXIT_CALLER_GONE`] as soon as standard input reaches its end
+/// or fails. The caller holds the other end of the pipe for the whole call and never
+/// writes to it; the operating system closes it when the caller ends in any way, also
+/// when it is killed, so the worker does not outlive its caller (ADR 0303, A06-mac). A
+/// thread of its own waits for that, the conversion runs on.
+fn end_with_caller() {
+    std::thread::spawn(|| {
+        let mut stdin = std::io::stdin().lock();
+        let mut buffer = [0u8; 64];
+        loop {
+            match stdin.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        std::process::exit(EXIT_CALLER_GONE);
+    });
 }
