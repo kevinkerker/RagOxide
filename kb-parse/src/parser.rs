@@ -42,10 +42,16 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 /// Prefix of the working folder of a call (`kb-parse-<process id>-<n>`).
 const CALL_PREFIX: &str = "kb-parse-";
 
-/// Marker file in the working folder of a call, held open without sharing while the call
-/// runs. A folder with this file that can be opened exclusively belongs to the package
-/// and to no running call.
+/// Marker file in the working folder of a call, held while the call runs: open without
+/// sharing on Windows, with a lock of the operating system (`File::try_lock`) elsewhere.
+/// A folder with this file that can be opened exclusively belongs to the package and to
+/// no running call.
 const CALL_LOCK: &str = "kb-parse.lock";
+
+/// Name of the marker file outside Windows until it is locked: renamed to [`CALL_LOCK`]
+/// once locked, so that a sweep never finds the marker of a running call unlocked.
+#[cfg(not(windows))]
+const CALL_LOCK_STAGED: &str = "kb-parse.lock.new";
 
 /// File name of the worker program on this platform (`kb-parse-worker.exe` on Windows).
 pub fn worker_file_name() -> String {
@@ -248,7 +254,9 @@ impl DoclingParser {
             .arg(&source.path)
             .arg(&reply_path)
             .current_dir(call)
-            .stdin(Stdio::null())
+            // The worker ends when this pipe ends (ADR 0303): held below for the call, it
+            // is closed by the operating system however this process ends.
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
@@ -283,6 +291,8 @@ impl DoclingParser {
                 format!("cannot start worker {}: {e}", self.config.worker.display()),
             ))
         })?;
+        // Taken out of `child`, since `Child::wait` would close it before waiting.
+        let lifeline = child.stdin.take();
         let mut stdout = child.stdout.take();
         let mut stderr = child.stderr.take();
         let outcome = {
@@ -313,6 +323,7 @@ impl DoclingParser {
             let _ = child.kill().await;
             return Err(Error::Cancelled);
         };
+        drop(lifeline);
         let status = status?;
         let tail = {
             let text = String::from_utf8_lossy(&stderr);
@@ -399,7 +410,15 @@ impl CallDir {
     /// Creates the folder and its marker file.
     fn create(path: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&path)?;
+        #[cfg(windows)]
         let lock = open_exclusive(&path.join(CALL_LOCK), true)?;
+        #[cfg(not(windows))]
+        let lock = {
+            let staged = path.join(CALL_LOCK_STAGED);
+            let lock = open_exclusive(&staged, true)?;
+            std::fs::rename(&staged, path.join(CALL_LOCK))?;
+            lock
+        };
         Ok(Self {
             path,
             lock: Some(lock),
@@ -440,7 +459,9 @@ impl Drop for CallDir {
 }
 
 /// Opens (and with `create` creates) a file for writing without sharing it: on Windows no
-/// other handle may open it while this one is open.
+/// other handle may open it while this one is open; elsewhere the file is locked
+/// (`File::try_lock`, a lock of the operating system that ends with the handle or the
+/// process), and opening fails while another handle holds the lock, in this process too.
 fn open_exclusive(path: &Path, create: bool) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(create).truncate(false);
@@ -449,13 +470,12 @@ fn open_exclusive(path: &Path, create: bool) -> std::io::Result<std::fs::File> {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(0);
     }
-    options.open(path)
+    let file = options.open(path)?;
+    #[cfg(not(windows))]
+    file.try_lock()?;
+    Ok(file)
 }
 
-/// Removes the working folders that earlier runs left behind (a process that ended
-/// during a call): folders in `work_dir` named `kb-parse-…` with the marker file of the
-/// package that no running call holds open. Only on Windows, where an open marker file
-/// cannot be opened a second time; folders without the marker are never touched.
 /// Whether `name` is the name of a call's working folder: `kb-parse-<digits>-<digits>`.
 fn is_call_name(name: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -464,10 +484,11 @@ fn is_call_name(name: &str) -> bool {
         .is_some_and(|(pid, n)| digits(pid) && digits(n))
 }
 
+/// Removes the working folders that earlier runs left behind (a process that ended
+/// during a call): folders in `work_dir` named `kb-parse-…` with the marker file of the
+/// package that no running call holds ([`open_exclusive`]); folders without the marker are
+/// never touched.
 fn sweep(work_dir: &Path) {
-    if !cfg!(windows) {
-        return;
-    }
     let Ok(entries) = std::fs::read_dir(work_dir) else {
         return;
     };

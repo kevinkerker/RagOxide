@@ -105,16 +105,19 @@ pub fn notice(text: &str) {
 
 /// The model directory in the layout of the contract (`<dir>/<id>/<path>`), built from
 /// the release copy named by `RAGOXIDE_TEST_MODELS_DIR` with one directory junction per
-/// parser entry; `None` if the variable is not set (the caller reports the skip).
+/// parser entry (a symbolic link outside Windows); `None` if the variable is not set (the caller reports the skip).
 pub fn model_dir() -> Option<PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     let dir = DIR.get_or_init(|| {
-        // In the form `cmd` takes in any spelling: `\` as separator, no trailing separator
-        // (`cmd` reads an unquoted `/name` as a switch).
         let release = std::path::absolute(PathBuf::from(std::env::var_os(MODELS_VAR)?))
             .expect("absolute path");
-        let release = release.to_string_lossy().replace('/', "\\");
-        let release = PathBuf::from(release.trim_end_matches('\\'));
+        // In the form `cmd` takes in any spelling: `\` as separator, no trailing separator
+        // (`cmd` reads an unquoted `/name` as a switch).
+        #[cfg(windows)]
+        let release = {
+            let release = release.to_string_lossy().replace('/', "\\");
+            PathBuf::from(release.trim_end_matches('\\'))
+        };
         let dir = temp_dir("models");
         let manifest = manifest();
         for role in PARSER_ROLES {
@@ -122,16 +125,22 @@ pub fn model_dir() -> Option<PathBuf> {
                 .select(role, HardwareTier::Supported)
                 .expect("parser entry in models.toml");
             let link = dir.join(&entry.id);
-            let status = std::process::Command::new("cmd")
-                .arg("/C")
-                .arg("mklink")
-                .arg("/J")
-                .arg(&link)
-                .arg(&release)
-                .stdout(std::process::Stdio::null())
-                .status()
-                .expect("mklink");
-            assert!(status.success(), "mklink /J {}", link.display());
+            // Outside Windows a symbolic link does the same.
+            #[cfg(not(windows))]
+            std::os::unix::fs::symlink(&release, &link).expect("symlink");
+            #[cfg(windows)]
+            {
+                let status = std::process::Command::new("cmd")
+                    .arg("/C")
+                    .arg("mklink")
+                    .arg("/J")
+                    .arg(&link)
+                    .arg(&release)
+                    .stdout(std::process::Stdio::null())
+                    .status()
+                    .expect("mklink");
+                assert!(status.success(), "mklink /J {}", link.display());
+            }
         }
         Some(dir)
     });
