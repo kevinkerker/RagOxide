@@ -23,6 +23,46 @@ pub const LOGS_DIR: &str = "logs";
 /// Folder of `llama-server` and its libraries next to the program (F-O7).
 pub const LLAMA_SERVER_DIR: &str = "llama-server";
 
+/// Longest path in characters the model hub accepts for a model file and its partial file
+/// (`kb-hub`, F-D6; on Windows the limit of Win32 paths for the runtimes).
+pub const MAX_PATH_CHARS: usize = 259;
+
+/// Folder of the partial files of the model hub below the model folder (`kb-hub`).
+pub const PARTIAL_DIR: &str = "partial files";
+
+/// Length of `path` in characters as the model hub counts them: UTF-16 code units on
+/// Windows, characters elsewhere.
+pub fn path_chars(path: &Path) -> usize {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        path.as_os_str().encode_wide().count()
+    }
+    #[cfg(not(windows))]
+    {
+        path.as_os_str().to_string_lossy().chars().count()
+    }
+}
+
+/// The longest data folder (absolute, in characters) below which every model file of
+/// `manifest` and its partial file `<data>/models/partial files/<id>/<path>` stays within
+/// [`MAX_PATH_CHARS`] (O40). Paths are counted with one separator per level.
+pub fn max_data_dir_chars(manifest: &kb_core::ModelManifest) -> usize {
+    let longest = manifest
+        .models
+        .iter()
+        .flat_map(|model| {
+            model
+                .files
+                .iter()
+                .map(move |file| model.id.chars().count() + 1 + file.path.chars().count())
+        })
+        .max()
+        .unwrap_or(0);
+    let below = 1 + MODELS_DIR.len() + 1 + PARTIAL_DIR.chars().count() + 1 + longest;
+    MAX_PATH_CHARS.saturating_sub(below)
+}
+
 /// The files and folders of the app below one data folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
@@ -112,6 +152,18 @@ mod tests {
         }
         // The parser's working folder shares the drive (and the parent) of the models.
         assert_eq!(paths.work_dir.parent(), paths.models_dir.parent());
+    }
+
+    #[test]
+    fn the_longest_data_folder_of_the_manifest_of_the_app() {
+        let manifest = kb_core::ModelManifest::from_toml_str(crate::wiring::MODELS_TOML).unwrap();
+        let max = max_data_dir_chars(&manifest);
+        // The longest file of models.toml decides; the value is named in the report.
+        assert!(max > 100 && max < MAX_PATH_CHARS, "{max}");
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!("größte zulässige Länge des Datenordners: {max} Zeichen\n"),
+        );
     }
 
     #[test]

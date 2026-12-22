@@ -25,11 +25,13 @@ Das Fenster erscheint sofort: `setup` startet die Verdrahtung im Hintergrund, un
 
 `lazy.rs`: Embedder, Zähler, Chunker und Reranker werden erst beim ersten Aufruf gebaut, der sie braucht. Vorher prüft `OnnxLoader::check` über `ModelHub::missing`, ob die Dateien bereitliegen; sonst endet der Aufruf mit `model_missing`. Gebaut wird auf einem blockierenden Thread, bei gleichzeitigen ersten Aufrufen einmal. Nach `provide_models` wirkt das ohne Neustart.
 
-Embedder und Reranker werden je für sich fallen gelassen, wenn sie `DEFAULT_IDLE_UNLOAD` (5 Minuten) nicht benutzt wurden; das Fallenlassen läuft auf einem blockierenden Thread. Als Nutzung zählen laufende Aufrufe und das Umwandeln einer Datei beim Einlesen (der Parser hält den Embedder, weil das Einbetten folgt). Der nächste Aufruf lädt neu; nach einer Pause wartet die erste Suche also auf das Laden (C misst 1,5 bis 3,5 s für den Embedder, 2,3 bis 4,3 s für den Reranker). Zähler und Chunker bleiben nach dem ersten Bau; sie halten den Tokenizer des Embedders (rund 32 MB).
+Embedder und Reranker werden je für sich fallen gelassen, wenn sie `DEFAULT_IDLE_UNLOAD` (5 Minuten) nicht benutzt wurden; das Fallenlassen läuft auf einem blockierenden Thread. Als Nutzung zählen laufende Aufrufe sowie das Umwandeln und Zerlegen einer Datei beim Einlesen (Parser und Chunker halten den Embedder, weil das Einbetten folgt). Der nächste Aufruf lädt neu; nach einer Pause wartet die erste Suche also auf das Laden (C misst 1,5 bis 3,5 s für den Embedder, 2,3 bis 4,3 s für den Reranker). Zähler und Chunker bleiben nach dem ersten Bau; sie halten den Tokenizer des Embedders (rund 32 MB).
 
 ## Fehler beim Start (F-O5)
 
-`start_error.rs`: Datenordner nicht anlegbar, Platte voll, Datenbank in Benutzung (`ResourceBusy`), aus neuerer Version, schreibgeschützt oder unlesbar, Index unlesbar, Konfiguration defekt. Die App zeigt einen nativen Dialog (Texte in `src/i18n.json`, Sprache aus `LC_ALL`, `LC_MESSAGES` oder `LANG`, sonst Deutsch) und endet mit einem Code je Fehler (10 bis 17), ohne Dateien zu ändern. Ein Index in anderem Format oder mit anderem Embedding beendet den Start nicht: Der Ordner wird zu `index.old-<Sekunden>` umbenannt, ein neuer Index angelegt, alle Dokumente auf `Queued` gesetzt (die Überwachung liest sie neu ein), und ein Hinweis erscheint. Fehlen `llama-server` oder der Worker, startet die App; die Frage endet mit `generator`, die Datei mit `parse`.
+`start_error.rs`: Datenordner nicht anlegbar oder sein Pfad zu lang, Platte voll, Datenbank in Benutzung (`ResourceBusy`), aus neuerer Version, schreibgeschützt oder unlesbar, Index unlesbar, Konfiguration defekt. Die App zeigt einen nativen Dialog (Texte in `src/i18n.json`) in der Sprache der Einstellungen, wenn der Speicher schon offen war, sonst in der Sprache des Systems (`sys-locale`: unter macOS die erste bevorzugte Sprache, auch beim Start aus Finder oder Dock; unter Windows das Gebietsschema des Benutzers; Englisch für `en…`, sonst Deutsch). Danach endet sie mit einem Code je Fehler (10 bis 18), ohne Dateien zu ändern (das Protokoll unter `logs/` ausgenommen). Ein Index in anderem Format oder mit anderem Embedding beendet den Start nicht: Der Ordner wird zu `index.old-<Sekunden>` umbenannt, ein neuer Index angelegt, alle Dokumente auf `Queued` gesetzt (die Überwachung liest sie neu ein), und ein Hinweis erscheint. Fehlen `llama-server` oder der Worker, startet die App; die Frage endet mit `generator`, die Datei mit `parse` (`IngestionParser` prüft den Worker vor jedem Aufruf, weil `kb-parse` ein nicht startbares Programm als `io` meldet).
+
+Pfadlänge (O40): Die Modellverwaltung nimmt nur Modelldateien und Teil-Dateien an, deren Pfad `<Daten>/models/partial files/<id>/<path>` höchstens 259 Zeichen hat. Die App prüft vor dem Anlegen von Ordnern, ob der Datenordner dafür kurz genug ist (`paths::max_data_dir_chars`), und endet sonst mit eigener Meldung samt größter Länge (Code 18). Mit dem heutigen `models.toml` sind das 183 Zeichen.
 
 ## Pfade (F-O6)
 
@@ -49,7 +51,7 @@ Beim Ende der Ereignisschleife (`RunEvent::Exit`: letztes Fenster geschlossen, �
 
 ## Anbieter für rustls (ADR 0266)
 
-`install_crypto_provider` setzt beim Start `aws-lc-rs` als Standard; im Programm stehen `ring` (über `kb-index`) und `aws-lc-rs` (über `kb-hub`).
+`install_crypto_provider` setzt `aws-lc-rs` als Standard, als erster Schritt von `wiring::wire` (der Start der App), bevor Modellverwaltung oder Index TLS nutzen; im Programm stehen `ring` (über `kb-index`) und `aws-lc-rs` (über `kb-hub`).
 
 ## Protokoll (ADR 0247)
 
@@ -61,19 +63,21 @@ Beim Ende der Ereignisschleife (`RunEvent::Exit`: letztes Fenster geschlossen, �
 
 ## Tests
 
-- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
+- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
 - `cargo test -p ragoxide-app --features mock-backend`: zusätzlich das Phase-0-Backend und das Beenden.
 - Ersatzserver (F-O14): `cargo build -p kb-llm --bin kb-llm-fake-server`, dann `RAGOXIDE_TEST_FAKE_LLAMA_SERVER=<target>/debug/kb-llm-fake-server[.exe]`. Ohne die Variable melden die betroffenen Teile „übersprungen“.
+- Parse-Worker: `cargo build -p kb-parse --bin kb-parse-worker`, dann `RAGOXIDE_TEST_PARSE_WORKER=<target>/debug/kb-parse-worker[.exe]` für den Test des Neu-Einlesens nach dem Neuaufbau des Index.
 - Testmodelle: die kleinen Modelle aus `kb-models/testdata/models` unter den Kennungen der echten Modelle, in einem Testmanifest mit berechneten Prüfsummen.
 
 ## Abhängigkeiten
 
 | Crate | Version | Zweck | Lizenz |
 |---|---|---|---|
-| `kb-chunk`, `kb-hub`, `kb-index`, `kb-ingest`, `kb-llm`, `kb-models`, `kb-parse`, `kb-rag`, `kb-store` | Workspace | Verdrahtung | FSL-1.1-ALv2 |
+| `kb-chunk`, `kb-hub`, `kb-index`, `kb-ingest`, `kb-llm`, `kb-models`, `kb-parse` (ohne Feature `docling`, ADR 0312), `kb-rag`, `kb-store` | Workspace | Verdrahtung | FSL-1.1-ALv2 |
 | `tauri-plugin-single-instance` | =2.5.5 | Einzelinstanz | Apache-2.0 OR MIT |
 | `tokio` | =1.54.1 | Laden, Entladen, Warten auf die Verdrahtung | MIT |
 | `rustls` | =0.23.46 | Anbieter beim Start | Apache-2.0 OR ISC OR MIT |
+| `sys-locale` | =0.3.2 | Sprache des Systems für den Startdialog | MIT OR Apache-2.0 |
 | `tempfile` (dev) | =3.27.0 | Testordner | Apache-2.0 OR MIT |
 | `sha2` (dev) | 0.10.9 (Workspace) | Prüfsummen im Testmanifest | Apache-2.0 OR MIT |
 

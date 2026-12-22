@@ -39,21 +39,27 @@ jobs:
       - name: cargo clippy for the real app (without mock-backend)
         run: cargo clippy --package ragoxide-app --all-targets -- -D warnings
 
-      - name: no mock of kb-core in the real app
+      - name: no mock of kb-core and no docling.rs in the real app
         shell: bash
         run: |
           if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
             echo "kb-core/mock is active in the real app"; exit 1
+          fi
+          # Only the parse worker converts: no docling.rs in the app (ADR 0312, O12).
+          if cargo tree --package ragoxide-app --edges normal --invert docling-pdf > /dev/null 2>&1; then
+            echo "docling-pdf is linked into the app"; exit 1
           fi
 
       # Stand-in for llama-server in the tests of app/ (F-O14).
       - name: build kb-llm-fake-server
         run: cargo build --package kb-llm --bin kb-llm-fake-server
 
+      # The parse worker comes from this run itself (the tests of kb-parse need it).
       - name: cargo test
         run: cargo test --workspace
         env:
           RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server.exe
+          RAGOXIDE_TEST_PARSE_WORKER: ${{ github.workspace }}/target/debug/kb-parse-worker.exe
 
       # The tests over the Phase 0 backend (F-O1) and the check that ui/api/bindings.ts
       # matches the Rust types of app/ (regenerate: pnpm gen:types). In the workspace with

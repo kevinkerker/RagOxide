@@ -449,6 +449,8 @@ struct LazyChunker(Arc<LazyModels>);
 impl Chunker for LazyChunker {
     async fn chunk(&self, document: &Document) -> Result<Vec<Chunk>> {
         let models = &self.0;
+        // Embedding follows the chunking of a file: the embedder counts as in use.
+        let _use = models.hold_embedder();
         let chunker = models
             .chunker
             .get_or_try_init(|| async {

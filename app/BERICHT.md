@@ -8,6 +8,29 @@ Gebaut wurde die Verdrahtung nach F-O1 bis F-O9 mit Tests. Während des Baus kam
 
 Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und deshalb echt, Antworten (I) als Platzhalter `PendingAnswerer`. Nach dem Merge von I nach `main` (b26fd4f) hat der Koordinator den Austausch freigegeben, soweit die Abnahme ihn zulässt: ADR 0238 setzt Stufe 2 nach dem Zusammenführen von H und I an, und O14 verlangt ab Stufe 2 keine Platzhalter mehr. `origin/main` ist gemergt, `RagAnswerer` verdrahtet, `pending.rs` entfernt. Die Verdrahtung ist damit Stufe 2; die Kriterien mit [Stufe 2] sind deshalb nicht automatisch erfüllt, sondern hier je Kriterium bewertet.
 
+## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
+
+`origin/main` mit ADR 0312 (8f9a4aa) gemergt. Je Punkt:
+
+| Punkt | Stand | Nachweis und Gegenprobe |
+|---|---|---|
+| 1 O10 Worker | erledigt | `IngestionParser` meldet einen fehlenden Worker als `parse`; Test `a_missing_parse_worker_fails_the_file_with_parse`; ohne die Prüfung rot mit `Io` |
+| 2 O10/F-O5-mac Sprache | erledigt | Einstellungen, sonst `sys-locale` (macOS: CFLocale, unabhängig von `LANG`); Tests in `tests/ingestion.rs` und `start_error.rs`; ohne Lesen der Einstellungen rot |
+| 3 O12 | erledigt | Feature `docling` in `kb-parse` (ADR 0312), App ohne es; `cargo tree … -i docling-pdf` leer; Prüfung in der CI |
+| 4 O40 | erledigt | Prüfung vor dem Anlegen von Ordnern, Code 18, Meldung mit größter Länge (183 Zeichen); Test mit `max + 1` und `max`; ohne die Prüfung rot |
+| 5 O51 | erledigt | Aufruf in `wire`, Test über `wire`; ohne den Aufruf rot |
+| 6 Testlücken | erledigt | H1: Ticks je Abschnitt, Modellverwaltung direkt gebaut → rot. H2: `the_end_frees_the_store_off_the_executor_thread` (Laufzeit mit einem Thread, Speicher mit Kennung des Threads beim Fallenlassen; beim Beenden und nach einem Startfehler): `drop(self)` statt `spawn_blocking` → rot, ebenso im Fehlerpfad. H3: `parsing_for_ingestion_keeps_the_embedder`, ohne Halt → rot; dazu hält der Chunker. H4: `after_rebuilding_the_index_every_document_is_read_in_again` mit echtem Worker (`RAGOXIDE_TEST_PARSE_WORKER`, in der CI gesetzt), ohne `requeue_all` → rot |
+| 7 O01 todo | erledigt | Vermerk bei O01; keine weiteren Commits an `docs/todo.md` |
+
+## Vorschläge für docs/todo.md
+
+Nicht committet (Punkt 7):
+
+- Paket O, Eintrag vom 2026-12-22: „Anträge aus dem Bericht: `kb-parse` ohne docling.rs“ ist mit ADR 0312 und der Nacharbeit erledigt; ADR 0312 wartet auf die Bestätigung des Inhabers.
+- Neuer Flake (Prüfung H6): `kb-models`, `construction::files_are_loaded_once_when_built` scheiterte einmal im vollen Lauf (gekürzter Pfad `tiny-embedd/…`).
+- Hinweis an D: Die Datei `<Teil-Datei> sha256` neben einer Teil-Datei ist 7 Zeichen länger als die Teil-Datei, `check_paths` prüft sie nicht.
+- Abnahme O10: Das Protokoll unter `logs/` ist bei „keine geänderte Datei“ ausgenommen (Prüfung H7).
+
 ## Was gebaut wurde
 
 | Datei | Inhalt |
@@ -28,6 +51,7 @@ Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und de
 
 - `Cargo.lock`: neue Kanten von `ragoxide-app` (darunter `kb-rag` nach dem Merge) und das neue Paket `tauri-plugin-single-instance` 2.5.5; sonst nur, was der Merge von `main` mitbringt.
 - `.github/workflows/ci.yml` zusätzlich: `protoc` im UI-Job, weil der Schritt „app with embedded interface“ die App jetzt samt Index baut (erster CI-Lauf 51029745155 scheiterte dort).
+- `kb-parse/` (ADR 0312, Freigabe durch den Koordinator): Feature `docling` (Standard an) in `Cargo.toml`, dazu `optional` an docling.rs und den nur von der Umwandlung genutzten Crates, `required-features` an den beiden Programmen und den vier Testprogrammen; `#[cfg(feature = "docling")]` in `src/convert/mod.rs` und `src/worker.rs`; ein Absatz im README. Kein Testcode geändert.
 - `.github/workflows/ci.yml`: Clippy für `app` ohne Feature, Prüfung „kein `kb-core/mock` im echten Bau“ (`cargo tree`), Bau von `kb-llm-fake-server` und Variable `RAGOXIDE_TEST_FAKE_LLAMA_SERVER` für `cargo test`, Test von `app` mit `mock-backend`.
 - `ui/api/bindings.ts` (ADR 0250 c): neu erzeugt nach dem geänderten Kommentar (O06), zwei Zeilen.
 - `ui/api/index.ts` und `ui/vite.config.ts` (ADR 0250 b): Konstante `__RAGOXIDE_MOCK_BACKEND__`; im Bundle der Tauri-CLI (`TAURI_ENV_PLATFORM`) fehlt das Mock-Backend, Mock-Module gelten als frei von Nebenwirkungen. Gemessen: `index-*.js` 428,77 kB (gzip 131,85) mit Mock, 370,83 kB (gzip 114,65) ohne; die Fixture-Texte (`Jedes Gerät wird mindestens …`) fehlen im Bundle ohne Mock. Erster Ansatz (ohne Mock bei jedem `vite build`) brach `viewer/e2e/bundle.spec.ts`, der das gebaute Bundle mit Mock im Browser prüft; daher die Bedingung über die Tauri-CLI. Konflikt mit M in `vite.config.ts` möglich (W13 in der Abnahme von M).
@@ -39,6 +63,7 @@ Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und de
 | `tauri-plugin-single-instance` | =2.5.5 | Einzelinstanz (ADR 0246) | Apache-2.0 OR MIT |
 | `tokio` | =1.54.1 | Laden, Entladen, Warten | MIT |
 | `rustls` | =0.23.46, Feature `aws_lc_rs` | Anbieter beim Start | Apache-2.0 OR ISC OR MIT |
+| `sys-locale` | =0.3.2 | Sprache des Systems für den Startdialog (Nacharbeit 1) | MIT OR Apache-2.0 |
 | `tempfile` (dev) | =3.27.0 | Testordner | Apache-2.0 OR MIT |
 | `sha2` (dev) | 0.10.9 | Prüfsummen im Testmanifest | Apache-2.0 OR MIT |
 
@@ -79,18 +104,18 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 
 | Kriterium | Stand | Nachweis / Grund |
 |---|---|---|
-| O01 | erfüllt | Abschnitt „Änderungen außerhalb von app/“ |
+| O01 | erfüllt mit Vermerk | Abschnitt „Änderungen außerhalb von app/“. Die zwei Commits an `docs/todo.md` (f1d123d, de5f953) verstoßen gegen „Verzeichnis“; sie bleiben nach Vorgabe des Koordinators stehen, künftige todo-Änderungen nennt der Bericht nur (Abschnitt „Vorschläge für docs/todo.md“) |
 | O02 | teilweise | `cargo tree --package ragoxide-app --edges normal,features --invert kb-core`: nur `default`, `ts`; mit `--features mock-backend` zusätzlich `mock` (Gegenprobe). Alte Tests in `tests/backend.rs` (25) mit Feature grün, unverändert. Prüfung der Programmdateien des Installers: wartet auf ADR |
 | O03 | erfüllt | Tabelle oben, `cargo deny check` grün |
 | O04 | erfüllt | keine Modellnamen, Prüfsummen oder Archivnamen in `app/src/`; `MODELS_TOML` per `include_str!` |
-| O05 | erfüllt | `tests/lazy.rs`: `loading_does_not_block_the_only_executor_thread_and_builds_once` (Laufzeit mit einem Thread, Bau blockiert 300 ms, Ticker läuft weiter), `the_wiring_runs_beside_other_work_on_one_thread` (blockierende Modellverwaltung und langsamer Speicher, 280 Ticks in 1,9 s). Gegenprobe: `spawn_blocking` in `Slot::acquire` durch direkten Aufruf ersetzt → „only 0 ticks during 300ms of building“, rot |
+| O05 | erfüllt | `tests/lazy.rs`: `loading_does_not_block_the_only_executor_thread_and_builds_once` (Bau der Modelle) und `the_wiring_runs_beside_other_work_on_one_thread`, der seit der Nacharbeit die Ticks je Abschnitt zählt: 41 während des blockierenden Baus der Modellverwaltung, 40 während des langsamen Öffnens des Speichers (je 300 ms, Schwelle 20). Gegenproben: `spawn_blocking` in `Slot::acquire` entfernt → „only 0 ticks during 300ms of building“; Modellverwaltung direkt gebaut (G08 der Prüfung) → „only 0 ticks while the hub was built“. Freigabe des Speichers siehe F-O9 unten |
 | O06 | erfüllt | Kommentar in `commands.rs`, Bindings neu erzeugt, `tests/bindings.rs` grün |
 | O07 | erfüllt | `wiring.rs`; `cargo tree -p ragoxide-app` nennt `kb-store`, `kb-index`, `kb-parse`, `kb-chunk`, `kb-models`, `kb-hub`, `kb-llm`, `kb-ingest`, `kb-rag`; Test `the_app_starts_without_models_and_loads_them_after_providing` baut das Backend in einem leeren Datenordner mit Testmodellen, Testmanifest und Ersatzserver |
 | O08 | teilweise | Befehle warten und antworten danach (`tests/lazy.rs`, `tests/shutdown.rs`, `BackendSlot`); Fenster vor dem Öffnen von Speicher und Index durch Aufbau (`setup` startet nur einen Task). Zeitmessung Start bis Fenster: offen (braucht gebaute App, Messung auf dem Referenzgerät) |
 | O09 | erfüllt | gleicher Test: ohne Modelle `models_ready` falsch, Bibliothek, Umfang und Einstellungen gehen, nichts gebaut; `model_missing` vor dem Bereitstellen; nach `provide_models(fast)` aus dem Offline-Paket laden Embedder, Zähler und Reranker ohne Neustart. Suchen und Fragen nach dem Bereitstellen ohne Neustart: im selben Test (leere Bibliothek, `search` leer, `ask` mit `no_sources`); Einlesen echter Dateien braucht den Worker (Variablen) und ist offen |
-| O10 | erfüllt bis auf Dialog | `tests/wiring.rs`: neuere Datenbank, schreibgeschützt, Datenordner nicht anlegbar, Index unlesbar → eigene Art, Code ≠ 0, Prüfsummen aller Dateien vorher = nachher; fehlender `llama-server` → `generator`, App startet. `EmbeddingMismatch` (Stufe 2 laut Abnahme, hier gebaut, weil H da ist): alter Ordner umbenannt und unverändert, neuer Index, Hinweis. Nicht geprüft: das Neu-Einlesen aller Dokumente nach dem Umbenennen (Code: `requeue_all`), der native Dialog und der Ausgangscode des Prozesses (brauchen die laufende App) |
+| O10 | erfüllt bis auf Dialog und Ausgangscode des Prozesses | `tests/wiring.rs`: neuere Datenbank, schreibgeschützt, Datenordner nicht anlegbar, Index unlesbar → eigene Art, Code ≠ 0, Prüfsummen vorher = nachher; fehlender `llama-server` → `generator`. Fehlender Worker → `parse` (`tests/ingestion.rs::a_missing_parse_worker_fails_the_file_with_parse`; Gegenprobe ohne die Prüfung in `IngestionParser`: rot mit `Io`, „cannot start worker“). Sprache des Dialogs: Einstellungen, wenn der Speicher offen war, sonst Sprache des Systems über `sys-locale` (`the_start_dialog_speaks_the_language_of_the_settings`, Unit-Tests in `start_error.rs`; Gegenprobe ohne Lesen der Einstellungen: rot, `None`). `EmbeddingMismatch`: umbenannt, neuer Index, Hinweis, und das Dokument wird neu eingelesen und ist im neuen Index auffindbar (`after_rebuilding_the_index_every_document_is_read_in_again` mit echtem Worker; Gegenprobe ohne `requeue_all`: rot, `Unchanged`). Nicht geprüft: der native Dialog und der Ausgangscode des laufenden Prozesses (gebaute App, B13) |
 | O11 | teilweise | Ordner nach F-O6 im Test; Temp-Ordner und Programmordner nach einem Lauf: offen (gebaute App) |
-| O12 | offen sonst | `cargo tree -p ragoxide-app -e normal -i docling-pdf` und `-i ort`: Die App bindet über die Bibliothek `kb-parse` docling.rs samt `docling-pdf` und `docling-onnx` ein, obwohl nur der Worker sie aufruft. Antrag an A unten. Test der Reihenfolgen: Stufe 2 |
+| O12 | erfüllt im Code und Baum (Test mit PDF offen) | Nach ADR 0312: `kb-parse` hat das Feature `docling` (Standard an), die App bindet `kb-parse` mit `default-features = false`. `cargo tree -p ragoxide-app -e normal -i docling-pdf`: „did not match any packages“ (leer); `-i ort` nennt nur noch `kb-models`. Gegenprobe: `cargo tree -p kb-parse -e normal -i docling-pdf` zeigt es. Die CI prüft das im Schritt „no mock of kb-core and no docling.rs in the real app“. Tests von A unverändert und grün (Workspace-Lauf). Test der Reihenfolgen mit PDF braucht echte Parser-Modelle |
 | O13 | teilweise | Konstante `MAX_THREADS` = 8, README; Last bei gleichzeitigem Einlesen und Antworten: Stufe 2 |
 | O14 | erfüllt (Stufe 2) | keine Platzhalter mehr im Code (`pending.rs` entfernt); in Stufe 1 endete `search` mit `config` und „answering is not wired yet“ (Test in f1d0edd). Vor dem Bereitstellen enden `search` und `ask` jetzt mit `model_missing` (Test) |
 | O15 | teilweise | Plugin als erstes registriert, Ausgangscode 0 aus dem Quelltext des Plugins; Test mit zwei Prozessen: offen (gebaute App) |
@@ -98,21 +123,21 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 | O17 | offen: Windows | Weg im Code: tao wandelt `WM_ENDSESSION` in das Ende der Ereignisschleife, die App beendet in `RunEvent::Exit`. Auf macOS gilt O17-mac (Beenden-Aufforderung → `ExitRequested` → `Exit`), ungeprüft |
 | O18 | offen: Windows | Job-Objekt nach F-O10 nicht gebaut (Windows-Anpassung, zurückgestellt); macOS nach F-O10-mac über F und A |
 | O19, O20, O48 | offen | Messkriterien, brauchen gebaute App und Referenzgerät; gemessen nur mit Testmodellen: erstes Laden des Embedders 5 bis 17 ms, erneutes Laden 3 ms (`tests/wiring.rs`, aussagelos für echte Modelle) |
-| O47 | erfüllt | `tests/lazy.rs`: getrenntes Entladen (Aufrufe nur des Embedders halten den Reranker nicht), laufender Aufruf und `hold_embedder` verhindern es, erneutes Laden mit gleichem Ergebnis, gleichzeitige Aufrufe bauen einmal (beim ersten Laden und nach dem Entladen), Laufzeit mit einem Thread; `tests/wiring.rs::models_unload_when_idle_and_load_again` mit echten Hüllen und Testmodellen. Standard 5 Minuten als `DEFAULT_IDLE_UNLOAD`. Laufender Abgleich zählt über den Parser (Datei in Umwandlung) und über die Aufrufe des Embedders, nicht über den ganzen Abgleich |
+| O47 | erfüllt | `tests/lazy.rs`: getrenntes Entladen (Aufrufe nur des Embedders halten den Reranker nicht), laufender Aufruf und `hold_embedder` verhindern es, erneutes Laden mit gleichem Ergebnis, gleichzeitige Aufrufe bauen einmal (beim ersten Laden und nach dem Entladen), Laufzeit mit einem Thread; `tests/wiring.rs::models_unload_when_idle_and_load_again` mit echten Hüllen. Seit der Nacharbeit: `parsing_for_ingestion_keeps_the_embedder` (der Parser hält den Embedder während der Umwandlung; Gegenprobe ohne `hold_embedder` im Parser: rot), und der Chunker hält ihn ebenfalls, sodass zwischen Umwandeln und Einbetten keine Lücke bleibt. Standard 5 Minuten als `DEFAULT_IDLE_UNLOAD` |
 | O21 bis O28, O30, O31, O33, O35, O37, O38, O41 (Release-Workflow), O49, O50 | wartet auf ADR / offen: Windows | Paketierung nicht begonnen |
 | O29 | teilweise | `tests/version.rs`: `tauri.conf.json` = Workspace-Version; Installer und Dateieigenschaften: wartet auf ADR |
 | O32 | erfüllt | kein Updater im Code |
 | O34 | offen | gehört zu Lizenzhinweisen und Paketierung |
 | O36 | erfüllt | `capabilities/default.json` unverändert, `tests/capabilities.rs` grün; das Plugin der Einzelinstanz braucht keine Fähigkeit; CSP unverändert |
 | O39 | offen | braucht echte Modelle (`RAGOXIDE_TEST_APP_MODELS_DIR` u. a.) und den Worker; nicht gebaut |
-| O40 | teilweise | Datenordner `…/Jürgen Müller/Daten der App`: Speicher, Index, Bereitstellen und Ersatzserver mit Modellpfad dort im Test grün. Test zur Grenze von 259 Zeichen: offen; `kb-hub` prüft sie in `layout.rs` (`MAX_PATH_CHARS`), eine eigene Meldung der App fehlt noch |
+| O40 | erfüllt (Teil PDF offen) | Umlaute und Leerzeichen wie bisher. Pfadlänge: `tests/ingestion.rs::a_data_folder_over_the_path_limit_ends_the_start_with_its_own_message` – ein Datenordner von `max + 1` Zeichen endet vor dem Anlegen von Ordnern mit `DataFolderTooLong` (Code 18) und einer Meldung mit der größten Länge; einer von genau `max` Zeichen startet, und die Modellverwaltung nimmt alle Modelldateien an. Gegenprobe ohne die Prüfung: rot („the start must fail“). Größte zulässige Länge des Datenordners mit dem heutigen `models.toml`: 183 Zeichen (`paths::max_data_dir_chars`, Unit-Test). Die Grenze von `kb-hub` gilt auf allen Plattformen (Zeichen, unter Windows UTF-16-Einheiten). Die Datei `<Teil-Datei> sha256` ist 7 Zeichen länger als die Teil-Datei; `kb-hub` prüft sie nicht (Hinweis an D) |
 | O41 (bestehender Workflow) | erfüllt | grün; Clippy für `app` mit (`--all-features`) und ohne Feature, Tests im echten Bau (`cargo test --workspace`) und mit Feature; +5,5 min Wandzeit (Abschnitt CI). Release-Workflow: wartet auf ADR |
 | O42 | erfüllt (macOS) | siehe Prüfläufe |
 | O43 | teilweise | `README.md` für den gebauten Teil; Installer, WebView2, Signatur, Smoke-Test, Handbuch-Hinweise: wartet auf ADR |
 | O44 | dieser Bericht | |
 | O45 | erfüllt | englische Bezeichner, deutsche Doku, keine Rechnerpfade im Repo |
 | O46 | offen | Tor-2-Teil zum Installer wartet auf ADR |
-| O51 | erfüllt | `tests/tls_provider.rs`: nach `install_crypto_provider` baut `ClientConfig::builder()` ohne Anbieter. Gegenprobe als eigener Test `tests/tls_provider_missing.rs`: ohne den Aufruf bricht `builder()` mit einer Panik ab |
+| O51 | erfüllt | Der Aufruf `install_crypto_provider()` steht als Schritt (0) in `wiring::wire`, den der Start der App nutzt (`run` → `start` → `wire`), und nicht mehr in `run`. `tests/tls_provider.rs` startet über `wire` und baut danach `ClientConfig::builder()` ohne Anbieter. Gegenprobe: Aufruf in `wire` entfernt → rot („no default provider after the start: wire must install one“). `tests/tls_provider_missing.rs` zeigt weiter, dass ohne Anbieter eine Panik kommt |
 | O52 | offen | Stufe 2; MCP nicht eingebunden (ADR 0248: Naht in Stufe 1). Die Naht ist der Lebenszyklus in `lib.rs` (Start nach `wire`, Ende in `shutdown`) |
 
 ## Entscheidungen im Bau
@@ -121,13 +146,14 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 - MCP (J ist auf `main`) nicht eingebunden: ADR 0248 und 0284 legen Kanal, Schalter und `set_mcp_enabled` in Stufe 2; die Schnittstelle der App bleibt unverändert (29 Befehle, 6 Ereignisse).
 - Neuaufbau des Index nach `EmbeddingMismatch` schon jetzt (F-O5 nennt ihn Stufe 2), weil mit echtem H ein Abbruch des Starts F-O5 widerspräche. Der Hinweis kommt als nativer Dialog, ohne neues Ereignis.
 - Beenden in `RunEvent::Exit` blockierend auf dem Hauptthread (kein Executor-Thread), höchstens 5 s; deckt Schließen, ⌘Q und unter Windows `WM_ENDSESSION` (tao ruft vor `exit(0)` das Ende der Schleife). Kein `prevent_exit`.
-- Sprache des Startdialogs aus den Locale-Variablen (`LC_ALL`, `LC_MESSAGES`, `LANG`), sonst Deutsch; die Sprache des Systems unter Windows bzw. die Systemsprache von macOS liest die App nicht (F-O5-mac verlangt sie; Nacharbeit, wenn eine Abhängigkeit dafür freigegeben wird).
+- Sprache des Startdialogs: Einstellungen, sonst `sys-locale` (neue Abhängigkeit, MIT OR Apache-2.0), nach F-O5 und F-O5-mac.
+- `install_crypto_provider` nur noch in `wire`; der Bau mit `mock-backend` nutzt kein TLS.
 - Startfehler des Speichers werden am Text von `kb-store` unterschieden (neuere, schreibgeschützte Datenbank, Ordner), weil `kb-core` dafür keine Arten hat (Antrag unten).
 - Ein `MockAnswerer` kommt nie in den echten Bau; die Tests der echten Verdrahtung nutzen eigene Doubles ohne `kb-core/mock`.
 
 ## Kandidaten für Änderungsanträge
 
-1. An A (`kb-parse`): ein Feature, mit dem die Bibliothek ohne docling.rs baut (nur `DoclingParser`, `ParserConfig`, Start des Workers), damit die App `docling-pdf` und `docling-onnx` nicht einbindet (O12).
+1. An A (`kb-parse`): erledigt mit ADR 0312 (vorgeschlagen) in dieser Nacharbeit.
 2. An `kb-core`/G: eigene Arten oder Kennzeichen für „Datenbank aus neuerer Version“ und „schreibgeschützt“, statt der Erkennung am Text.
 3. Aus F-O16 unverändert: Schließen an `Store` und `Index`; „nur kopieren“ an `ModelHub::provide`; Entladen im Vertrag von Embedder und Reranker, falls die Messung O48 zeigt, dass das Fallenlassen den Speicher nicht freigibt.
 

@@ -13,7 +13,7 @@ use kb_core::{
 };
 use ragoxide_app::lazy::{LazyModels, LoadedEmbedder, ModelLoader};
 use ragoxide_app::slot::BackendSlot;
-use ragoxide_app::wiring::{Components, wire};
+use ragoxide_app::wiring::{Components, IngestionParser, wire};
 
 const BUILD_TIME: Duration = Duration::from_millis(300);
 
@@ -231,26 +231,60 @@ fn a_running_call_and_a_use_guard_keep_the_model() {
     });
 }
 
+/// Times at which a task on the same runtime ticked, every 5 ms.
+fn tick_times() -> Arc<std::sync::Mutex<Vec<Instant>>> {
+    let times = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = Arc::clone(&times);
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            record.lock().unwrap().push(Instant::now());
+        }
+    });
+    times
+}
+
+/// Ticks within `window`.
+fn ticks_in(times: &std::sync::Mutex<Vec<Instant>>, window: (Instant, Instant)) -> usize {
+    times
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|t| **t > window.0 && **t < window.1)
+        .count()
+}
+
+type Window = Arc<std::sync::Mutex<Option<(Instant, Instant)>>>;
+
 #[test]
 fn the_wiring_runs_beside_other_work_on_one_thread() {
     let root = tempfile::tempdir().unwrap();
     let models = common::test_models_in(root.path(), 768);
     let data = root.path().join("data");
     one_thread().block_on(async {
-        let ticks = ticker();
+        let times = tick_times();
         let mut components = Components::default();
-        // A model hub whose construction blocks (it runs on a blocking thread) and a
-        // store that takes long to open.
+        // A model hub whose construction blocks the thread it runs on (it must run on a
+        // blocking thread), and a store that takes long to open.
+        let hub_window: Window = Arc::default();
+        let record = Arc::clone(&hub_window);
         let build_hub = Arc::clone(&components.build_hub);
         components.build_hub = Arc::new(move |manifest, dir| {
+            let begun = Instant::now();
             std::thread::sleep(BUILD_TIME);
+            *record.lock().unwrap() = Some((begun, Instant::now()));
             build_hub(manifest, dir)
         });
+        let store_window: Window = Arc::default();
+        let record = Arc::clone(&store_window);
         let open_store = Arc::clone(&components.open_store);
         components.open_store = Arc::new(move |path| {
             let open = Arc::clone(&open_store);
+            let record = Arc::clone(&record);
             Box::pin(async move {
+                let begun = Instant::now();
                 tokio::time::sleep(BUILD_TIME).await;
+                *record.lock().unwrap() = Some((begun, Instant::now()));
                 open(path).await
             })
         });
@@ -261,7 +295,6 @@ fn the_wiring_runs_beside_other_work_on_one_thread() {
             let backend = waiting.wait().await?;
             backend.get_settings().await
         });
-        let begun = Instant::now();
         let wired = wire(
             common::config(&data, &models.manifest, None),
             components,
@@ -269,18 +302,116 @@ fn the_wiring_runs_beside_other_work_on_one_thread() {
         )
         .await
         .unwrap();
-        let took = begun.elapsed();
-        let ticked = ticks.load(Ordering::SeqCst);
+        let during_hub = ticks_in(&times, hub_window.lock().unwrap().unwrap());
+        let during_store = ticks_in(&times, store_window.lock().unwrap().unwrap());
         common::report(&format!(
-            "Verdrahtung mit verzögerten Doubles auf einem Thread: {} ms, {ticked} Ticks",
-            took.as_millis()
+            "Ticks auf einem Thread: {during_hub} während des Baus der Modellverwaltung, {during_store} während des Öffnens des Speichers (je {} ms)",
+            BUILD_TIME.as_millis()
         ));
-        assert!(took >= 2 * BUILD_TIME);
-        assert!(ticked >= 40, "only {ticked} ticks while wiring");
+        // 300 ms at one tick per 5 ms: 60 if nothing blocks the thread.
+        assert!(during_hub >= 20, "only {during_hub} ticks while the hub was built");
+        assert!(during_store >= 20, "only {during_store} ticks while the store opened");
         assert!(!command.is_finished());
         slot.set_ready(wired.backend.clone());
         command.await.unwrap().expect("the waiting command answers");
         slot.stop();
         wired.shutdown().await;
+    });
+}
+
+#[test]
+fn the_end_frees_the_store_off_the_executor_thread() {
+    let root = tempfile::tempdir().unwrap();
+    let models = common::test_models_in(root.path(), 768);
+    let data = root.path().join("data");
+    // On a runtime with one thread, the executor is this thread.
+    let executor = std::thread::current().id();
+    for broken_index in [false, true] {
+        let dropped_on = Arc::new(std::sync::Mutex::new(None));
+        let mut components = Components::default();
+        let open_store = Arc::clone(&components.open_store);
+        let record = Arc::clone(&dropped_on);
+        components.open_store = Arc::new(move |path| {
+            let open = Arc::clone(&open_store);
+            let record = Arc::clone(&record);
+            Box::pin(async move {
+                Ok(Arc::new(common::DropProbe {
+                    inner: open(path).await?,
+                    dropped_on: record,
+                }) as Arc<dyn kb_core::Store>)
+            })
+        });
+        if broken_index {
+            std::fs::write(data.join("index").join(kb_index::META_FILE), b"{ damaged").unwrap();
+        }
+        one_thread().block_on(async {
+            match wire(
+                common::config(&data, &models.manifest, None),
+                components,
+                common::no_events(),
+            )
+            .await
+            {
+                // At the end of the app.
+                Ok(wired) => wired.shutdown().await,
+                // After a failed start: the store was open and is closed again.
+                Err(error) => assert!(broken_index, "{error}"),
+            }
+        });
+        let thread = dropped_on.lock().unwrap().expect("the store was dropped");
+        assert_ne!(
+            thread, executor,
+            "the store was dropped on the executor thread (broken index: {broken_index})"
+        );
+    }
+}
+
+#[test]
+fn parsing_for_ingestion_keeps_the_embedder() {
+    /// A parser that takes long and finds nothing.
+    struct SlowParser;
+
+    #[async_trait]
+    impl kb_core::Parser for SlowParser {
+        async fn parse(
+            &self,
+            _: &kb_core::SourceFile,
+            _: CancellationToken,
+        ) -> Result<kb_core::Document> {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            Err(Error::Parse("nothing".into()))
+        }
+    }
+
+    one_thread().block_on(async {
+        let models = LazyModels::new(
+            DoubleLoader::new(true),
+            space(),
+            false,
+            400,
+            Duration::from_millis(100),
+        );
+        models.embedder().embed_query("Frage").await.unwrap();
+        // Any existing file stands in for the worker program.
+        let worker = std::env::current_exe().unwrap();
+        let parser = IngestionParser::new(Arc::new(SlowParser), Arc::clone(&models), worker);
+        let source: kb_core::SourceFile = serde_json::from_value(serde_json::json!({
+            "document_id": "doc-1",
+            "path": "/Ablage/a.md",
+            "name": "a.md",
+            "content_hash": "0"
+        }))
+        .unwrap();
+        let parsing = tokio::spawn(async move {
+            kb_core::Parser::parse(&parser, &source, CancellationToken::new()).await
+        });
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(
+            models.state().embedder_loaded,
+            "the embedder was unloaded while a file was parsed"
+        );
+        let _ = parsing.await.unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(!models.state().embedder_loaded);
     });
 }

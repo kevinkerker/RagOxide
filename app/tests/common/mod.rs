@@ -247,3 +247,90 @@ pub fn tree_hashes(dir: &Path) -> Vec<(PathBuf, String)> {
     out.sort();
     out
 }
+
+/// Variable naming the parse worker (`kb-parse-worker`) for tests that ingest files. The
+/// CI sets it to the program `cargo test --workspace` builds for the tests of `kb-parse`.
+pub const PARSE_WORKER_VARIABLE: &str = "RAGOXIDE_TEST_PARSE_WORKER";
+
+/// The parse worker, or `None` with a visible note.
+pub fn parse_worker(test: &str) -> Option<PathBuf> {
+    match std::env::var_os(PARSE_WORKER_VARIABLE) {
+        Some(path) => Some(PathBuf::from(path)),
+        None => {
+            report(&format!(
+                "übersprungen: {test} braucht die Variable {PARSE_WORKER_VARIABLE} (kb-parse-worker)"
+            ));
+            None
+        }
+    }
+}
+
+/// A store that records on which thread it is dropped; everything else goes to `inner`.
+pub struct DropProbe {
+    pub inner: Arc<dyn kb_core::Store>,
+    pub dropped_on: Arc<std::sync::Mutex<Option<std::thread::ThreadId>>>,
+}
+
+impl Drop for DropProbe {
+    fn drop(&mut self) {
+        *self.dropped_on.lock().unwrap() = Some(std::thread::current().id());
+    }
+}
+
+#[kb_core::async_trait]
+impl kb_core::Store for DropProbe {
+    async fn upsert_document(&self, record: &kb_core::DocumentRecord) -> kb_core::Result<()> {
+        self.inner.upsert_document(record).await
+    }
+    async fn document(
+        &self,
+        id: &kb_core::DocumentId,
+    ) -> kb_core::Result<Option<kb_core::DocumentRecord>> {
+        self.inner.document(id).await
+    }
+    async fn document_by_path(
+        &self,
+        path: &Path,
+    ) -> kb_core::Result<Option<kb_core::DocumentRecord>> {
+        self.inner.document_by_path(path).await
+    }
+    async fn documents(&self) -> kb_core::Result<Vec<kb_core::DocumentRecord>> {
+        self.inner.documents().await
+    }
+    async fn delete_document(&self, id: &kb_core::DocumentId) -> kb_core::Result<()> {
+        self.inner.delete_document(id).await
+    }
+    async fn save_content(&self, document: &kb_core::Document) -> kb_core::Result<()> {
+        self.inner.save_content(document).await
+    }
+    async fn content(
+        &self,
+        id: &kb_core::DocumentId,
+    ) -> kb_core::Result<Option<kb_core::Document>> {
+        self.inner.content(id).await
+    }
+    async fn save_chat(&self, chat: &kb_core::Chat) -> kb_core::Result<()> {
+        self.inner.save_chat(chat).await
+    }
+    async fn chat(&self, id: &kb_core::ChatId) -> kb_core::Result<Option<kb_core::Chat>> {
+        self.inner.chat(id).await
+    }
+    async fn chats(&self) -> kb_core::Result<Vec<kb_core::ChatSummary>> {
+        self.inner.chats().await
+    }
+    async fn delete_chat(&self, id: &kb_core::ChatId) -> kb_core::Result<()> {
+        self.inner.delete_chat(id).await
+    }
+    async fn settings(&self) -> kb_core::Result<kb_core::Settings> {
+        self.inner.settings().await
+    }
+    async fn save_settings(&self, settings: &kb_core::Settings) -> kb_core::Result<()> {
+        self.inner.save_settings(settings).await
+    }
+    async fn update_settings(
+        &self,
+        update: kb_core::SettingsUpdate,
+    ) -> kb_core::Result<kb_core::Settings> {
+        self.inner.update_settings(update).await
+    }
+}

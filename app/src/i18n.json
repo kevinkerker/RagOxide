@@ -12,7 +12,8 @@
     "start_database_unreadable": "Die Datenbank lässt sich nicht lesen. Die Datei bleibt unverändert.",
     "start_index_unreadable": "Der Suchindex lässt sich nicht lesen. Die Dateien bleiben unverändert.",
     "start_configuration": "Die Konfiguration der App ist fehlerhaft. Bitte installiere die App neu.",
-    "start_index_rebuilt": "Der Suchindex stammt aus einer anderen Version der App oder passt nicht zum Embedding-Modell. Der alte Index ist umbenannt und bleibt erhalten; alle Dokumente werden neu eingelesen."
+    "start_index_rebuilt": "Der Suchindex stammt aus einer anderen Version der App oder passt nicht zum Embedding-Modell. Der alte Index ist umbenannt und bleibt erhalten; alle Dokumente werden neu eingelesen.",
+    "start_data_folder_too_long": "Der Pfad des Datenordners ist mit {length} Zeichen zu lang für die Modelldateien darunter; höchstens {max} Zeichen gehen. Bitte verwende einen kürzeren Benutzernamen oder Pfad und starte die App erneut."
   },
   "en": {
     "watch": "Choose a folder for the library",
@@ -27,6 +28,7 @@
     "start_database_unreadable": "The database cannot be read. The file stays unchanged.",
     "start_index_unreadable": "The search index cannot be read. The files stay unchanged.",
     "start_configuration": "The configuration of the app is broken. Please install the app again.",
-    "start_index_rebuilt": "The search index comes from another version of the app or does not match the embedding model. The old index was renamed and kept; all documents are read in again."
+    "start_index_rebuilt": "The search index comes from another version of the app or does not match the embedding model. The old index was renamed and kept; all documents are read in again.",
+    "start_data_folder_too_long": "The path of the data folder has {length} characters, too long for the model files below it; at most {max} characters fit. Please use a shorter user name or path and start the app again."
   }
 }

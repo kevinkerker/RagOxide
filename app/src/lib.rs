@@ -56,7 +56,7 @@ fn apply_theme(app: &AppHandle, scheme: ColorScheme) {
 /// Makes `aws-lc-rs` the default crypto provider of rustls (ADR 0266). The program holds
 /// both `ring` (through the index) and `aws-lc-rs` (through the model hub); without a
 /// default, building a TLS configuration without an explicit provider panics. Called
-/// first thing at start; later calls change nothing.
+/// first thing by [`wiring::wire`], the start of the app; later calls change nothing.
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
@@ -173,7 +173,7 @@ async fn fail(handle: &AppHandle, error: start_error::StartError) {
     handle
         .state::<BackendSlot>()
         .set_failed(format!("{:?}", error.failure));
-    let (title, message) = error.dialog(start_error::system_language());
+    let (title, message) = error.dialog(error.dialog_language());
     let dialog = handle.clone();
     let _ = tauri::async_runtime::spawn_blocking(move || {
         dialog
@@ -221,7 +221,6 @@ fn shutdown(app: &AppHandle) {
 
 /// Starts the application.
 pub fn run() -> tauri::Result<()> {
-    install_crypto_provider();
     let app = tauri::Builder::default()
         // First plugin (ADR 0246): a second start brings this window to the front and
         // ends with exit code 0, before it opens database or index.

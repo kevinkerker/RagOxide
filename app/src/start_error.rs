@@ -12,6 +12,13 @@ use kb_core::{Error, UiLanguage};
 pub enum StartFailure {
     /// The data folder cannot be created or written.
     DataFolder,
+    /// The path of the data folder is too long for the model files below it (O40).
+    DataFolderTooLong {
+        /// Length of the data folder in characters.
+        length: usize,
+        /// Largest length that fits.
+        max: usize,
+    },
     /// The drive of the data folder is full.
     DiskFull,
     /// Another process holds the database (ADR 0122, ADR 0280).
@@ -33,6 +40,7 @@ impl StartFailure {
     pub fn message_key(self) -> &'static str {
         match self {
             Self::DataFolder => "start_data_folder",
+            Self::DataFolderTooLong { .. } => "start_data_folder_too_long",
             Self::DiskFull => "start_disk_full",
             Self::DatabaseInUse => "start_database_in_use",
             Self::DatabaseNewer => "start_database_newer",
@@ -54,6 +62,7 @@ impl StartFailure {
             Self::DatabaseUnreadable => 15,
             Self::IndexUnreadable => 16,
             Self::Configuration => 17,
+            Self::DataFolderTooLong { .. } => 18,
         }
     }
 }
@@ -65,6 +74,9 @@ pub struct StartError {
     pub failure: StartFailure,
     /// Technical detail (may contain paths; never written to the log, ADR 0247).
     pub detail: String,
+    /// Language of the settings, if the store was open and its settings readable when the
+    /// start failed; the dialog uses it before the language of the system (F-O5).
+    pub language: Option<UiLanguage>,
 }
 
 impl std::fmt::Display for StartError {
@@ -81,6 +93,7 @@ impl StartError {
         Self {
             failure,
             detail: detail.into(),
+            language: None,
         }
     }
 
@@ -129,12 +142,21 @@ impl StartError {
         self.failure.exit_code()
     }
 
+    /// The language of the dialog: that of the settings if they were readable, otherwise
+    /// that of the system (F-O5, F-O5-mac).
+    pub fn dialog_language(&self) -> UiLanguage {
+        self.language.unwrap_or_else(system_language)
+    }
+
     /// Title and text of the dialog in `language`.
     pub fn dialog(&self, language: UiLanguage) -> (String, String) {
-        (
-            text(language, "start_title"),
-            text(language, self.failure.message_key()),
-        )
+        let mut message = text(language, self.failure.message_key());
+        if let StartFailure::DataFolderTooLong { length, max } = self.failure {
+            message = message
+                .replace("{length}", &length.to_string())
+                .replace("{max}", &max.to_string());
+        }
+        (text(language, "start_title"), message)
     }
 }
 
@@ -150,17 +172,19 @@ pub fn text(language: UiLanguage, key: &str) -> String {
         .to_owned()
 }
 
-/// Language of the system for messages before the settings can be read: English if the
-/// locale variables name English, German otherwise (the app's default language).
+/// Language of the system for messages before the settings can be read: on macOS the
+/// first preferred language (CFLocale, also when the app starts from Finder or the Dock
+/// without locale variables), on Windows the user locale.
 pub fn system_language() -> UiLanguage {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default();
-    if locale.starts_with("en") {
-        UiLanguage::English
-    } else {
-        UiLanguage::German
+    language_of(sys_locale::get_locale().as_deref())
+}
+
+/// The app's language for a locale name such as `en-US` or `de_DE`: English for English,
+/// German for everything else (the app's default language).
+pub fn language_of(locale: Option<&str>) -> UiLanguage {
+    match locale {
+        Some(locale) if locale.to_ascii_lowercase().starts_with("en") => UiLanguage::English,
+        _ => UiLanguage::German,
     }
 }
 
@@ -179,6 +203,10 @@ mod tests {
             StartFailure::DatabaseUnreadable,
             StartFailure::IndexUnreadable,
             StartFailure::Configuration,
+            StartFailure::DataFolderTooLong {
+                length: 300,
+                max: 170,
+            },
         ];
         let mut codes: Vec<i32> = all.iter().map(|f| f.exit_code()).collect();
         codes.sort_unstable();
@@ -192,6 +220,33 @@ mod tests {
                 assert_ne!(message, failure.message_key(), "{failure:?} {language:?}");
             }
         }
+    }
+
+    #[test]
+    fn locales_map_to_the_languages_of_the_app() {
+        assert_eq!(language_of(Some("en-US")), UiLanguage::English);
+        assert_eq!(language_of(Some("EN_gb")), UiLanguage::English);
+        assert_eq!(language_of(Some("de-DE")), UiLanguage::German);
+        assert_eq!(language_of(Some("fr-FR")), UiLanguage::German);
+        assert_eq!(language_of(None), UiLanguage::German);
+        assert_eq!(
+            system_language(),
+            language_of(sys_locale::get_locale().as_deref())
+        );
+    }
+
+    #[test]
+    fn the_settings_go_before_the_system() {
+        let mut error = StartError::new(StartFailure::IndexUnreadable, "");
+        assert_eq!(error.dialog_language(), system_language());
+        error.language = Some(UiLanguage::English);
+        assert_eq!(error.dialog_language(), UiLanguage::English);
+        let other = match system_language() {
+            UiLanguage::English => UiLanguage::German,
+            UiLanguage::German => UiLanguage::English,
+        };
+        error.language = Some(other);
+        assert_eq!(error.dialog_language(), other);
     }
 
     #[test]

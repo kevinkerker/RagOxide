@@ -38,7 +38,8 @@ kb-index = { path = "../kb-index" }
 kb-ingest = { path = "../kb-ingest" }
 kb-llm = { path = "../kb-llm" }
 kb-models = { path = "../kb-models" }
-kb-parse = { path = "../kb-parse" }
+# Without docling.rs: only the worker converts (ADR 0312, O12).
+kb-parse = { path = "../kb-parse", default-features = false }
 kb-rag = { path = "../kb-rag" }
 kb-store = { path = "../kb-store" }
 
@@ -51,8 +52,11 @@ tauri-plugin-opener = "2.7.3"
 ts-rs = { workspace = true }
 # One instance per user; a second start brings the window to the front (ADR 0246).
 tauri-plugin-single-instance = "=2.5.5"
+# Language of the system for the start dialog before the settings are readable (F-O5,
+# F-O5-mac): CFLocale on macOS, the user locale on Windows.
+sys-locale = "=0.3.2"
 # Lazy models, idle unloading, waiting for the wiring (same version as the crates).
-tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync", "time", "macros"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync", "time", "macros", "fs"] }
 # Default crypto provider of rustls at start (ADR 0266), version from Cargo.lock.
 rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs"] }
 

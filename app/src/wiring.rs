@@ -3,7 +3,9 @@
 //! [`wire`] is the one place where the components meet. It uses no Tauri types, so it can
 //! move into a shared crate in Phase 2 (ADR 0226), and runs without a window. Order:
 //!
-//! 1. data folder and its subfolders ([`AppPaths`]),
+//! 0. the default crypto provider of rustls (ADR 0266), before anything uses TLS,
+//! 1. data folder, its length checked against the model files (O40), and its subfolders
+//!    ([`AppPaths`]),
 //! 2. `models.toml` from the program, validated,
 //! 3. model hub (D) and hardware tier,
 //! 4. store (G),
@@ -166,17 +168,42 @@ impl Wired {
     }
 }
 
-/// Parser that marks the embedder in use while it parses a file for ingestion: embedding
-/// follows, so a long PDF must not let the embedder unload (F-O19).
-struct IngestionParser {
+/// The parser as ingestion uses it (F-O5, F-O19):
+///
+/// - it marks the embedder in use while it parses a file, because embedding follows, so a
+///   long PDF does not let the embedder unload;
+/// - a missing parse worker fails the file with `parse`, not with the `io` that starting a
+///   missing program gives, which stays for files that cannot be read.
+pub struct IngestionParser {
     inner: Arc<dyn Parser>,
     models: Arc<LazyModels>,
+    worker: PathBuf,
+}
+
+impl IngestionParser {
+    /// `inner` parses with the worker program `worker`; `models` holds the embedder.
+    pub fn new(inner: Arc<dyn Parser>, models: Arc<LazyModels>, worker: PathBuf) -> Self {
+        Self {
+            inner,
+            models,
+            worker,
+        }
+    }
 }
 
 #[async_trait]
 impl Parser for IngestionParser {
     async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
         let _use = self.models.hold_embedder();
+        let present = tokio::fs::metadata(&self.worker)
+            .await
+            .is_ok_and(|meta| meta.is_file());
+        if !present {
+            return Err(Error::Parse(format!(
+                "the parse worker {} is missing; the app must be installed again",
+                self.worker.display()
+            )));
+        }
         self.inner.parse(source, cancel).await
     }
 }
@@ -217,7 +244,26 @@ pub async fn wire(
         idle_unload,
     } = config;
 
+    // (0) Crypto provider of rustls, before the model hub or the index use TLS.
+    crate::install_crypto_provider();
+
     // (1) Data folder.
+    // Before anything is created: the model hub refuses model files whose path is too
+    // long (O40); say so at start, with the length that fits, instead of an unclear error
+    // when the models are provided.
+    let max = crate::paths::max_data_dir_chars(
+        &ModelManifest::from_toml_str(&manifest).map_err(config_error)?,
+    );
+    let length = std::path::absolute(&paths.data_dir).map_or_else(
+        |_| crate::paths::path_chars(&paths.data_dir),
+        |p| crate::paths::path_chars(&p),
+    );
+    if length > max {
+        return Err(StartError::new(
+            StartFailure::DataFolderTooLong { length, max },
+            format!("data folder of {length} characters, at most {max}"),
+        ));
+    }
     {
         let paths = paths.clone();
         tokio::task::spawn_blocking(move || paths.create_folders())
@@ -257,7 +303,9 @@ pub async fn wire(
     };
     match wire_after_store(rest, components, Arc::clone(&store), emit).await {
         Ok(wired) => Ok(wired),
-        Err(error) => {
+        Err(mut error) => {
+            // The dialog speaks the language of the settings when they are readable.
+            error.language = store.settings().await.ok().map(|s| s.ui_language);
             // The last reference: closing the store blocks, never on an executor thread.
             let _ = tokio::task::spawn_blocking(move || drop(store)).await;
             Err(error)
@@ -366,10 +414,11 @@ async fn wire_after_store(
         pipeline.chunk_max_tokens as usize,
         idle_unload,
     );
-    let parser: Arc<dyn Parser> = Arc::new(IngestionParser {
-        inner: Arc::new(kb_parse::DoclingParser::new(parser_config)),
-        models: Arc::clone(&models),
-    });
+    let parser: Arc<dyn Parser> = Arc::new(IngestionParser::new(
+        Arc::new(kb_parse::DoclingParser::new(parser_config)),
+        Arc::clone(&models),
+        programs.parse_worker.clone(),
+    ));
 
     // (8) Answer model.
     let generator: Arc<dyn Generator> = Arc::new(
