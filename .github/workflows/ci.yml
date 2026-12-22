@@ -107,6 +107,7 @@ jobs:
   macos:
     name: macOS rust and ui
     runs-on: macos-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -181,7 +182,10 @@ jobs:
         working-directory: ui
         run: pnpm exec playwright install chromium
 
+      # Bounded: on macOS the run has hung after its tests (browser or dev server left
+      # open); the global timeout ends Playwright, the step limit ends everything else.
       - name: e2e (playwright, Chromium)
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         working-directory: ui
-        run: pnpm e2e
+        run: pnpm e2e --reporter=line --global-timeout=1200000
