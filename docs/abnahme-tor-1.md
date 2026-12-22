@@ -1,5 +1,7 @@
 # Abnahmekriterien: Tor 1
 
+**Ergänzt am 2026-12-22 um macOS-Fassungen (ADR 0300 bis 0302).** Festlegungen und Kriterien mit dem Zusatz `-mac` gelten für das Mac-Release und stehen neben der Windows-Fassung, die unverändert bleibt; deren nur unter Windows prüfbare Teile vergibt der Prüfer bis zur Phase Windows als „ZURÜCKGESTELLT (Windows, ADR 0300)“ statt FAIL. Reine Windows-Eigenheiten ohne Mac-Gegenstück hat dieses Dokument nicht. Bauarbeiten, Reihenfolge und offene Fragen (M1 bis M10): `docs/mac-release-plan.md`.
+
 Stand 2026-11-16. Gilt für das Ende von Phase 0 des Projektplans (`docs/Projektplan Lokale RAG-Wissens-App (Rust-Stack).md`, Abschnitt „Phase 0: Fundament“). Die Kriterien sind aus dem Plan und den ADRs in `docs/adr/` abgeleitet, die Quelle steht je Kriterium in Klammern. Bei Widerspruch gelten die ADRs vor dem Plan, und ein ADR mit dem Status „ersetzt durch“ gilt nicht mehr.
 
 Tor 1 laut Plan: docling.rs liefert verlässliche Positionsangaben, `kb-core` ist abgenommen, und die Modellwahl steht fest. Die Abnahme von `kb-core` und die Freigabe des Tors selbst liegen beim Inhaber (ADR 0006); geprüft wird hier, ob alles dafür vorliegt.
@@ -21,6 +23,7 @@ Geprüft wird der ganze Arbeitsstand des Repos. Die Analysedokumente, auf die da
 
 - **T06** Die Modellwahl steht für jede Rolle fest und ist begründet: Antwortmodell je Stufe, Embedding, Reranker, Laufzeiten. Für jedes gewählte Modell ist die Lizenz an der Quelle geprüft und erlaubt Weitergabe im Produkt; offene rechtliche Punkte sind benannt. (Plan, Checkliste vor Tor 1; ADR 0012, 0013, 0055, 0063, 0077)
 - **T07** Die Antwortmodelle sind im mitgelieferten `llama-server` gestartet und gemessen, einschließlich Multi-Token Prediction. Embedding und Reranker sind in Rust geladen, Präfixe und Matryoshka-Kürzung an deutschen Fragen geprüft. Der Arbeitsspeicher von Antwortmodell, Embedding und Reranker zusammen ist für 16 GB gerechnet oder gemessen, und was auf dem Referenzgerät noch zu messen ist, steht fest. (Plan, Checkliste vor Tor 1; ADR 0017, 0056, 0057, 0078)
+- **T07-mac** Für das Mac-Release steht fest, was auf dem Referenzgerät für macOS (MacBook Pro M6, 32 GB, ADR 0300) mit Metal zu messen ist: `docs/mac-release-plan.md`, Abschnitt „Messungen auf dem Referenzgerät“.
 - **T08** Die Modelldatei `models.toml` gibt die Wahl wieder. Jeder festgelegte Wert ist durch `docs/analyse/tempomessung.md` oder `docs/analyse/embedding-test.md` belegt, und jede offene Angabe ist als offen erkennbar und in `docs/todo.md` oder im README von `kb-core` aufgeführt. (ADR 0077, 0079)
 
 ## Testkorpus
