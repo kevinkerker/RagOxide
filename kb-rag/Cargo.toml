@@ -9,6 +9,29 @@ license.workspace = true
 
 [dependencies]
 kb-core = { workspace = true }
+# Stream combinators, `select` against the cancel token and the queue's `poll_fn`;
+# no runtime of its own.
+futures = { workspace = true }
+
+[dev-dependencies]
+# Mocks, gated components, fixtures and the sequence checks of the contract, for tests
+# only (never in shipped builds).
+kb-core = { workspace = true, features = ["mock"] }
+# Runtimes of the tests (current thread for the executor measurement), timers, metrics.
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+# Real embedder and rerankers of package C, for the tests and the measurement with real
+# models only (ADR 0202); never a dependency of the library.
+kb-models = { path = "../kb-models" }
+# Real generator of package F over llama-server, as above (ADR 0202).
+kb-llm = { path = "../kb-llm" }
+# The questions and passages of the embedding test (JSON lines).
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
+
+# Own name: other crates have an example `measure` too, and examples of all crates share
+# one output folder in the workspace (cargo issue 6313).
+[[example]]
+name = "measure-rag"
+path = "examples/measure.rs"
