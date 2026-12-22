@@ -133,44 +133,55 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --locked --no-fail-fast
 
+      # The interface steps run even after a red Rust step, so one run shows both.
       - uses: pnpm/action-setup@v4
+        if: ${{ !cancelled() }}
         with:
           package_json_file: ui/package.json
 
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
 
       - name: install
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm install --frozen-lockfile
 
       - name: lint (eslint, prettier)
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm lint
 
       - name: typecheck (svelte-check)
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm check
 
       - name: unit and component tests (vitest)
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm test
 
       - name: build
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm build
 
       - name: app with embedded interface
+        if: ${{ !cancelled() }}
         run: cargo build --package ragoxide-app --features tauri/custom-protocol --locked
 
       # Outside Windows the end-to-end tests use the Chromium of Playwright (ADR 0298).
       - name: install Chromium of Playwright
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm exec playwright install chromium
 
       - name: e2e (playwright, Chromium)
+        if: ${{ !cancelled() }}
         working-directory: ui
         run: pnpm e2e
