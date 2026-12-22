@@ -77,6 +77,7 @@ fn hub_at(dir: &Path) -> LocalModelHub {
     LocalModelHub::new(manifest(&standard_models()), dir.to_owned()).unwrap()
 }
 
+/// D07; on macOS D07-mac with `sysctl -n hw.memsize` and `hw.logicalcpu`.
 #[test]
 fn hardware_reports_the_memory_and_processors_of_windows_quickly() {
     let dir = temp();
@@ -113,12 +114,44 @@ fn storage_names_the_folder_in_canonical_form_and_the_free_space_of_the_user() {
         forms.push(PathBuf::from(format!("{text}\\")));
         forms.push(PathBuf::from(format!(r"\\?\{text}")));
     }
+    // The spellings of macOS and other unix systems (D08-mac).
+    if cfg!(unix) {
+        let parent = base.path().to_string_lossy().into_owned();
+        forms.push(PathBuf::from(format!("{text}/")));
+        forms.push(PathBuf::from(format!("{parent}//Modelle mit Leerzeichen")));
+        forms.push(PathBuf::from(format!(
+            "{parent}/./Modelle mit Leerzeichen/../Modelle mit Leerzeichen/."
+        )));
+    }
     let canonical = canonical_path(&dir).unwrap();
     for form in forms {
         let storage = hub_at(&form).storage().unwrap();
         assert_eq!(storage.dir, canonical, "{}", form.display());
         let free = free_space(&dir);
         let storage = hub_at(&form).storage().unwrap();
+        assert!(
+            storage.free_bytes.abs_diff(free) <= 100_000_000,
+            "{} against {free}",
+            storage.free_bytes
+        );
+    }
+}
+
+/// D08-mac: a name with an umlaut in NFD, as macOS file systems may report it, and a
+/// trailing `/`; `dir` keeps the name as given, in `canonical_path` form.
+#[cfg(unix)]
+#[test]
+fn storage_of_a_folder_with_an_umlaut_in_nfd_keeps_its_name() {
+    let base = temp();
+    // "Ü" as "U" and the combining diaeresis.
+    let dir = base.path().join("Modelle U\u{308}ber");
+    std::fs::create_dir(&dir).unwrap();
+    let canonical = canonical_path(&dir).unwrap();
+    assert!(canonical.to_string_lossy().contains("U\u{308}ber"));
+    for form in [dir.clone(), PathBuf::from(format!("{}/", dir.display()))] {
+        let storage = hub_at(&form).storage().unwrap();
+        assert_eq!(storage.dir, canonical, "{}", form.display());
+        let free = free_space(&dir);
         assert!(
             storage.free_bytes.abs_diff(free) <= 100_000_000,
             "{} against {free}",

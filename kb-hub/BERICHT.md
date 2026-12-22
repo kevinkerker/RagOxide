@@ -2,6 +2,50 @@
 
 Stand 2026-11-27, Bau gegen `docs/abnahme-kb-hub.md` Fassung 2 auf `main` `bb7257b` (mit `kb-core` Fassung 11). Nicht committet (ADR 0110).
 
+## Nacharbeit macOS, B2 (2026-12-22)
+
+Auftrag B2 aus `docs/mac-release-plan.md` (ADR 0300), Branch `mac-ci-hub` ab `main` `6917fb7`, gebaut auf dem MacBook Pro M6 (macOS, Rust 1.96.0). Windows-Verhalten unverändert: jede Änderung im Code steht unter `cfg(not(windows))` bzw. `cfg!(windows)`.
+
+- **Sperre der Teil-Datei (F-D16-mac):** `files.rs::open_exclusive` sperrt unter unix nach dem Öffnen mit `std::fs::File::try_lock` (stabil seit Rust 1.89, Workspace 1.96; `flock` mit `LOCK_EX | LOCK_NB`, ohne `unsafe`). Eine gehaltene Sperre wird `io::ErrorKind::WouldBlock`.
+- **`is_held` unter unix:** `WouldBlock` gilt als gehalten (`ResourceBusy` nach 2 s Wiederholung wie unter Windows); die Windows-Codes 32 und 33 zählen weiter nur unter Windows.
+- **Volle Platte (F-D7-mac):** `ENOSPC` und `EDQUOT` ergeben über die Zuordnung der Standardbibliothek (`StorageFull`, `QuotaExceeded`) `StorageFull`. Die Windows-Codes 112 und 39 zählen jetzt nur noch unter Windows; vorher galten sie auf jeder Plattform (unter Linux ist 39 `ENOTEMPTY`).
+- **Verwaiste Teil-Dateien (F-D15 mit F-D16-mac):** unix löscht auch eine Datei, die ein anderer Prozess offen hält; `remove_orphans` prüft deshalb unter unix vorher die Sperre und lässt eine gehaltene Teil-Datei mit ihrer erwarteten Prüfsumme stehen. Unter Windows unverändert (dort scheitert das Löschen).
+- **Testnaht:** `WriteFault::raw_os_error` ist ein Fehlercode des Betriebssystems (Rustdoc angepasst).
+
+| Kriterium | Stand | Beleg |
+| --- | --- | --- |
+| F-D2-mac, D07-mac | erfüllt | `construct.rs::hardware_reports_…` vergleicht unter unix mit `sysctl -n hw.memsize` und `hw.logicalcpu` (lief schon nach ADR 0298, jetzt im Rustdoc als D07-mac benannt); unter 100 ms. |
+| F-D3, D08-mac | erfüllt | `construct.rs::storage_names_…` mit `/` am Ende, `//`, `.` und `..` und Leerzeichen; neu `storage_of_a_folder_with_an_umlaut_in_nfd_keeps_its_name` (Name in NFD, auch mit `/` am Ende); `free_bytes` gegen `df -k` ≤ 100 MB. |
+| F-D7-mac, D28-mac | erfüllt | `download.rs`: `a_full_disk_112_…` und `a_full_disk_39_…` laufen unter macOS mit `ENOSPC` (28) und `EDQUOT` (69), `after_storage_full_…` mit beiden, anderer Schreibfehler `EIO` (5) ist `Io`; Modultest `enospc_and_edquot_are_storage_full_and_windows_codes_are_not`. Unter Windows dieselben Tests mit 112, 39 und 23. |
+| F-D16-mac, D35-mac | erfüllt | `process.rs::a_file_fetched_by_another_process_is_io_…` läuft jetzt auf allen Plattformen: Kindprozess hält die Teil-Datei, `provide` endet mit `ResourceBusy` („another process“), Teil-Datei unverändert, nach `kill` (SIGKILL) gelingt der Aufruf, ebenso nach normalem Ende. Modultests `a_partial_file_is_held_exclusively_…`, `a_held_lock_is_resource_busy_…`; `provide.rs::an_orphaned_partial_file_held_by_another_process_is_not_deleted`. |
+| F-D1-mac, D39-mac | erfüllt bis auf echte Firmennetze | Nicht vertrauenswürdiges Zertifikat ergibt `Network` (`download.rs::a_server_with_an_untrusted_certificate_…`, läuft auf macOS). Zertifikate: `reqwest` 0.13.5 mit `rustls-platform-verifier` 0.7.1, unter macOS über `security-framework` 3.7.0 (Schlüsselbund, `cargo tree --target aarch64-apple-darwin`). Proxy: siehe unten. |
+| D46-mac | siehe CI | Job „macOS rust and ui“ (B1). |
+
+**Proxy aus den Netzwerkeinstellungen (D39-mac):** nur am Quelltext geprüft, die Netzwerkeinstellungen des Rechners habe ich nicht verändert (`scutil --proxy`: kein Proxy eingetragen). `hyper-util` 0.1.21, `client::proxy::matcher`, `mac::with_system`: liest über `SCDynamicStoreCopyProxies` (Crate `system-configuration` 0.7.0) `HTTPEnable`/`HTTPProxy`/`HTTPPort` und `HTTPSEnable`/`HTTPSProxy`/`HTTPSPort`, nur wenn die Umgebungsvariablen leer sind. Die Ausnahmeliste der Netzwerkeinstellungen (`ExceptionsList`), SOCKS, PAC und automatische Erkennung liest es nicht; anders als unter Windows (`ProxyOverride`) wirken Ausnahmen auf macOS nur über `NO_PROXY`. Weiter geprüft wie unter Windows: Kindprozess mit `HTTPS_PROXY` und `NO_PROXY` (`process.rs`), Proxy mit 407, Download durch Proxy mit geprüftem Zertifikat.
+
+Gegenproben (Mutation, gezielter Lauf, Datei danach aus der Sicherung zurückgeschrieben, `git diff --stat` gleich):
+
+| Regel | Mutation | Test | Ergebnis |
+| --- | --- | --- | --- |
+| Sperre unter unix | `try_lock` ausgelassen | `process.rs::a_file_fetched_by_another_process_…`, `files::tests::a_partial_file_is_held_exclusively_…` | rot, rot |
+| `is_held` unter unix | immer `false` | `process.rs::a_file_fetched_by_another_process_…`, `errors::tests::a_held_lock_…`, `files::tests::…` | rot, rot, rot |
+| gehaltene verwaiste Teil-Datei bleibt | Prüfung der Sperre ausgelassen | `provide.rs::an_orphaned_partial_file_held_…` | rot |
+| Windows-Codes nur unter Windows | Bedingung `cfg!(windows)` entfernt | `errors::tests::enospc_and_edquot_…` | rot |
+
+Läufe auf macOS (MacBook Pro M6, 2026-12-22, Entwicklungsprofil ohne Debug-Informationen):
+
+| Lauf | Ergebnis |
+| --- | --- |
+| `cargo fmt --all --check` | ohne Ausgabe |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0, keine Warnung |
+| `cargo test -p kb-hub --locked` | 84 bestanden, 0 fehlgeschlagen (vorher 79; 5 neue Tests unter unix, dazu einer nur unter Windows) |
+| `cargo test --workspace --locked --no-fail-fast` | 119 Programme, 954 bestanden, 2 fehlgeschlagen, 4 ignoriert; die zwei roten sind zeitabhängige Tests in `kb-models` (`embedder.rs::c35_unusual_text_does_not_panic`, `reranker.rs::the_cancel_check_between_runs_works_on_its_own`), einzeln je 3 von 3 grün, nicht von B2 berührt |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0, keine Warnung |
+
+Nicht geprüft: echte volle Platte und echtes Kontingent (nur über `WriteFault`), Proxy aus den Netzwerkeinstellungen (siehe oben), ein eigenes Stammzertifikat im Schlüsselbund (bräuchte eine Änderung des Schlüsselbunds mit Bestätigung des Benutzers), Dateisysteme ohne `flock` (manche Netzlaufwerke; dort scheitert das Öffnen der Teil-Datei mit `Io`).
+
+Vorhandene Lücke, nicht Teil von B2: `real.rs::the_reranker_tokenizer_comes_from_hugging_face_…` (nur mit `RAGOXIDE_TEST_NETWORK=1`) ist auf macOS meist rot, auch auf `main` ohne diese Änderungen (3 von 3 rot, mit ihnen 2 von 3): Der Test liest die Länge der Teil-Datei direkt nach dem Abbruch, während der Ladeauftrag noch bis zu einer Sekunde weiterschreibt; das erste Ereignis des Fortsetzens nennt dann mehr Bytes. In `docs/todo.md` eingetragen.
+
 ## Nacharbeit aus der Integrationsprobe (2026-12-05)
 
 `download.rs::a_server_ignoring_the_range_restarts_the_partial_file_without_double_bytes` wackelte (`[0, 0]`, kein Abfall): Brach der Server bei 1,5 MB ab, bevor der Aufruf einen Fortschritt über 0 gemeldet hatte, gab es nichts, wovon `done_bytes` auf 0 fallen konnte. Jetzt hält der Server bei 1.500.000 Byte an, bis der Aufruf diesen Stand gemeldet hat, sendet dann ein Byte und bricht ab (Fortsetzen mit `bytes=1500001-`, Antwort 200). Die Regel ist schärfer geprüft als vorher: genau ein Abfall, und zwar auf 0 (vorher nur „ein Abfall“ und „0 kommt vor“, was schon das erste Ereignis erfüllte). Gegenprobe (Meldung des Neubeginns in `net.rs` entfernt): rot, `[0, 1228800, 1500000, 1500001]`; danach zurückgesetzt und per Prüfsumme bestätigt. Läufe: der Test allein 20/20 grün; `download` 5/5 unter CPU-Last (20 eigene Lastprozesse, 100 %, danach beendet); `cargo test -p kb-hub` 77 bestanden, 0 fehlgeschlagen, drei Zeilen „skipped“ sichtbar.

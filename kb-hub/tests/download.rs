@@ -237,9 +237,18 @@ async fn after_network_the_partial_file_stays_and_the_next_call_resumes() {
     assert_done(dir.path(), &content);
 }
 
+/// The raw codes of a full disk: Windows 112 and 39, unix `ENOSPC` and `EDQUOT`
+/// (F-D7-mac).
+#[cfg(windows)]
+const DISK_FULL: [i32; 2] = [112, 39];
+#[cfg(target_os = "macos")]
+const DISK_FULL: [i32; 2] = [28, 69];
+#[cfg(all(unix, not(target_os = "macos")))]
+const DISK_FULL: [i32; 2] = [28, 122];
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn after_storage_full_the_partial_file_stays_and_the_next_call_resumes() {
-    for code in [112, 39] {
+    for code in DISK_FULL {
         let (server, models, content) = setup();
         // The server stops one byte after the failing write, so it sends that byte twice.
         server.file_with(
@@ -626,24 +635,27 @@ async fn write_failure(code: i32) -> (kb_core::Result<()>, Option<u64>) {
     (result, left)
 }
 
+/// Windows 112, unix `ENOSPC`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_disk_112_is_storage_full_and_keeps_the_part() {
-    let (result, left) = write_failure(112).await;
+    let (result, left) = write_failure(DISK_FULL[0]).await;
     assert_eq!(kind(&result), Some(ErrorKind::StorageFull), "{result:?}");
     assert_eq!(left, Some(1_048_576));
 }
 
+/// Windows 39, unix `EDQUOT`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_disk_39_is_storage_full_and_keeps_the_part() {
-    let (result, left) = write_failure(39).await;
+    let (result, left) = write_failure(DISK_FULL[1]).await;
     assert_eq!(kind(&result), Some(ErrorKind::StorageFull), "{result:?}");
     assert_eq!(left, Some(1_048_576));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn another_write_failure_is_io_and_keeps_the_part() {
-    // ERROR_CRC: a data error of the disk.
-    let (result, left) = write_failure(23).await;
+    // A data error of the disk: ERROR_CRC on Windows, EIO on unix.
+    let code = if cfg!(windows) { 23 } else { 5 };
+    let (result, left) = write_failure(code).await;
     assert_eq!(kind(&result), Some(ErrorKind::Io), "{result:?}");
     assert_eq!(left, Some(1_048_576));
 }
@@ -722,7 +734,7 @@ async fn an_endless_stream_without_announcement_ends_with_storage_full() {
         quick(),
         Some(WriteFault {
             at_byte: 8 << 20,
-            raw_os_error: 112,
+            raw_os_error: DISK_FULL[0],
         }),
     );
     let result = provide(&hub, &Recorder::default()).await;

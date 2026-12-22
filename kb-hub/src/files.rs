@@ -270,14 +270,22 @@ fn open_exclusive(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+/// Elsewhere through an exclusive lock of the operating system (`flock` on unix), which
+/// ends with the process (F-D16-mac). A lock held by another handle is
+/// `ErrorKind::WouldBlock`, see [`is_held`].
 #[cfg(not(windows))]
 fn open_exclusive(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(path)
+        .open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
 }
 
 /// Retries `op` while another program holds the file, at most [`IN_USE_RETRY`].
@@ -382,7 +390,8 @@ pub(crate) fn copy_from(
 /// F-D15: deletes partial files in `work` whose file is no longer in `models.toml`
 /// (`expected` maps lower-case `<id>/<path>` to its checksum) or whose expected checksum
 /// changed, and expected checksums without a partial file. Files under target names are
-/// not touched. Partial files open in another process stay (deleting them fails).
+/// not touched. Partial files open in another process stay (on Windows deleting them
+/// fails, elsewhere their lock is checked).
 pub(crate) fn remove_orphans(work: &Path, expected: &HashMap<String, Option<String>>) {
     let Ok(entries) = fs::read_dir(work) else {
         return;
@@ -420,11 +429,35 @@ fn walk(dir: &Path, prefix: &str, work: &Path, expected: &HashMap<String, Option
         let wanted = expected.get(&key.to_lowercase()).cloned().flatten();
         let recorded = fs::read_to_string(expected_file(&path)).ok();
         if wanted.is_none() || recorded != wanted {
+            // Unix deletes a file another process holds; it keeps its partial file
+            // (F-D16-mac). On Windows deleting it fails.
+            #[cfg(not(windows))]
+            let _lock = match open_exclusive(&path) {
+                Err(e) if is_held(&e) => continue,
+                lock => lock,
+            };
             let _ = fs::remove_file(&path);
             let _ = fs::remove_file(expected_file(&path));
         }
     }
     if dir != work {
         let _ = fs::remove_dir(dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_partial_file_is_held_exclusively_until_its_handle_closes() {
+        // F-D16, F-D16-mac: a second handle, even in the same process, is refused.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("part");
+        let first = open_exclusive(&path).unwrap();
+        let second = open_exclusive(&path).unwrap_err();
+        assert!(is_held(&second), "{second:?}");
+        drop(first);
+        open_exclusive(&path).unwrap();
     }
 }

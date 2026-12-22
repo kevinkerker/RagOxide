@@ -12,11 +12,11 @@ Eine Übertragung endet innerhalb einer Sekunde, sobald kein Aufruf mehr auf sie
 
 ## Hardware (F-D2)
 
-`total_ram_bytes` ist der vom Betriebssystem gemeldete physische Speicher (`ullTotalPhys` von `GlobalMemoryStatusEx`, derselbe Wert wie `TotalPhysicalMemory` von `Win32_ComputerSystem`), nicht der eingebaute. `logical_cpus` ist die Zahl der logischen Prozessoren des Systems (`dwNumberOfProcessors`, wie `NUMBER_OF_PROCESSORS`), nicht durch die Affinität des Prozesses begrenzt. Beides über `sysinfo`. Die Stufe bildet allein `HardwareTier::from_total_ram`; das Paket hat keine eigene Schwelle und keine Einstellung, die sie hochsetzt. `provide` und `missing` arbeiten für beide Stufen auf jeder Hardware.
+`total_ram_bytes` ist der vom Betriebssystem gemeldete physische Speicher (`ullTotalPhys` von `GlobalMemoryStatusEx`, derselbe Wert wie `TotalPhysicalMemory` von `Win32_ComputerSystem`), nicht der eingebaute. `logical_cpus` ist die Zahl der logischen Prozessoren des Systems (`dwNumberOfProcessors`, wie `NUMBER_OF_PROCESSORS`), nicht durch die Affinität des Prozesses begrenzt. Beides über `sysinfo`. Auf macOS ist `total_ram_bytes` `hw.memsize` (gemeinsamer Speicher von CPU und GPU) und `logical_cpus` `hw.logicalcpu`, eine Erkennung der GPU gibt es nicht (F-D2-mac). Die Stufe bildet allein `HardwareTier::from_total_ram`; das Paket hat keine eigene Schwelle und keine Einstellung, die sie hochsetzt. `provide` und `missing` arbeiten für beide Stufen auf jeder Hardware.
 
 ## Freier Platz (F-D3)
 
-`storage()` liefert den Modellordner in der Form von `canonical_path` und als `free_bytes` den Platz, den der aufrufende Benutzer auf dem Laufwerk schreiben darf (mit Kontingent: `lpFreeBytesAvailableToCaller` von `GetDiskFreeSpaceExW`, über `fs4`). Gibt es den Ordner noch nicht, gilt der nächste vorhandene übergeordnete Ordner. `storage()` legt nichts an.
+`storage()` liefert den Modellordner in der Form von `canonical_path` und als `free_bytes` den Platz, den der aufrufende Benutzer auf dem Laufwerk schreiben darf (mit Kontingent: `lpFreeBytesAvailableToCaller` von `GetDiskFreeSpaceExW`, über `fs4`; unter unix `f_bavail` von `statvfs`). Gibt es den Ordner noch nicht, gilt der nächste vorhandene übergeordnete Ordner. `storage()` legt nichts an.
 
 Vor dem ersten Kopieren oder Laden summiert `provide` die bekannten Restgrößen (`size_bytes` minus vorhandener Teil) der Dateien mit Prüfsumme, die unter ihrem Zielnamen fehlen; übersteigt das den freien Platz, endet es mit `StorageFull`, ohne etwas zu schreiben (F-D8). Die Meldung nennt benötigten und freien Platz.
 
@@ -54,6 +54,8 @@ Das erste `Copying` oder `Downloading` einer Datei nennt den schon vorhandenen T
 
 Während ein Prozess eine Datei holt, hält er die Teil-Datei exklusiv geöffnet (Freigabemodus 0). Ein zweiter Prozess, der dieselbe Datei holen will, wartet bis zu 2 s und endet dann mit `Error::ResourceBusy` („the file is being fetched by another process“, ADR 0280), ohne die Teil-Datei zu verändern. Die Sperre endet mit dem Prozess, auch nach einem harten Abbruch.
 
+Unter macOS (und anderen unix-Systemen) sperrt das Paket die Teil-Datei nach dem Öffnen mit `std::fs::File::try_lock` (`flock`, exklusiv, ohne Warten; F-D16-mac). Die Sperre gilt je geöffneter Datei, also auch gegen einen zweiten Aufruf im selben Prozess, und endet mit dem Prozess, auch nach `kill -9`. Eine gehaltene Sperre ergibt wie unter Windows nach bis zu 2 s `ResourceBusy`. Ein Dateisystem ohne `flock` (manche Netzlaufwerke) ergibt beim Öffnen der Teil-Datei `Io`.
+
 ## Fehlerkategorien (F-D7)
 
 | Fall | Kategorie | automatisch fortgesetzt |
@@ -64,8 +66,8 @@ Während ein Prozess eine Datei holt, hält er die Teil-Datei exklusiv geöffnet
 | mehr Bytes, als `Content-Range` angekündigt hat | `Network` | nein |
 | HTTP 404, 410 (die Quelle hat die Datei nicht, `models.toml` ist falsch) | `Model`, Teil-Datei gelöscht | nein |
 | Datei ohne `sha256`, fehlende Datei ohne vollständige Quelle, Pfad zu lang | `Model` | – |
-| volle Platte (Windows-Fehler 112 und 39, Kontingent) | `StorageFull` | nein |
-| Datei von einem anderen Programm oder Prozess gehalten (Freigabe- oder Sperrverletzung, Windows-Fehler 32 und 33), auch die Teil-Datei eines anderen Prozesses (ADR 0280, 0287) | `ResourceBusy` | nein |
+| volle Platte (Windows-Fehler 112 und 39, unter unix `ENOSPC` und `EDQUOT`; die Windows-Nummern zählen dort nicht) | `StorageFull` | nein |
+| Datei von einem anderen Programm oder Prozess gehalten (Freigabe- oder Sperrverletzung, Windows-Fehler 32 und 33), auch die Teil-Datei eines anderen Prozesses (ADR 0280, 0287); unter unix die Sperre der Teil-Datei (`WouldBlock`) | `ResourceBusy` | nein |
 | andere Schreib- und Lesefehler, verweigerter Zugriff (Windows-Fehler 5), beschädigte Datei nicht löschbar ohne Freigabefehler | `Io` | nein |
 | falsche Prüfsumme nach Download oder Kopie | `ChecksumMismatch`, Teil-Datei gelöscht | nein |
 | Stufe, die die Hardware-Stufe nicht anbietet | `InvalidInput` | – |
@@ -98,7 +100,7 @@ Nach einem Abbruch, nach `Network`, `StorageFull` und Ein-/Ausgabefehlern bleibt
 
 ## Verwaiste Teil-Dateien (F-D15)
 
-Vor dem Holen entfernt `provide` Teil-Dateien zu Dateien, die nicht mehr in `models.toml` stehen (gemeint: in keinem `models_for` einer Stufe), oder deren erwartete Prüfsumme (`<path> sha256` daneben) nicht mehr passt, und erwartete Prüfsummen ohne Teil-Datei. Fertige Dateien unter Zielnamen bleiben unberührt; Modelle löschen ist eine spätere Welle (ADR 0140). Teil-Dateien, die ein anderer Prozess offen hält, bleiben.
+Vor dem Holen entfernt `provide` Teil-Dateien zu Dateien, die nicht mehr in `models.toml` stehen (gemeint: in keinem `models_for` einer Stufe), oder deren erwartete Prüfsumme (`<path> sha256` daneben) nicht mehr passt, und erwartete Prüfsummen ohne Teil-Datei. Fertige Dateien unter Zielnamen bleiben unberührt; Modelle löschen ist eine spätere Welle (ADR 0140). Teil-Dateien, die ein anderer Prozess offen hält, bleiben: unter Windows scheitert das Löschen, unter unix prüft das Paket vorher die Sperre (F-D16-mac).
 
 ## Weiterleitungen und HTTPS
 
@@ -116,9 +118,11 @@ Das ist die Voreinstellung von `reqwest` 0.13.5 mit den Features `rustls` und `s
 - Proxy: zuerst `HTTPS_PROXY`/`https_proxy`, `ALL_PROXY`/`all_proxy` und `NO_PROXY`/`no_proxy` des Prozesses; sind sie nicht gesetzt, der in Windows fest eingetragene Proxy (`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`: `ProxyEnable`, `ProxyServer`, `ProxyOverride`; Code in `hyper-util`, `client::proxy::matcher`).
 - PAC-Dateien, automatische Proxy-Erkennung und eine Proxy-Anmeldung über Windows gibt es nicht; solche Netze nutzen das Offline-Paket.
 
+Auf macOS (F-D1-mac) prüft `rustls-platform-verifier` die Zertifikate über `Security.framework` mit den Stammzertifikaten und Vertrauenseinstellungen des Schlüsselbunds. Den Proxy liest `hyper-util` (`client::proxy::matcher`, `mac::with_system`) über `SCDynamicStoreCopyProxies` aus den Netzwerkeinstellungen, nur die fest eingetragenen Web-Proxys (HTTP und HTTPS, Server und Port); Umgebungsvariablen gehen vor. Die Ausnahmeliste der Netzwerkeinstellungen („Proxy-Einstellungen umgehen“), SOCKS, PAC und automatische Erkennung liest `hyper-util` auf macOS nicht; Ausnahmen gehen dort nur über `NO_PROXY`.
+
 ## Testnaht (F-D10)
 
-`TestOptions::network` (`TestNetwork`) ist das Testmittel, mit dem Tests gegen einen lokalen HTTPS-Server im Test laufen. Der Weg im Code ist derselbe wie in der App bis auf drei Stellen: die Namensauflösung (`TestNetwork::lookup` statt des Systems; `None` simuliert einen Fehler der Namensauflösung), zusätzliche Stammzertifikate (`extra_root_certificates_pem`, zusätzlich zum Windows-Speicher) und der Proxy (`TestProxy::None`, `System` wie in der App oder eine feste Adresse). HTTPS, Weiterleitungen, `Range`, Zeitgrenzen und Zertifikatsprüfung laufen echt. Das Testmittel `TestOptions::follow_delay` lässt einen Aufruf den Fortschritt eines Ladeauftrags erst nach einer Wartezeit lesen, wie bei ausgelastetem Executor; damit prüfen Tests ohne Last, dass auch eine schon beendete Übertragung ihr erstes Ereignis meldet. Ein weiteres Testmittel, `TestOptions::write_fault` (`WriteFault`), lässt das Schreiben einer Teil-Datei ab einem Byte mit einem Windows-Fehler scheitern (volle Platte). `LocalModelHub::checksum_bytes_read` zählt die zum Prüfen gelesenen Bytes. Die App nutzt nichts davon.
+`TestOptions::network` (`TestNetwork`) ist das Testmittel, mit dem Tests gegen einen lokalen HTTPS-Server im Test laufen. Der Weg im Code ist derselbe wie in der App bis auf drei Stellen: die Namensauflösung (`TestNetwork::lookup` statt des Systems; `None` simuliert einen Fehler der Namensauflösung), zusätzliche Stammzertifikate (`extra_root_certificates_pem`, zusätzlich zum Windows-Speicher) und der Proxy (`TestProxy::None`, `System` wie in der App oder eine feste Adresse). HTTPS, Weiterleitungen, `Range`, Zeitgrenzen und Zertifikatsprüfung laufen echt. Das Testmittel `TestOptions::follow_delay` lässt einen Aufruf den Fortschritt eines Ladeauftrags erst nach einer Wartezeit lesen, wie bei ausgelastetem Executor; damit prüfen Tests ohne Last, dass auch eine schon beendete Übertragung ihr erstes Ereignis meldet. Ein weiteres Testmittel, `TestOptions::write_fault` (`WriteFault`), lässt das Schreiben einer Teil-Datei ab einem Byte mit einem Fehlercode des Betriebssystems scheitern (volle Platte: Windows 112 und 39, unix `ENOSPC` und `EDQUOT`). `LocalModelHub::checksum_bytes_read` zählt die zum Prüfen gelesenen Bytes. Die App nutzt nichts davon.
 
 Der lokale Server der Tests (`tests/support/mod.rs`) kann Weiterleitungen, `Range`, Abbrüche nach n Bytes, Pausen, Drosselung, falsche Bytes, überzählige Bytes, endlose Ströme und HTTP-Fehler und zählt die Anfragen je Datei. Er stellt ein Zertifikat einer zur Laufzeit erzeugten Test-Zertifizierungsstelle aus; die Tests laufen ohne Netz.
 
@@ -128,7 +132,7 @@ Der lokale Server der Tests (`tests/support/mod.rs`) kann Weiterleitungen, `Rang
 
 - `RAGOXIDE_TEST_NETWORK=1`: lädt `tokenizer.json` von `bge-reranker-v2-m3` (17.098.273 Byte) über die echte Adresse von Hugging Face mit Weiterleitung, bricht nach rund 5 MB ab, setzt fort und prüft die Prüfsumme.
 - `RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>`: prüft die dort liegenden Dateien (Aufbau `<id>/<path>`) mit dem echten `models.toml` als vorbefüllten Ordner. Der Test legt in einem eigenen temporären Ordner feste Verknüpfungen (auf einem anderen Laufwerk Kopien) an und arbeitet nur darauf; vor und nach dem Test sind Liste, Größen und Änderungszeiten im gemeinsamen Ordner gleich. In diesen Ordner schreibt das Paket nie.
-- `RAGOXIDE_TEST_RELEASE_DOWNLOAD=1` (D51, führt der Prüfer aus): lädt die Grundausstattung mit dem echten `models.toml` über die echten Hosts in den festen Ordner `ragoxide-d51-models` im Temp-Ordner des Systems (`%TEMP%\ragoxide-d51-models`; der Test leert ihn vorher, nennt ihn in der Ausgabe und lässt ihn danach als Modellordner für andere Pakete, etwa C40, stehen), mit einem Abbruch mitten in einer Datei und Fortsetzen, und prüft danach, dass ein zweiter Aufruf nichts lädt. Voraussetzung ist das Release `models-1` mit Tags, Quellen und Prüfsummen in `models.toml` (ADR 0162).
+- `RAGOXIDE_TEST_RELEASE_DOWNLOAD=1` (D51, führt der Prüfer aus): lädt die Grundausstattung mit dem echten `models.toml` über die echten Hosts in den festen Ordner `ragoxide-d51-models` im Temp-Ordner des Systems (`%TEMP%\ragoxide-d51-models`, auf macOS unter `$TMPDIR`; der Test leert ihn vorher, nennt ihn in der Ausgabe und lässt ihn danach als Modellordner für andere Pakete, etwa C40, stehen), mit einem Abbruch mitten in einer Datei und Fortsetzen, und prüft danach, dass ein zweiter Aufruf nichts lädt. Voraussetzung ist das Release `models-1` mit Tags, Quellen und Prüfsummen in `models.toml` (ADR 0162).
 
 Messprogramm (D45): `cargo run --release -p kb-hub --example measure-hub -- <Arbeitsordner> [<Modellordner>]`.
 

@@ -1,5 +1,5 @@
 //! Tests with a child process: a hard kill during a download (D34), two processes
-//! fetching the same file (D35), nothing written to the temp folder of the system
+//! fetching the same file (D35, D35-mac), nothing written to the temp folder of the system
 //! (D43) and the proxy from the environment as the app sees it (D39).
 //!
 //! The child is this test binary again, started with `child_process` as filter and the
@@ -254,9 +254,8 @@ async fn a_file_fetched_by_another_process_is_io_and_its_part_stays_untouched() 
     let server = Server::start();
     let models = models();
     serve_models(&server, &models);
-    // Exclusive opening through share_mode exists only on Windows; elsewhere a second
-    // process may open the part as well.
-    #[cfg(windows)]
+    // Held exclusively: on Windows through share_mode, elsewhere through the lock of the
+    // operating system (F-D16-mac); `kill` is a hard kill (SIGKILL on unix).
     {
         let dir = temp();
         let (mut child, gate) = paused_child(&server, dir.path()).await;
