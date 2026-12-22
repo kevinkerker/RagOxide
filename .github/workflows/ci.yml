@@ -100,3 +100,76 @@ jobs:
       # Browser test against the mock backend in the Edge preinstalled on the runner.
       - name: e2e (playwright)
         run: pnpm e2e
+
+  # ADR 0300: the same checks on macOS (Apple Silicon), so the platforms do not drift
+  # apart. cargo-deny runs only on Windows; the result does not depend on the platform
+  # of the runner (deny.toml). End-to-end tests in WebKit are not part of this job (B16).
+  macos:
+    name: macOS rust and ui
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install protoc
+        uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: generated TypeScript bindings up to date
+        run: cargo test --package ragoxide-app --test bindings --locked
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: install
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+
+      - name: lint (eslint, prettier)
+        working-directory: ui
+        run: pnpm lint
+
+      - name: typecheck (svelte-check)
+        working-directory: ui
+        run: pnpm check
+
+      - name: unit and component tests (vitest)
+        working-directory: ui
+        run: pnpm test
+
+      - name: build
+        working-directory: ui
+        run: pnpm build
+
+      - name: app with embedded interface
+        run: cargo build --package ragoxide-app --features tauri/custom-protocol --locked
+
+      # Outside Windows the end-to-end tests use the Chromium of Playwright (ADR 0298).
+      - name: install Chromium of Playwright
+        working-directory: ui
+        run: pnpm exec playwright install chromium
+
+      - name: e2e (playwright, Chromium)
+        working-directory: ui
+        run: pnpm e2e
