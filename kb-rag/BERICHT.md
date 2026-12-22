@@ -1,12 +1,29 @@
 # Bericht Paket I: RAG und Zitate (`kb-rag`)
 
-Stand 2026-12-20. Gebaut auf dem Branch `paket-i-kb-rag` (Basis `main` bei `a615b7e` mit `kb-core` Fassung 13 und der Nacharbeit von F) auf einem MacBook (Apple M6, 12 Kerne, rustc 1.96.0). Die Kriterien stehen in `docs/abnahme-kb-rag.md` (Fassung 2, ergänzt am 2026-12-12). Diesen Bericht hat der Bau geschrieben; die unabhängige Prüfung (ADR 0011) steht noch aus.
+Stand 2026-12-22. Gebaut auf dem Branch `paket-i-kb-rag` (Basis `main` bei `a615b7e` mit `kb-core` Fassung 13 und der Nacharbeit von F, am 2026-12-22 mit `main` bei `3c3a201` samt Paket J zusammengeführt) auf einem MacBook (Apple M6, 12 Kerne, rustc 1.96.0). Die Kriterien stehen in `docs/abnahme-kb-rag.md` (Fassung 2, ergänzt am 2026-12-12). Diesen Bericht hat der Bau geschrieben; die unabhängige Prüfung (ADR 0011) steht noch aus.
 
-## Zwischenstand (Pause am 2026-12-20)
+## Stand
 
-- **Erledigt:** Bibliothek, alle CI-Tests (75 grün auf dem Mac), Gegenproben (34, alle rot), README, dieser Bericht, Teil mit echten Modellen geschrieben (kompiliert, meldet ohne Variablen „übersprungen“), `docs/todo.md` in eigenem Commit.
-- **Offen:** CI-Lauf auf `windows-latest` nicht beobachtet (Pause angeordnet); `cargo clippy/test --workspace`, `cargo doc` und `cargo deny` für den ganzen Workspace nicht gelaufen; echte Modelle (I22, I39 echter Teil, I43 bis I45); unabhängige Prüfung.
-- **Nächster Schritt:** CI des gepushten Branches prüfen (bekannte Flakes mit `gh run rerun --failed`), Workspace-Prüfungen nachholen, dann Lauf mit echten Modellen auf dem Windows-Rechner und Messwerte ins README.
+- **Fertig:** Bibliothek, CI-Tests, Gegenproben, README, dieser Bericht, Teil mit echten Modellen geschrieben (kompiliert, meldet ohne Variablen „übersprungen“).
+- **Offen, nur mit echten Modellen auf dem Windows-Rechner:** I22, der echte Teil von I39, I43 bis I45 und der Lauf von I48 mit den Variablen aus F-I12. Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
+- **Offen, außerhalb des Baus:** die unabhängige Prüfung (ADR 0011).
+
+## Prüfläufe
+
+Auf dem Mac am 2026-12-22 nach dem Zusammenführen mit `main` (`3c3a201`):
+
+| Lauf | Ergebnis |
+| --- | --- |
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | sauber |
+| `cargo clippy -p kb-rag --all-targets --all-features --locked -- -D warnings` | sauber |
+| `cargo test --workspace --locked` | 1.026 bestanden, 0 gescheitert, 4 ignoriert (kein bekannter Flake aufgetreten) |
+| `cargo test -p kb-rag --locked` | 75 bestanden (davon 3 „übersprungen“ ohne Variablen) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | sauber |
+| `cargo deny check` (0.22.3) | advisories, bans, licenses, sources ok |
+| `cargo tree -p kb-rag -e normal` | nur `futures` und `kb-core` |
+
+CI auf `windows-latest`: Der Zwischenstand (`2e729bd`) war grün (Lauf 50644303240). Den Lauf für den Stand nach dem Zusammenführen nennt die Abschlussmeldung.
 
 ## Was gebaut wurde
 
@@ -45,7 +62,7 @@ Auf dem Mac ohne die Variablen aus F-I12 laufen 75 Tests, alle grün. Die drei T
 
 Jeder Test, der eine Antwort bis `Done` liest, prüft die Folge mit `answer_order_violation`. Tests mit echten Modellen und das Messprogramm sind nicht gelaufen: Auf dem Mac fehlen die Modelle und das `llama-server`-Archiv `b12359` (Windows-Build).
 
-Workspace-Prüfungen und CI: offen, siehe „Zwischenstand“.
+Workspace-Prüfungen und CI: siehe „Prüfläufe“.
 
 ## Kriterien
 
@@ -53,7 +70,7 @@ Workspace-Prüfungen und CI: offen, siehe „Zwischenstand“.
 | --- | --- | --- |
 | I01 | erfüllt mit Ausnahme | Diff nur unter `kb-rag/` und `Cargo.lock`; dazu `docs/todo.md` in einem eigenen Commit, weil der Auftrag das verlangt (Widerspruch 1 unten). |
 | I02 | erfüllt | `cargo tree -p kb-rag -e normal`: nur `kb-core` aus dem Workspace; `kb-models`, `kb-llm` und `mock` nur unter `[dev-dependencies]`. |
-| I03 | erfüllt (Lizenzen), `cargo deny` offen | Abhängigkeiten mit Zweck und Lizenz im README; `tokio` mit `=1.54.1`, die übrigen über den Workspace. Keine neuen Pakete in `Cargo.lock`. |
+| I03 | erfüllt | `cargo deny check` ok. Abhängigkeiten mit Zweck und Lizenz im README; `tokio` mit `=1.54.1`, die übrigen über den Workspace. Keine neuen Pakete in `Cargo.lock`. |
 | I04 | erfüllt | Suche nach Modellnamen und 40-/64-stelligen Hexfolgen in `src/` ohne Treffer. |
 | I05 | erfüllt | `executor::an_answer_does_not_block_the_executor`: Laufzeit mit einem Thread, Antwort von 1 MB mit 20.000 Marken bei 8 Quellen zu je 2.000 Wörtern, längster Abstand der Ticks 3,1 bis 3,8 ms (Grenze 50 ms). Der Testgenerator gibt zwischen den Stücken den Executor frei wie ein echtes Backend (Abschnitt „Abweichungen“). Kein `unsafe`, keine eigene Laufzeit, keine `std::sync`-Sperre über ein `await`. |
 | I06 | erfüllt | `git diff main... -- kb-core` leer. |
@@ -98,7 +115,7 @@ Workspace-Prüfungen und CI: offen, siehe „Zwischenstand“.
 | I45 | offen | Wie I44; der Vergleich mit 4,96 s (ADR 0183), 6,2 bis 6,8 s (`kb-models/BERICHT.md`) und `kb-llm/BERICHT.md` steht aus. |
 | I46 | erfüllt | Ohne Variablen laufen alle Kriterien außer den echten Teilen; Prüfsummen gegen `models.toml` vor der Nutzung, sichtbares „übersprungen“ mit Namen der Variable. |
 | I47 | erfüllt | Gegenproben unten. |
-| I48 | teilweise | `cargo fmt --all --check`, `cargo clippy -p kb-rag --all-targets --all-features -- -D warnings` und `cargo test -p kb-rag` auf dem Mac sauber; Workspace-Läufe, `cargo doc`, CI und der Lauf mit Variablen offen. |
+| I48 | erfüllt bis auf den Lauf mit Variablen | Alle Läufe aus „Prüfläufe“ sauber, CI auf `windows-latest` grün. Offen: `cargo test -p kb-rag` mit den Variablen aus F-I12 (nur auf dem Windows-Rechner). |
 | I49 | erfüllt | `executor::the_citation_check_grows_linearly`, `odd_input_does_not_panic`, `nothing_is_left_after_many_answers` (200 vollständige und 200 abgebrochene Antworten). |
 | I50 | erfüllt bis auf Messwerte | `README.md`; Token der Anweisung und Messprotokoll fehlen (I22, I44, I45). |
 | I51 | erfüllt | Dieser Bericht. |
@@ -213,7 +230,7 @@ Nicht als eigene Mutation geprüft, weil der Aufbau sie ausschließt: Phasen des
 - **Fragenkatalog `corpus/questions.toml`:** nach ADR 0202 bei Paket N.
 - **Referenzgerät:** gibt es noch nicht (ADR 0017).
 - **Fremdlast:** Alle Zeiten entstanden unter der Last anderer Sitzungen (Last-Mittel rund 3 bei 12 Kernen). Die Grenze „sofort“ wurde in keinem Lauf über 100 ms gerissen.
-- **Windows:** Lokal lief nur der Mac. Unter Windows prüft die CI.
+- **Windows:** Lokal lief nur der Mac. Unter Windows prüft die CI, aber ohne echte Modelle.
 
 ## Offene Fragen
 
