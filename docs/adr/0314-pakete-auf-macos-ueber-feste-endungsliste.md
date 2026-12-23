@@ -21,3 +21,4 @@ Option 1, vorbehaltlich der Bestätigung durch den Inhaber.
 
 - B8 setzt die Liste in `kb-ingest` um, mit Test je Endung und Gegenprobe; die Liste steht im README.
 - Pakete mit unbekannter Endung werden wie Ordner gelesen; eine Ergänzung der Liste ist eine kleine Änderung ohne neues ADR.
+- Abweichung vom Wortlaut des Vertrags (`kb-core` Fassung 14, „was der Finder als eine Datei zeigt“): Ordner, die der Finder nur über das Bundle-Bit oder einen von einer App angemeldeten Typ als Paket zeigt, werden gelesen; ein gewöhnlicher Ordner mit passender Endung (etwa `Projekt.app`) wird übersprungen. Das README von `kb-ingest` nennt das.
