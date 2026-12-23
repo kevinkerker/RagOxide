@@ -208,9 +208,13 @@ pub fn sample_chunks(n: usize) -> Vec<Chunk> {
         .collect()
 }
 
-/// CPU load of the whole machine in percent, mean of three samples over about two
-/// seconds (Windows, through PowerShell). `None` if it cannot be read.
+/// CPU load of the whole machine in percent, mean of three samples over about two to
+/// three seconds (Windows through PowerShell, macOS through `top`). `None` if it cannot
+/// be read.
 pub fn cpu_load() -> Option<f64> {
+    if cfg!(target_os = "macos") {
+        return cpu_load_top();
+    }
     let output = std::process::Command::new("powershell")
         .args([
             "-NoProfile",
@@ -225,6 +229,32 @@ pub fn cpu_load() -> Option<f64> {
         .replace(',', ".")
         .parse()
         .ok()
+}
+
+/// Mean busy share of three one-second samples of `top` ("CPU usage: … idle"); its first
+/// sample has no span and is left out.
+fn cpu_load_top() -> Option<f64> {
+    let output = std::process::Command::new("top")
+        .args(["-l", "4", "-n", "0", "-s", "1"])
+        .output()
+        .ok()?;
+    let busy: Vec<f64> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|l| l.starts_with("CPU usage:"))
+        .skip(1)
+        .filter_map(|l| {
+            let idle = l.split(',').find(|p| p.contains("idle"))?;
+            let idle: f64 = idle
+                .trim()
+                .trim_end_matches("idle")
+                .trim()
+                .trim_end_matches('%')
+                .parse()
+                .ok()?;
+            Some(100.0 - idle)
+        })
+        .collect();
+    (!busy.is_empty()).then(|| busy.iter().sum::<f64>() / busy.len() as f64)
 }
 
 // ------------------------------------------------------------------ real models
