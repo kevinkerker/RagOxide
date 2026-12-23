@@ -2211,3 +2211,71 @@ Keine Auffälligkeit. Die neuen Meldungen von `ResourceBusy` nennen Pfade der Da
 - **Kleinigkeiten 1, 6 und 8 der Fassung-13-Prüfung** (Zähler in `kb-core/README.md`, Text für `resource_busy` in `ui/chat`/KC36, überlange Rustdoc-Zeilen): nicht Gegenstand dieses Branches und weiter offen.
 - **Echte `.xlsb`-Datei in der Ansicht:** Paket A lehnt `.xlsb` weiter ab. Die Ansicht ist nur mit einem Dokument geprüft, dessen Format auf `xlsb` gesetzt ist (Vitest, Playwright).
 - **Playwright in Edge unter Windows:** lokal Chromium von Playwright; Edge nur über die CI.
+
+## Fassung 14 (2026-12-23), erster Durchgang
+
+- **Gegenstand:** Worktree `RagOxide-wt/b7`, Branch `kb-core-hidden-mac`, Kopf `54c054c` (Commits `4103e3a` Abnahme, `d1fc300` Bau, `54c054c` Fix), Basis `origin/main`. 6 Dateien (+291/−59). Geprüft mit `git diff origin/main...origin/kb-core-hidden-mac`, den ganzen Diff gelesen.
+- **Spezifikation:** `docs/abnahme-kb-core.md`, Abschnitt „Fassung 14“ (K49-mac, K54-mac, K72, K73, Festlegungen, Tabelle der Folgen), ADR 0313, ADR 0298 (Testdaten in Windows-Form), ADR 0300.
+- **Umgebung:** macOS (Apple Silicon), `TMPDIR` kurz unter `/tmp/pk-…`. Windows: `clippy` und `rustdoc` für `x86_64-pc-windows-msvc` lokal, Tests nur über die CI.
+
+### Gesamtergebnis
+
+**PASS.** K49-mac, K54-mac, K72 und K73 sind erfüllt, kein FAIL, kein Blocker. NICHT TESTBAR ist nur der Teil von K73, der eine CI auf macOS verlangt: Es gibt noch keinen macOS-Job (B1 steht aus, `.github/workflows/ci.yml` nur `windows-latest`); ersetzt durch den vollständigen lokalen Lauf auf macOS. Das Verhalten unter Windows ist unverändert (Gegenprobe g04). Sechs eigene Gegenproben machen genau die erwarteten Tests rot.
+
+### Kriterien
+
+| ID | Kriterium | Ergebnis | Nachweis |
+|---|---|---|---|
+| K49-mac | Vertrag: versteckt je Plattform, Pakete | PASS | **Vertrag:** `traits.rs:413-436`: Punkt (1) nennt unter Windows „hidden or system“, unter macOS Punkt am Namensanfang oder `UF_HIDDEN` und Pakete (mit Bedeutung „a folder the Finder shows as one file“). Der Satz zum überwachten Ordner sagt „hidden after (1)“ mit Laufwerksstamm sowie Paket und `~/.notizen` als Beispiele, der Absatz zu Junctions (`:446-448`) „a hidden one after (1)“. Widerspruchsfrei mit Schritt 3/4 (`:500-530`) und `Settings::in_scope` (`config.rs:142-145`, rein lexikalisch, verweist auf `Ingestor`). **Mock:** `set_package` (`files.rs:424-429`), `dot_names_hidden`/`set_dot_names_hidden` (`:431-443`) mit Rustdoc; Vorgabe `Option<bool>` ohne eigenes `Default`, `unwrap_or(cfg!(not(windows)))` (`:102-104`); Listing setzt `hidden` für Attribut, Paket und, bei Punktregel, Punktnamen (`:574-580`); `MockIngestor` übergeht über `entry.hidden` (`pipelines.rs:483-486`, unverändert). **Tests** `scope_walk.rs:922-1067`: `k49_mac_1` bis `k49_mac_6` decken (1) bis (6) der Abnahme ab, alle grün. Gegenproben der Abnahme nachgestellt: g01, g02, g03. |
+| K54-mac | `SF_DATALESS` im Text | PASS | Am Text: `Ingestor::sync` (`traits.rs:556-559`) nennt neben den Windows-Attributen „on macOS the flag `SF_DATALESS`, such as a file in iCloud Drive“. Rustdoc von `MockFiles` (`files.rs:186-200`: „a dataless file … is only online“) und `set_online_only` (`:416-420`: „on macOS a dataless file“). K54 (1) bis (4) laufen unverändert grün. |
+| K72 | Begleittexte | PASS | Tabelle `mock/mod.rs:30` (package, führender Punkt wie macOS). `README.md`: „Übergangene Einträge“ `:125` (beide Plattformen, Pakete, ADR 0313, Paket als überwachter Ordner), „Unverändert“ `:129` (`SF_DATALESS`), `MockFiles` `:180` (Pakete, Punktregel, Vorgabe je Plattform), Gegenproben `:245`, „Bekannte Grenzen“ `:293` (alter Satz zu macOS/Linux entfernt, Paketerkennung offen). |
+| K73 | Umfang, Bindings, Prüfläufe, CI | PASS (CI macOS NICHT TESTBAR) | **Umfang:** genau die sechs zugelassenen Dateien; `Cargo.lock`, `ui/api/bindings.ts`, Testdaten (JSON) und abhängige Crates unverändert; `bindings_are_up_to_date` grün. Bestehende Methoden von `MockFiles` und `MockIngestor::new` mit gleicher Signatur; Verhalten unter Windows gleich (g04), unter macOS ändert die festgelegte Vorgabe das Übergehen von Punktnamen (gewollt nach den Festlegungen). **Läufe:** siehe unten, alle grün. **CI** `51328869437` (Windows, Kopf `54c054c`): success, beide Jobs. Der Lauf davor (`51326300744`, `d1fc300`) scheiterte an `clippy::derivable_impls` nur unter Windows; der Fix `54c054c` ersetzt das handgeschriebene `Default` durch `Option<bool>`. |
+
+### Läufe
+
+| Lauf | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings`, ebenso mit `--all-features` | Exit 0 |
+| `cargo clippy -p kb-core --all-targets [--all-features] --target x86_64-pc-windows-msvc -- -D warnings` | Exit 0 (cfg-Zweig Windows) |
+| `cargo test --workspace --locked` | **1074 bestanden, 0 fehlgeschlagen, 4 ignoriert**, zwei Läufe, keine zeitabhängigen Fehler, keine Wiederholung nötig |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p kb-core --no-deps`, mit `--all-features`, mit `--all-features --target x86_64-pc-windows-msvc` | Exit 0 |
+| `ui/`: `pnpm check` | 530 Dateien, 0 Fehler, 0 Warnungen |
+| `ui/`: `pnpm test` | 26 Dateien, 465 Tests grün |
+
+`pnpm` aus dem Shim von mise ist im Ordner `ui/` 9.15.9 und lehnt `pnpm-workspace.yaml` ohne `packages` ab; gelaufen mit `mise exec pnpm@12.6.0 -- pnpm …` (Version aus `packageManager`).
+
+### Gegenproben (je danach `git checkout`)
+
+| Nr. | Änderung in `kb-core/src/mock/files.rs` | Rot |
+|---|---|---|
+| g01 | `hidden = attributes.hidden`, ohne `attributes.package` | `k49_mac_1`, `_3`, `_4` (wie Abnahme) |
+| g02 | Punktregel nie angewendet | `k49_mac_1`, `_4`, `_5` (wie Abnahme) |
+| g03 | Vorgabe fest `unwrap_or(false)` | nur `k49_mac_6` (wie Abnahme) |
+| g04 | wie g03 als Nachbildung der Windows-Vorgabe; ganz `kb-core --all-features` und `ragoxide-app` | nur `k49_mac_6`; alle übrigen Tests von `kb-core` (`scope_walk` 43 von 44, darunter K49 (1) bis (3), K50 bis K54) und alle Tests der App grün: Mit Windows-Vorgabe verhält sich der Mock wie vor Fassung 14 |
+| g05 | Punktregel nur für Dateien, nicht für Ordner und Junctions | `k49_mac_1`, `_4`, `_5` |
+| g06 | cfg-Zweig Windows: `clippy` und `rustdoc` für `x86_64-pc-windows-msvc` | grün (siehe Läufe); der Fehler von `d1fc300` ist damit lokal ausgeschlossen |
+
+### Bewertung für B8 und Paketerkennung
+
+Die Tabelle der Folgen beschreibt, was B8 braucht: Merkmale, Lesen am Eintrag (`symlink_metadata`, `std::os::macos::fs::MetadataExt::st_flags`, ohne `unsafe`), Werte `UF_HIDDEN` = `0x8000` und `SF_DATALESS` = `0x4000_0000` (stimmen mit `sys/stat.h` nach meiner Kenntnis; beim Bau gegen das SDK zu prüfen, wie vermerkt), `system` = `false`, Pakete wie versteckte Ordner, dataless nach H44, dazu die Anpassungen an `docs/abnahme-kb-ingest.md` (H43-mac, H44-mac, H49, H50). Reine Änderungen der Kennzeichen (`chflags hidden`) lösen in `watch` einen Lauf aus, weil `kb-ingest/src/watch.rs:67` nur `Access` verwirft; dafür braucht B8 nichts Neues.
+
+**Paketerkennung (offen):** Die Entscheidung muss vor B8 fallen, wie die Folgen sagen. Hinweise zur Empfehlung „feste Liste“: (a) Der Finder sieht einen Ordner auch dann als Paket, wenn er das Bundle-Bit in `com.apple.FinderInfo` trägt oder seine Endung von einer installierten App als Paket-Typ angemeldet ist; eine feste Liste verfehlt beides und trifft umgekehrt einen gewöhnlichen Ordner, der zufällig `Projekt.app` heißt. Für den Zweck (keine Inhalte aus `.app`, `.photoslibrary`, iWork) reicht die Liste; die Abweichung vom Wortlaut „was der Finder als eine Datei zeigt“ sollte dann im ADR und in `kb-ingest/README.md` stehen. (b) Nicht ausdrücklich genannt ist, dass der Abgleich bei einem Ordner „dataless“ (iCloud, Verzeichnis noch nicht geladen) beim Listen die Einträge vom Server holt (nur Namen, keine Inhalte). Das widerspricht dem Vertrag nicht, der „nur online“ nur für Dateien regelt, wäre aber für B8 als Grenze zu vermerken.
+
+### Kleinigkeiten
+
+1. **Linux:** Der Vertrag nennt Windows und macOS; der Mock wendet die Punktregel auf jeder Plattform außer Windows an, also auch unter Linux. Für das Release ohne Belang, eine Zeile in „Bekannte Grenzen“ wäre klarer.
+2. **`set_package` an einer Datei:** Der Mock nimmt das Kennzeichen auch an einer Datei an und übergeht sie dann. Der Rustdoc sagt „the folder at `path`“; eine Ablehnung mit `InvalidInput` wäre strenger, ist aber nicht verlangt.
+3. **`kb-core/README.md:202`:** Der Zähler nennt weiter 208 Tests (Kleinigkeit 1 aus Fassung 13, weiter offen; Fassung 14 bringt sechs Tests dazu).
+4. **Kopf von `docs/abnahme-kb-core.md`:** steht noch bei Fassung 12; die Abnahme sagt selbst, dass er mit der Annahme nachgezogen wird.
+
+### Sicherheit
+
+Keine Auffälligkeit. Nur Mock, Rustdoc und Doku; kein `unsafe`, keine neue Abhängigkeit, keine Eingaben von außen.
+
+### Was nicht geprüft wurde
+
+- **CI auf macOS:** gibt es noch nicht (B1); ersetzt durch den lokalen Lauf auf macOS.
+- **Tests unter Windows lokal:** nicht ausführbar; belegt durch CI `51328869437` und die Nachbildung der Vorgabe in g04.
+- **e2e (Playwright):** lokal nicht ausgeführt, in der CI grün.
+- **Echtes Dateisystem:** `UF_HIDDEN`, Pakete und dataless auf APFS/iCloud sind Sache von B8; Fassung 14 ändert nur Vertrag und Mock.

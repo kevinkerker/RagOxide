@@ -410,24 +410,29 @@ pub trait Store: Send + Sync {
 /// the exclusions ([`Settings::in_scope`]). A run reads the watched folders and
 /// exclusions at its start; a running `watch` uses them until its next run (ADR 0261).
 ///
-/// Skipped entries (ADR 0173 to 0175): below a watched folder a run neither reads nor
-/// enters (1) a file or folder with the attribute hidden or system; (2) a file whose
-/// name starts with `~$` (lock files of Office programs); (3) a symbolic link; (4) a
-/// file or folder whose name is not valid Unicode (its [`path_key`](crate::path_key) is
-/// lossy, so two such names can share one key); (5) a junction that is not followed;
-/// (6) a folder below a followed junction target that is not entered (its resolved path
-/// is or lies in a watched folder or an exclusion, or it is a target entered in an
-/// earlier round). A skipped entry is handled like a file with an unsupported
-/// extension: no record, no event and no result, except the removal of a record from
-/// before (step 3), and nothing below a skipped folder is read. Skipped files do not
-/// belong to the library even if their format is supported; wherever this contract
-/// speaks of supported files ([`DocumentRecord`], [`Store::upsert_document`],
-/// [`Settings`]), they do not count. Only entries below a watched folder are skipped:
-/// the watched folder itself and the folders above it are never looked at for these
-/// rules; a watched folder is checked in step 1 and read like any other, even if it is
-/// hidden or system (a drive root such as `E:\` is both), lies below a hidden folder,
-/// or is a junction or a symbolic link. A watched folder whose path is not valid Unicode
-/// is checked in step 1 like any other, but nothing below it is read.
+/// Skipped entries (ADR 0173 to 0175, 0313): below a watched folder a run neither reads
+/// nor enters (1) a hidden file or folder: on Windows one with the attribute hidden or
+/// system; on macOS one whose name starts with `.` (such as `.git` or `.DS_Store`) or
+/// that carries the flag `UF_HIDDEN`, as the Finder hides them, and a package (a folder
+/// the Finder shows as one file, such as an `.app` or a `.photoslibrary`); (2) a file
+/// whose name starts with `~$` (lock files of Office programs); (3) a symbolic link;
+/// (4) a file or folder whose name is not valid Unicode (its
+/// [`path_key`](crate::path_key) is lossy, so two such names can share one key); (5) a
+/// junction that is not followed; (6) a folder below a followed junction target that is
+/// not entered (its resolved path is or lies in a watched folder or an exclusion, or it
+/// is a target entered in an earlier round). A skipped entry is handled like a file
+/// with an unsupported extension: no record, no event and no result, except the removal
+/// of a record from before (step 3), and nothing below a skipped folder is read.
+/// Skipped files do not belong to the library even if their format is supported;
+/// wherever this contract speaks of supported files ([`DocumentRecord`],
+/// [`Store::upsert_document`], [`Settings`]), they do not count. Only entries below a
+/// watched folder are skipped: the watched folder itself and the folders above it are
+/// never looked at for these rules; a watched folder is checked in step 1 and read like
+/// any other, even if it is hidden after (1) (a drive root such as `E:\` has the
+/// attributes hidden and system; a package or a folder such as `~/.notizen` on macOS),
+/// lies below a hidden folder, or is a junction or a symbolic link. A watched folder
+/// whose path is not valid Unicode is checked in step 1 like any other, but nothing
+/// below it is read.
 ///
 /// Junctions below a watched folder are followed. The files behind one keep the path
 /// through the junction; [`Settings::in_scope`], the exclusions and the document id
@@ -438,15 +443,14 @@ pub trait Store: Send + Sync {
 /// junction and link resolved; resolved paths are compared by their
 /// [`path_key`](crate::path_key), by whole components.
 ///
-/// Only junctions that are in scope and not skipped for another reason take part (not
-/// one with the attribute hidden or system, nor one below an excluded or skipped
-/// folder); the attributes of the junction itself count, not those of its target. A
-/// junction whose resolved target cannot be determined (the target is missing) takes
-/// part in no comparison; it counts as followed, and its target as a directory that
-/// could not be read. A target that exists but cannot be read is compared by its
-/// resolved path; if its junction is followed, it counts as a directory that could not
-/// be read (step 3): the documents below it stay, and there is no `FolderUnavailable`
-/// for it.
+/// Only junctions that are in scope and not skipped for another reason take part (not a
+/// hidden one after (1), nor one below an excluded or skipped folder); the attributes
+/// of the junction itself count, not those of its target. A junction whose resolved
+/// target cannot be determined (the target is missing) takes part in no comparison; it
+/// counts as followed, and its target as a directory that could not be read. A target
+/// that exists but cannot be read is compared by its resolved path; if its junction is
+/// followed, it counts as a directory that could not be read (step 3): the documents
+/// below it stay, and there is no `FolderUnavailable` for it.
 ///
 /// The run decides in rounds: round 1 holds the junctions reached without passing a
 /// junction, round n + 1 those found below a target entered in round n. Decisions of an
@@ -550,10 +554,11 @@ pub trait Ingestor: Send + Sync {
     /// `mode` decides which files are processed again (see [`SyncMode`]). In a full run
     /// every file is compared by its content hash (ADR 0053), except a file whose
     /// content is only available online (a placeholder of a cloud storage; on Windows
-    /// the attribute recall on data access, recall on open or offline) whose record is
-    /// `Indexed` with equal size and modification time: it is not hashed, because that
-    /// would download it, and stays `Unchanged` (ADR 0174, 0191). If size or
-    /// modification time differ, the rule of a normal run applies. Only files whose
+    /// the attribute recall on data access, recall on open or offline; on macOS the
+    /// flag `SF_DATALESS`, such as a file in iCloud Drive kept only in the cloud) whose
+    /// record is `Indexed` with equal size and modification time: it is not hashed,
+    /// because that would download it, and stays `Unchanged` (ADR 0174, 0191). If size
+    /// or modification time differ, the rule of a normal run applies. Only files whose
     /// content changed are processed again, the others stay `Unchanged`.
     async fn sync(
         &self,
