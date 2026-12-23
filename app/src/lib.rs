@@ -10,6 +10,7 @@
 //! - `backend`: the command logic, testable without a window,
 //! - `wiring`, `lazy`: the real backend and its lazy models,
 //! - `slot`, `start_error`, `paths`, `log`: start, end, files and log of the app,
+//! - `menu`: the menu on macOS,
 //! - `bindings`: generation of `ui/api/bindings.ts`.
 
 pub mod api;
@@ -18,6 +19,7 @@ mod bindings;
 mod commands;
 pub mod lazy;
 pub mod log;
+pub mod menu;
 #[cfg(feature = "mock-backend")]
 pub mod mock;
 pub mod paths;
@@ -70,6 +72,7 @@ fn event_sink(handle: AppHandle) -> backend::EventSink {
         Ok(payload) => {
             if let api::Event::SettingsChanged(settings) = &event {
                 apply_theme(&handle, settings.color_scheme);
+                menu::apply(&handle, settings.ui_language);
             }
             if handle.emit(event.name(), payload).is_err() {
                 log::event(&format!("cannot emit {}", event.name()));
@@ -98,6 +101,7 @@ fn start(app: &AppHandle) -> tauri::Result<()> {
             Ok(backend) => {
                 if let Ok(settings) = backend.get_settings().await {
                     apply_theme(&handle, settings.color_scheme);
+                    menu::apply(&handle, settings.ui_language);
                 }
                 handle.state::<BackendSlot>().set_ready(backend);
                 log::event(&format!("ready after {} ms", begun.elapsed().as_millis()));
@@ -187,9 +191,18 @@ async fn fail(handle: &AppHandle, error: start_error::StartError) {
     handle.exit(error.exit_code());
 }
 
-/// Ends running work and frees the components, at most [`SHUTDOWN_LIMIT`] (F-O9). Runs on
-/// the main thread when the event loop ends: after the last window closed, and when
-/// Windows ends the session (`WM_ENDSESSION` ends the event loop before the process).
+/// Ends running work and frees the components, at most [`SHUTDOWN_LIMIT`] (F-O9,
+/// F-O9-mac). Runs on the main thread when the event loop ends (`RunEvent::Exit`), which
+/// every way of ending reaches:
+///
+/// - closing the last window (ADR 0310) and [`AppHandle::exit`]: `ExitRequested`, then
+///   the end of the loop;
+/// - on macOS ⌘Q, “Quit” in the menu or the Dock, and logging out, restarting or shutting
+///   down (macOS sends the app the quit event): AppKit calls `applicationWillTerminate`,
+///   which tao turns into the end of the loop, without `ExitRequested`; the process ends
+///   when this function returns;
+/// - on Windows ending the session (`WM_ENDSESSION` ends the event loop before the
+///   process).
 fn shutdown(app: &AppHandle) {
     let begun = Instant::now();
     let backend = app.state::<BackendSlot>().stop();
@@ -200,7 +213,7 @@ fn shutdown(app: &AppHandle) {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
     });
-    let finished = tauri::async_runtime::block_on(tokio::time::timeout(SHUTDOWN_LIMIT, async {
+    let finished = finish_within(SHUTDOWN_LIMIT, async {
         match (wired, backend) {
             (Some(wired), backend) => {
                 // The wired value must hold the last references, so that the store
@@ -211,12 +224,20 @@ fn shutdown(app: &AppHandle) {
             (None, Some(backend)) => backend.shutdown().await,
             (None, None) => {}
         }
-    }));
+    });
     log::event(&format!(
         "shutdown {} after {} ms",
-        if finished.is_ok() { "done" } else { "cut off" },
+        if finished { "done" } else { "cut off" },
         begun.elapsed().as_millis()
     ));
+}
+
+/// Runs `work` on the app's runtime from a thread outside it (the main thread at the end
+/// of the app) and waits at most `limit`; `false` if it was cut off. The timer is created
+/// inside the runtime: created outside, it panics for want of a time driver, which on
+/// macOS aborted every end of the app in `applicationWillTerminate`.
+pub fn finish_within(limit: Duration, work: impl std::future::Future<Output = ()>) -> bool {
+    tauri::async_runtime::block_on(async move { tokio::time::timeout(limit, work).await.is_ok() })
 }
 
 /// Starts the application.
@@ -232,18 +253,42 @@ pub fn run() -> tauri::Result<()> {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Our own menu instead of Tauri's English one (O53-mac).
+        .enable_macos_default_menu(false)
         .manage(BackendSlot::new())
         .manage(Running::default())
+        .manage(menu::Shown::default())
         .setup(|app| {
+            menu::apply(app.handle(), start_error::system_language());
             start(app.handle())?;
             Ok(())
         })
         .invoke_handler(commands::invoke_handler())
         .build(tauri::generate_context!())?;
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            shutdown(app);
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested { code, .. } => {
+            log::event(&format!("exit requested, code {code:?}"));
         }
+        RunEvent::Exit => shutdown(app),
+        _ => {}
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_end_waits_on_the_runtime_from_a_thread_outside_it() {
+        // Plain test thread, no runtime: like the main thread in `RunEvent::Exit`.
+        assert!(finish_within(Duration::from_secs(5), async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }));
+        let begun = Instant::now();
+        assert!(!finish_within(Duration::from_millis(100), async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }));
+        assert!(begun.elapsed() < Duration::from_secs(5));
+    }
 }

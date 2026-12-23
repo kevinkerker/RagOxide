@@ -206,6 +206,68 @@ fn records_are_found_by_path_in_every_spelling() {
     });
 }
 
+#[cfg(not(windows))]
+#[test]
+fn records_are_found_by_path_in_the_spellings_of_macos() {
+    // G09-mac
+    let scratch = Scratch::new();
+    run(async {
+        let store = open(&scratch.db()).await;
+        let local = record("local", "/Users/Shared/Ablage/Prüfplan.PDF");
+        let volume = record("volume", "/Volumes/Daten/Berichte/Jahr.pdf");
+        store.upsert_document(&local).await.unwrap();
+        store.upsert_document(&volume).await.unwrap();
+        for spelling in [
+            "/Users/Shared/Ablage/Prüfplan.PDF",
+            "/users/shared/ABLAGE/prüfplan.pdf",
+            "/USERS/SHARED/ABLAGE/PRÜFPLAN.PDF",
+            "/Users/Shared//Ablage/Prüfplan.PDF",
+            "//Users/Shared/Ablage//Prüfplan.PDF",
+            "/Users/Shared/Ablage/Prüfplan.PDF/",
+            "/Users/Shared/Ablage/./Berichte/../Prüfplan.PDF",
+            "/Users/Shared/./Ablage/Prüfplan.PDF/.",
+            "/Users/Shared/Ablage/Pru\u{308}fplan.PDF",
+            "/Users/Shared/Ablage/pru\u{308}fplan.pdf",
+        ] {
+            let found = store.document_by_path(Path::new(spelling)).await.unwrap();
+            assert_eq!(found.as_ref(), Some(&local), "{spelling}");
+        }
+        for spelling in [
+            "/Volumes/Daten/Berichte/Jahr.pdf",
+            "/volumes/daten/berichte/JAHR.PDF",
+            "/Volumes/Daten//Berichte/./Jahr.pdf",
+        ] {
+            let found = store.document_by_path(Path::new(spelling)).await.unwrap();
+            assert_eq!(found.as_ref(), Some(&volume), "{spelling}");
+        }
+        for missing in [
+            "/Users/Shared/Ablage/fehlt.pdf",
+            "/Users/Shared/Prüfplan.PDF",
+            "/Users/Shared/Ablage/Berichte/Prüfplan.PDF",
+        ] {
+            let found = store.document_by_path(Path::new(missing)).await.unwrap();
+            assert!(found.is_none(), "{missing}");
+        }
+        // Relative here, also the Windows spellings (drive letter, `\\?\`, UNC).
+        for relative in [
+            "Ablage/Prüfplan.PDF",
+            "./Prüfplan.PDF",
+            r"C:\Ablage\Prüfplan.PDF",
+            r"\\?\C:\Ablage\Prüfplan.PDF",
+            r"\\nas\Freigabe\Prüfplan.PDF",
+        ] {
+            let error = store
+                .document_by_path(Path::new(relative))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, Error::InvalidInput(_)),
+                "{relative}: {error:?}"
+            );
+        }
+    });
+}
+
 #[cfg(windows)]
 #[test]
 fn documents_are_sorted_by_path_key_like_the_mock() {

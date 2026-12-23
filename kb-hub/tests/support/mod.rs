@@ -138,7 +138,10 @@ impl Content {
         sha
     }
 
-    /// Writes the content to `path`, creating its folder.
+    /// Writes the content to `path`, creating its folder, and flushes it to the disk: the
+    /// tests write files of 1 GB and more just before they measure, and the system must
+    /// not be writing them back while the hub writes (on the Windows runner a write of the
+    /// hub then waits for seconds).
     pub fn write_to(&self, path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut file = std::fs::File::create(path).unwrap();
@@ -152,6 +155,7 @@ impl Content {
             file.write_all(&buf[..n]).unwrap();
             offset += n as u64;
         }
+        file.sync_all().unwrap();
     }
 }
 

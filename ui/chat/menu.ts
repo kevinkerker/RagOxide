@@ -58,22 +58,50 @@ export function menu(
 }
 
 /** Places a menu as an overlay on the window (`position: fixed`), so no column clips it or
- * scrolls sideways because of it. It opens below its button, above it when there is more
- * room there, ends at the right edge of the button and moves right just as far as needed to
- * stay 8px inside the window; it is never wider or higher than the window allows and
- * scrolls within itself if needed; while its button is scrolled out of its column, it is
- * hidden. Placed again after a change of the window size and when anything scrolls. */
-export function placeMenu(node: HTMLElement) {
+ * scrolls sideways because of it. It is aligned to its parent element: it opens below it,
+ * above it when there is more room there, ends at its right edge and moves right just as
+ * far as needed to stay 8px inside the window; it is never wider or higher than the window
+ * allows and scrolls within itself if needed. Placed again after a change of the window
+ * size and when anything scrolls. When its parent is still out of its scrolling column
+ * once the layout has settled, the menu closes (`close(false)`) and a focus inside it goes
+ * back to `button` without scrolling: no menu floats over other content, and the focus is
+ * not lost as it would be with a hidden menu. */
+export function placeMenu(
+  node: HTMLElement,
+  options: { close: (restore: boolean) => void; button: HTMLElement | undefined },
+) {
   const margin = 8;
   const gap = 4;
   let frame = 0;
-  const place = () => {
+  let current = options;
+  let closed = false;
+  /** Gives the focus back to the menu when it shows again (see `place`). */
+  let refocus: (() => void) | undefined;
+  /** `settled`: the second frame after a change, when the columns have their sizes. */
+  const place = (settled: boolean) => {
+    if (closed) return;
     const anchor = node.parentElement?.getBoundingClientRect();
     if (!anchor) return;
-    // A button scrolled out of its column leaves no menu floating over other content.
     const area = scrollArea(node)?.getBoundingClientRect();
     const away = area !== undefined && (anchor.bottom <= area.top || anchor.top >= area.bottom);
+    // While the layout moves, the parent can be out for a frame: hide only. Hiding drops
+    // the focus, so it comes back when the menu shows again.
+    if (away && node.contains(document.activeElement)) {
+      const item = document.activeElement as HTMLElement;
+      refocus = () => item.focus({ preventScroll: true });
+    }
     node.style.visibility = away ? "hidden" : "";
+    if (away && settled) {
+      closed = true;
+      current.close(false);
+      if (refocus) current.button?.focus({ preventScroll: true });
+      return;
+    }
+    if (!away && refocus) {
+      const at = document.activeElement;
+      if (at === document.body || at === current.button) refocus();
+      refocus = undefined;
+    }
     const view = document.documentElement;
     node.style.width = ""; // measure the width from the stylesheet, not from the last placing
     const width = Math.min(node.offsetWidth, view.clientWidth - 2 * margin);
@@ -97,14 +125,19 @@ export function placeMenu(node: HTMLElement) {
   const later = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      place();
-      frame = requestAnimationFrame(place);
+      place(false);
+      frame = requestAnimationFrame(() => place(true));
     });
   };
-  place();
+  place(false);
+  // Hidden at the start, the menu cannot take the focus `menu` gives it.
+  if (node.style.visibility === "hidden") refocus = () => focusFirst(node);
   window.addEventListener("resize", later);
   window.addEventListener("scroll", later, true);
   return {
+    update(next: typeof options) {
+      current = next;
+    },
     destroy() {
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", later);

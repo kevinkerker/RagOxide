@@ -2161,3 +2161,53 @@ Keine Auffälligkeit. Die neuen Meldungen von `ResourceBusy` nennen Pfade der Da
 - **Echte Kette:** Ob die Fabrik `min_relevance` aus dem Eintrag übernimmt und ob `llama-server` mit den Sampling-Werten startet, ist Phase 2 bzw. die Nacharbeit von F; das ist nicht Teil von Fassung 13.
 - **e2e (Playwright):** lokal nicht ausgeführt, in der CI grün.
 - **Parser-Korpustests mit Modellordner:** nicht ausgeführt. Die Änderung in A greift vor dem Worker und braucht keine Modelle.
+
+## Nachtrag: Kleinigkeiten (2026-12-23)
+
+- **Gegenstand:** Branch `small-followups`, Kopf `2561733`, Worktree `RagOxide-wt/small`, 6 Commits gegen `origin/main`, 11 Dateien (+60/−8). Geprüft mit `git diff origin/main...origin/small-followups`, den ganzen Diff gelesen. Prüfer unabhängig (ADR 0011), nichts gebaut, nichts korrigiert.
+- **Bezug:** die Kleinigkeiten 2, 3, 4, 5 und 7 der Prüfung von Fassung 13 (oben, „Fassung 13 (2026-12-20), erster Durchgang“), dazu Hinweis H1 zu I20 aus `docs/pruefung/kb-rag.md`.
+- **Betroffene Pakete:** G `kb-store` (Bericht), Hülle `ui/` (README), A `kb-parse` (README), N `kb-eval` (Test), M `ui/viewer` (Code, Texte, Tests), I `kb-rag` (Test).
+- **Umgebung:** macOS, MacBook Pro M6; Windows über CI-Lauf `51281920237` (Kopf `2561733`, beide Jobs success).
+
+### Gesamtergebnis
+
+**PASS.** Alle sechs Punkte sind erledigt; kein FAIL. Jede neue Zusicherung wird bei der passenden Gegenprobe rot.
+
+### Punkte
+
+| Punkt | Paket | Ergebnis | Nachweis |
+|---|---|---|---|
+| Kl2: `kb-store/BERICHT.md` nennt `Error::Store` für den zweiten Prozess | G | PASS | Zeile „Ein Prozess“ nennt jetzt `Error::ResourceBusy` mit Verweis auf Fassung 13 und ADR 0280. Am Code bestätigt: `kb-store/src/error.rs` `in_use` ergibt `ResourceBusy`, auch der Weg über `open.rs:118`. |
+| Kl3: `ui/README.md` ohne `resource_busy` | Hülle | PASS | `resource_busy` steht in der Liste der Kategorien für die Oberfläche, mit Bedeutung und ADR 0280. Die Liste der internen Arten ist unverändert. |
+| Kl4: `kb-parse/README.md` ohne vorläufige Ablehnung von `.xlsb` | A | PASS | „Fehlerarten“ nennt `Parse` mit dem Satz „Excel binary workbooks (.xlsb) cannot be read yet“. Er ist wortgleich mit `XLSB_NOT_SUPPORTED` (`kb-parse/src/convert/mod.rs:83`), dazu ADR 0264 und 0286. |
+| Kl5: Testdouble in `kb-eval/tests/run.rs` scheitert mit `Store` (N17, F-N13) | N | PASS | Das Double liefert `Error::ResourceBusy`, neu ist die Zusicherung `error: resource_busy: `. **Gegenprobe k1:** Double zurück auf `Error::Store` → `usage_errors` rot (`run.rs:886`). |
+| Kl7: `ui/viewer` kennt `xlsb` nicht (ADR 0286) | M | PASS | `Place.svelte:236` zeigt bei `xlsx` und `xlsb` das Raster (`SheetView`). `viewer.format.xlsb` = „Excel“ in `de.json` und `en.json`. `ui/viewer/README.md` nennt beide Endungen. Vitest `text.test.ts` prüft Raster, Kopf „Excel“, keinen rohen Schlüssel, „Blatt „Budget“ · Zeilen“ und die Markierung. Playwright `views.spec.ts:51` prüft dasselbe mit dem Destatis-Blatt als `.xlsb`. Den Screenshot `views-xlsb` habe ich angesehen: Kopf „grunddaten.xlsb / Excel · Blatt „23111-b01““, Raster mit markierten Zeilen 4 bis 41, keine Platzhalter. **Gegenproben:** k2 Bedingung wieder nur `xlsx` → Vitest rot; k3 `xlsb` aus `de.json` → Vitest rot; k4 `xlsb` aus `en.json` → zwei Schlüsseltests (M58) rot. |
+| H1 zu I20 (`docs/pruefung/kb-rag.md`): Budgetgrenze 3.872 nicht getestet | I | PASS | Neuer Fall (d) in `trailing_sources_are_dropped_leading_ones_kept_none_skipped`: 100 + 7 × 480 + 412 = 3.872, alle acht Quellen bleiben (F-I5: erreichen ist nicht überschreiten). **Gegenprobe k5** (= P04 aus `kb-rag.md`, `tokens >= limit` statt `>` in `answerer.rs:316`) wird jetzt rot: Fall (d) ergibt `[1..7]` statt `[1..8]`. Weil der Test mit `>` grün und mit `>=` rot ist, liegt die Summe genau auf der Grenze. |
+
+### Gegenproben
+
+- **Ablauf:** Mutation im Worktree, betroffenen Test laufen lassen, danach `git checkout -- <Datei>`. SHA-256 danach gleich, `git status` leer.
+- **Ergebnis:** k1 bis k5 sind alle rot (siehe Tabelle).
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all -- --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0 |
+| `cargo test -p kb-eval --all-features --locked --no-fail-fast` | 42 bestanden, 0 fehlgeschlagen |
+| `cargo test -p kb-rag --all-features --locked --no-fail-fast` | 75 bestanden, 0 fehlgeschlagen |
+| `cargo test -p kb-store --all-features --locked --no-fail-fast` | 69 bestanden, 0 fehlgeschlagen, 2 ignoriert (Messungen) |
+| `cargo test -p kb-cli --all-features --locked --no-fail-fast` | 23 bestanden, 0 fehlgeschlagen |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `ui/`: `pnpm lint` | sauber |
+| `ui/`: `pnpm check` | 530 Dateien, 0 Fehler, 0 Warnungen |
+| `ui/`: `pnpm test` (Vitest) | 26 Dateien, 466 Tests grün (vorher 465, +1 für `xlsb`) |
+| `ui/`: `CI=1 SCREENSHOT_DIR=… pnpm exec playwright test viewer/ --reporter=line --global-timeout=900000` | 70 bestanden, 2 übersprungen (Messungen hinter `VIEWER_MEASURE`), Exit 0, 8,3 min. Eigener Vite-Server; danach lief kein eigener Vite- oder Playwright-Prozess mehr, Port 5173 frei. |
+| CI `51281920237` (Windows, Kopf `2561733`) | success: „fmt, clippy, test, deny“ und „ui lint, typecheck, test, build, e2e“ |
+
+### Was nicht geprüft wurde
+
+- **Kleinigkeiten 1, 6 und 8 der Fassung-13-Prüfung** (Zähler in `kb-core/README.md`, Text für `resource_busy` in `ui/chat`/KC36, überlange Rustdoc-Zeilen): nicht Gegenstand dieses Branches und weiter offen.
+- **Echte `.xlsb`-Datei in der Ansicht:** Paket A lehnt `.xlsb` weiter ab. Die Ansicht ist nur mit einem Dokument geprüft, dessen Format auf `xlsb` gesetzt ist (Vitest, Playwright).
+- **Playwright in Edge unter Windows:** lokal Chromium von Playwright; Edge nur über die CI.

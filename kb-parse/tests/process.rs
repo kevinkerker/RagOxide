@@ -550,21 +550,36 @@ fn log_lines(log: &Path) -> Vec<String> {
 
 #[test]
 fn a67_one_pdf_or_image_call_at_a_time_in_the_order_they_come() {
-    let (parser, log) = logging_parser(1);
+    // The order of arrival is the order in which the calls reach the wait, after opening
+    // their file. That takes a varying time (on Windows up to hundreds of ms under
+    // load), so the calls come 500 ms apart, `b` only once `a` runs, and the files are
+    // read once before, so that their first opening is not part of the race. `a` runs
+    // 3 s, so `b` and `c` both wait.
+    let (parser, log) = logging_parser(3);
     let pdfs = pdf_copies(&["a", "b", "c"]);
+    for path in &pdfs {
+        std::fs::read(path).unwrap();
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
     runtime.block_on(async {
         let mut calls = Vec::new();
-        for path in &pdfs {
+        for (i, path) in pdfs.iter().enumerate() {
             let parser = parser.clone();
             let source = source(path);
             calls.push(tokio::spawn(async move {
                 parser.parse(&source, CancellationToken::new()).await
             }));
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            if i == 0 {
+                let started = Instant::now();
+                while !log_lines(&log).iter().any(|l| l == "start a") {
+                    assert!(started.elapsed() < Duration::from_secs(60), "a never ran");
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         // A Markdown call needs no models and does not wait for the PDF calls.
         let parser_md = parser.clone();

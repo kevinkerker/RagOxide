@@ -110,7 +110,7 @@ Die CI hat keine Modelle. Unter `testdata/models/` liegen vier kleine, selbst er
 
 Dazu `testdata/make_reference_ids.py` und `testdata/gte-pairs.json`: Token-Ids, die Python `tokenizers` 0.23.3 mit abgeschalteter Kürzung und Auffüllung aus dem `tokenizer.json` von `gte-multilingual-reranker-base` erzeugt hat (C41), und die Token-Zahlen der fünf festen deutschen Texte für C19.
 
-Ohne Modellordner laufen in der CI alle Tests außer denen in `tests/real_models.rs`: C05, C07 bis C09, C11 bis C16, C18 bis C29, C35 und C41 mit den Testmodellen.
+Ohne Modellordner laufen in der CI alle Tests außer denen in `tests/real_models.rs`: C05, C07 bis C09, C11 bis C16, C18 bis C29, C35 und C41 mit den Testmodellen. Die Schreibweisen des Modellordners prüft unter Windows `the_folder_may_be_given_in_any_absolute_form` (C07), unter macOS `the_folder_may_be_given_in_the_spellings_of_macos` (C07-mac: `/`, Leerzeichen, abschließendes `/` und `//`, `.` und `..`, Umlaut in NFD; `\\?\` und Laufwerksbuchstabe sind dort relativ und `InvalidInput`).
 
 ## Modellordner für Tests mit echten Modellen (C32)
 

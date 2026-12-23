@@ -611,25 +611,29 @@ describe("cancel and errors", () => {
   });
 
   test("KC36 a text for every error kind in German and English, never raw or empty", () => {
-    const kinds: ErrorKind[] = [
-      "cancelled",
-      "not_found",
-      "unsupported_format",
-      "invalid_input",
-      "parse",
-      "chunk",
-      "model",
-      "embedding_mismatch",
-      "index",
-      "network",
-      "storage_full",
-      "checksum_mismatch",
-      "model_missing",
-      "generator",
-      "store",
-      "config",
-      "io",
-    ];
+    // Every kind of the contract: a kind added there fails the type check here.
+    const all: Record<ErrorKind, true> = {
+      cancelled: true,
+      not_found: true,
+      unsupported_format: true,
+      invalid_input: true,
+      parse: true,
+      chunk: true,
+      model: true,
+      embedding_mismatch: true,
+      index: true,
+      network: true,
+      storage_full: true,
+      checksum_mismatch: true,
+      model_missing: true,
+      generator: true,
+      store: true,
+      resource_busy: true,
+      config: true,
+      io: true,
+    };
+    const kinds = Object.keys(all) as ErrorKind[];
+    expect(kinds).toHaveLength(18);
     for (const language of ["de", "en"] as const) {
       i18n.language = language;
       for (const kind of kinds) {

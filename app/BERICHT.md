@@ -1,6 +1,6 @@
 # Bericht Paket O (app/): Verdrahtung
 
-Stand 2026-12-22, Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
+Stand 2026-12-22, Nacharbeit B13 vom 2026-12-23 (Abschnitt unten), Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
 
 ## Umfang und Richtungswechsel
 
@@ -21,6 +21,106 @@ Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und de
 | 5 O51 | erledigt | Aufruf in `wire`, Test über `wire`; ohne den Aufruf rot |
 | 6 Testlücken | erledigt | H1: Ticks je Abschnitt, Modellverwaltung direkt gebaut → rot. H2: `the_end_frees_the_store_off_the_executor_thread` (Laufzeit mit einem Thread, Speicher mit Kennung des Threads beim Fallenlassen; beim Beenden und nach einem Startfehler): `drop(self)` statt `spawn_blocking` → rot, ebenso im Fehlerpfad. H3: `parsing_for_ingestion_keeps_the_embedder`, ohne Halt → rot; dazu hält der Chunker. H4: `after_rebuilding_the_index_every_document_is_read_in_again` mit echtem Worker (`RAGOXIDE_TEST_PARSE_WORKER`, in der CI gesetzt), ohne `requeue_all` → rot |
 | 7 O01 todo | erledigt | Vermerk bei O01; keine weiteren Commits an `docs/todo.md` |
+
+## Nacharbeit B13: Lebenszyklus auf macOS (2026-12-23)
+
+Branch `mac-app-lifecycle` auf `main` 6928237 (Paket O Verdrahtung). Auftrag nach `docs/mac-release-plan.md`, B13: Beenden über ⌘Q und Menü, letztes Fenster (ADR 0310, vorgeschlagen), Abmelden, Einzelinstanz, Menü „Bearbeiten“ (O53-mac), Pfade nach F-O6-mac. Gebaut und geprüft auf dem MacBook Pro M6 (macOS 27.2.1), unter künstlicher Fremdlast eines parallelen Agenten (Load bis über 100).
+
+### Was Tauri/tao auf macOS liefert (selbst geprüft)
+
+Quelltext von tao 0.37.2 (`platform_impl/macos/app_delegate.rs`, `app_state.rs`) und tauri-runtime-wry 2.12.3, bestätigt mit der gebauten App:
+
+- ⌘Q, „Beenden“ im Menü (vordefinierter Eintrag, `terminate:`), „Beenden“ im Dock und Abmelden, Neustarten, Ausschalten: macOS schickt die Aufforderung zum Beenden, AppKit ruft `applicationWillTerminate`, tao macht daraus das Ende der Schleife (`LoopDestroyed` → `RunEvent::Exit`). **`RunEvent::ExitRequested` kommt dabei nicht** (gegen die Annahme in F-O9-mac); es gibt auch kein `applicationShouldTerminate`, also kein Abbrechen. Der Prozess endet (AppKit ruft `exit`), sobald der Handler zurückkehrt. Beleg: Das Protokoll der gebauten App zeigt nach dem Beenden über `NSRunningApplication.terminate` nur `shutdown done …`, kein `exit requested`.
+- Letztes Fenster schließen (auch ⌘W): `ExitRequested { code: None }`, dann `Exit`.
+- `AppHandle::exit` (Startfehler): `ExitRequested { code: Some(..) }`, dann `Exit` mit dem Code.
+
+Alle Wege treffen sich damit in `RunEvent::Exit`; dort beendet die App wie bisher (F-O9). Neu wird `ExitRequested` ins Protokoll geschrieben, damit der Weg nachweisbar ist.
+
+### Fehler gefunden und behoben: jedes Beenden panikte
+
+Der erste Lauf mit gebauter App zeigte im Protokoll `panic at app/src/lib.rs:216`: `shutdown` baute `tokio::time::timeout(...)` auf dem Hauptthread, außerhalb der Laufzeit, und übergab es erst dann an `block_on`. Ein Timer braucht beim Anlegen den Zeittreiber der Laufzeit („there is no reactor running, must be called from the context of a Tokio 1.x runtime“). Folge auf macOS: Die Panik in `applicationWillTerminate` beendete den Prozess sofort, ohne `Backend::shutdown` (keine als abgebrochen gespeicherte Antwort, Speicher nicht geschlossen, Socket der Einzelinstanz blieb liegen). Unter Windows gilt derselbe Weg. Die Tests über `Wired::shutdown` und `Backend::shutdown` liefen immer innerhalb einer Laufzeit und konnten das nicht zeigen.
+
+Behebung: `finish_within(limit, work)` legt den Timer innerhalb von `block_on` an. Test `lib.rs::tests::the_end_waits_on_the_runtime_from_a_thread_outside_it` (gewöhnlicher Test-Thread ohne Laufzeit, wie der Hauptthread): Ende innerhalb der Frist ergibt `true`, eine zu lange Arbeit wird nach 100 ms abgeschnitten. **Gegenprobe:** alte Form (`block_on(timeout(..))`) → Test rot mit genau dieser Panik. Nach der Behebung: `shutdown done after 0–1 ms`, Socket entfernt.
+
+### Gebaut
+
+| Datei | Inhalt |
+|---|---|
+| `src/menu.rs` | Menü für macOS (O53-mac): App-Menü (Über, Dienste, Ausblenden, Andere ausblenden, Alle einblenden, Beenden ⌘Q), „Bearbeiten“ (Widerrufen, Wiederholen, Ausschneiden, Kopieren, Einsetzen, Alles auswählen), „Fenster“ (Im Dock ablegen, Zoomen, Fenster schließen). Nur vordefinierte Einträge von macOS, damit die Bearbeiten-Aktionen die WebView erreichen. Aufbau ohne Tauri-Typen (`layout`), testbar überall; Tauri-Teil nur unter macOS, Windows bekommt keine Menüleiste. |
+| `src/i18n.json` | 17 Texte `menu_*` je Sprache |
+| `src/lib.rs` | eigenes Menü statt des englischen Standardmenüs (`enable_macos_default_menu(false)`), Sprache des Systems beim Start, danach die der Einstellungen (bereit und bei `settings_changed`); `finish_within` (Behebung oben); `ExitRequested` im Protokoll; Doku der Wege zum Ende |
+| `tests/menu.rs` | Aufbau und Texte in beiden Sprachen aus `i18n.json` |
+| `tests/wiring.rs` | `the_end_releases_the_answer_model_and_its_server`: Nach `Wired::shutdown` hält niemand mehr das Antwortmodell (`Weak` leer), und der Ersatzserver läuft nicht mehr (`ps`, höchstens 5 s) |
+| `scripts/check-lifecycle-macos.sh` | Prüfskript für die gebaute `.app` (HOME und TMPDIR im Ausgabeordner, keine Bedienungshilfen-Rechte nötig) |
+| `README.md` | Abschnitte Beenden, Menü, Einzelinstanz |
+
+Keine Änderung außerhalb von `app/`, kein neues Crate, `Cargo.lock` unverändert. `llama-server` selbst (Ende ohne Job-Objekt, Wächter nach ADR 0303) bleibt B6 (Branch `mac-llm`); die App sorgt nur dafür, dass sie das Antwortmodell beim Beenden fallen lässt.
+
+### Ergebnisse mit gebauter App
+
+Bau: `pnpm tauri build --debug --bundles app --config '{"bundle":{"active":true}}'` (nur lokal, kein DMG; Paketierung ist B12). Lauf: `app/scripts/check-lifecycle-macos.sh target/debug/bundle/macos/RagOxide.app <Ordner>`, Stand des dritten Laufs nach der Behebung:
+
+| Schritt | Ergebnis |
+|---|---|
+| Start | bereit nach 582–671 ms (Debug-Bau, ohne Modelle), ein Fenster auf dem Bildschirm, Socket `/tmp/dev_kerker_ragoxide_si.sock` angelegt |
+| Einzelinstanz: `open -n`, `open` (wie Doppelklick), Aufruf der Programmdatei | je weiter genau 1 Prozess, kein neuer Start im Protokoll (keine zweite Datenbank, kein zweiter Index); Programmdatei endet mit Code 0. `open` startet keinen Prozess, LaunchServices holt die laufende App nach vorn |
+| Beenden über die Aufforderung von macOS (`NSRunningApplication.terminate`, dieselbe Aufforderung wie ⌘Q, Menü, Dock, Abmelden) | Prozessliste nach 84–93 ms leer, Protokoll `shutdown done after 0 ms`, kein `exit requested`, Socket entfernt |
+| Neustart danach | bereit, kein Startfehler |
+| `kill -9`, dann Neustart | Socket bleibt verwaist, der nächste Start ersetzt ihn und läuft als einzige Instanz; kein Startfehler im Protokoll |
+| Dateien | im Datenordner `index/`, `library.sqlite`, `library.sqlite-journal` (0 Byte, `journal_mode=TRUNCATE` von G), `logs/`, `work/`; `$TMPDIR` der App nach dem Ende leer; die `.app` ist unverändert (SHA-256 aller Dateien vorher = nachher); keine Prozesse übrig |
+
+Orte, an denen WebKit (das System, unabhängig von HOME und TMPDIR) Daten der App ablegt (F-O6-mac): `~/Library/WebKit/dev.kerker.ragoxide/` (WebsiteData, 11 Dateien), `~/Library/Caches/dev.kerker.ragoxide/` (2 Dateien), im Cache-Ordner des Benutzers (`getconf DARWIN_USER_CACHE_DIR`) `com.apple.WebKit.GPU+ragoxide-<…>` (2 Dateien, Shader) sowie leere Ordner `dev.kerker.ragoxide` und `com.apple.WebKit.{Networking,WebContent}+ragoxide-<…>`, im Temp-Ordner des Benutzers (`getconf DARWIN_USER_TEMP_DIR`) vier leere Ordner gleichen Namens. Bei O11-mac zählen diese leeren Ordner wie die bekannten von LanceDB.
+
+Vordergrund nach dem zweiten Start: nicht eindeutig messbar. In 2 von 4 Versuchen (Programmdatei, `open -n`) war RagOxide danach vorn; in den anderen holte sich eine andere App des Rechners den Vordergrund, einmal sogar nach einem normalen `open`. Auf macOS 14 und neuer darf sich eine App im Hintergrund nach eigener Kenntnis nur eingeschränkt selbst aktivieren. Das Fenster wird sicher gezeigt und entminimiert; ob es nach vorn kommt, braucht eine Sichtprüfung.
+
+### Kriterien-Stand (B13)
+
+| Kriterium | Stand | Nachweis |
+|---|---|---|
+| F-O5-mac | erfüllt (Teil Dialog in gebauter App offen) | Sprache wie bisher (Nacharbeit 1). Dialog und Ausgangscode in der gebauten App nicht geprüft: Ein Startfehler braucht einen präparierten Datenordner, und der Dialog braucht einen Klick (keine Bedienungshilfen-Rechte in der Nachtsession). Der Code bis `exit(code)` ist derselbe Weg wie oben (`ExitRequested { code: Some }`), und das Beenden danach panikt nicht mehr |
+| F-O6-mac | erfüllt | Datenordner unter `app_local_data_dir()` (`~/Library/Application Support/dev.kerker.ragoxide`), Unterordner wie F-O6; Orte der WKWebView oben genannt |
+| F-O9-mac | erfüllt bis auf Sichtprüfungen | alle Wege enden in `RunEvent::Exit` → `shutdown` (oben); Panik behoben und getestet; gebaute App endet über die Aufforderung von macOS in unter 100 ms ohne laufende Arbeit; Freigabe des Antwortmodells getestet |
+| F-O10-mac | Sache von B4/B6 | App braucht nach F-O10-mac keinen eigenen Mechanismus; B4 ist auf `main`, B6 nicht |
+| O11-mac | erfüllt bis auf `codesign` | siehe Dateien; `codesign --verify --deep --strict` scheitert am Debug-Bau („code has no resources but signature indicates they must be present“, nur vom Linker signiert), die Signatur gehört zu B12. [Stufe 2] Einlesen und Frage: nicht geprüft (keine Modelle) |
+| O15-mac | erfüllt bis auf Sichtprüfung „nach vorn“ | `open -n`, `open`, Programmdatei: 1 Prozess, kein zweiter Start, Code 0 |
+| O16-mac | teilweise | Weg und Zeit (unter 100 ms ohne Last) mit gebauter App; Logik mit laufender Antwort und Abgleich in `tests/shutdown.rs`; Antwortmodell und Server frei in `tests/wiring.rs`. Offen: echter Download und laufende Antwort in der gebauten App (Release `models-1` fehlt, ADR 0162; keine Modelle), ⌘Q als Tastendruck und Schließen des letzten Fensters per Klick (keine Bedienungshilfen-Rechte; gleicher Weg wie die Aufforderung bzw. `ExitRequested`) |
+| O17-mac | teilweise | Aufforderung zum Beenden mit gebauter App wie oben, Neustart ohne Fehler. Echtes Abmelden auf dem Referenzgerät nicht gemacht (hätte die Nachtsession und die parallelen Agenten beendet) |
+| O18-mac | Teil App erfüllt | `kill -9` und Neustart ohne Fehler, Einzelinstanz übernimmt; Ende von Server und Worker nach `kill -9` ist B4/B6 |
+| O53-mac | erfüllt bis auf Tastentest | Aufbau und Texte getestet; vordefinierte Einträge von macOS. Die Wirkung von ⌘C, ⌘V, ⌘X, ⌘A, ⌘Z in der WebView braucht Tastendrücke in der gebauten App (Bedienungshilfen-Rechte bzw. Sichtprüfung), nicht geprüft |
+
+### Entscheidungen
+
+- **Beenden in `RunEvent::Exit`, nicht in `ExitRequested`:** Auf macOS kommt `ExitRequested` bei ⌘Q und Abmelden nicht; nur `Exit` erreichen alle Wege. Kein `prevent_exit`.
+- **Letztes Fenster beendet die App** (ADR 0310, vorgeschlagen): Standard von Tauri, unverändert.
+- **Eigenes Menü statt Tauris Standardmenü:** Tauris Menü ist englisch und hat Einträge ohne Nutzen (Vollbild, Hilfe); O53-mac verlangt Texte aus `i18n.json`. Vordefinierte Einträge, weil nur sie die Bearbeiten-Aktionen an die WebView geben. Sprache: Einstellungen wie die Oberfläche, vorher die des Systems.
+- **Kein Umbau der Einzelinstanz:** Das Plugin nutzt auf macOS einen Socket in `/tmp`; das reicht für O15-mac. Schwäche (nur Hinweis): Der Socket liegt im gemeinsamen `/tmp`; läuft die App bei einem anderen Benutzer zuerst, kann der zweite Benutzer weder verbinden noch den Socket ersetzen und startet ohne Einzelinstanz-Schutz (zweite Sicherung bleibt ADR 0122).
+- **Prüfskript im Repo** statt nur im Bericht, damit die Prüfung es wiederholen kann; es setzt HOME und TMPDIR der App in den Ausgabeordner und braucht keine Bedienungshilfen-Rechte.
+
+### Vorschläge für docs/todo.md (nicht committet)
+
+- F-O9-mac in der Abnahme berichtigen: Unter macOS kommt die Aufforderung zum Beenden als `RunEvent::Exit` ohne `ExitRequested` an.
+- Sichtprüfung durch den Inhaber oder die Prüfung: ⌘C/⌘V/⌘X/⌘A/⌘Z in Eingabefeld und markierter Antwort, ⌘Q und Schließen des letzten Fensters per Klick, Fenster nach zweitem Start vorn, einmal echtes Abmelden (O17-mac).
+- Startdialog und Ausgangscode (F-O5-mac, O10) in der gebauten App: Skript mit präpariertem Datenordner, Dialog per Hand bestätigen.
+- Socket der Einzelinstanz in `/tmp` (mehrere Benutzer, siehe Entscheidungen); bei Bedarf im Plugin bzw. mit eigenem Ort (vgl. M3).
+- Lokal: Die Tauri-CLI setzt `MACOSX_DEPLOYMENT_TARGET=10.13`; wer abwechselnd `cargo test` und `pnpm tauri build` laufen lässt, übersetzt sonst jedes Mal LanceDB neu (im Debug-Bau über eine Stunde). Hängt mit M7 (Mindestversion) zusammen.
+
+### Prüfläufe B13
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | grün |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | grün |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | grün |
+| `cargo clippy -p ragoxide-app --all-targets [--features mock-backend] -- -D warnings` | beide grün |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | grün |
+| `cargo test --workspace --locked` mit Ersatzserver und Worker | 1062 bestanden, 0 fehlgeschlagen, 4 ignoriert; kein Flake, keine Wiederholung nötig |
+| `cargo test -p ragoxide-app --features mock-backend` | 67 bestanden |
+| neue Tests | `tests/menu.rs` (2), `the_end_releases_the_answer_model_and_its_server`, `the_end_waits_on_the_runtime_from_a_thread_outside_it` |
+| Gegenproben | Antwortmodell beim Beenden festgehalten (`mem::forget` eines Klons in `Wired::shutdown`) → `the_end_releases…` rot; Timer außerhalb der Laufzeit (alte Form) → `the_end_waits…` rot mit „there is no reactor running“; gebaute App vor der Behebung: `panic at app/src/lib.rs:216`, Socket blieb liegen |
+| `ui/`: eslint, prettier, svelte-check, vitest | grün; svelte-check 530 Dateien ohne Fehler und Warnungen, vitest 26 Dateien, 465 Tests (`ui/` unverändert) |
+| gebaute App | `scripts/check-lifecycle-macos.sh`, drei Läufe, Ergebnis oben |
+
+CI (Windows): Lauf 51277163736 (810ca10) rot in Clippy: `menu::Shown` wird unter Windows nie gelesen (`dead_code`); behoben in 2bc8ba5 (Prüfung „schon gezeigt“ im gemeinsamen Teil). Lauf 51278972499 (2bc8ba5): Clippy grün, UI-Job grün; im Check-Job war `kb-llm --test lifecycle`, `the_old_server_ends_before_the_new_one_starts` rot („the watcher saw every server“, 0 statt 10), bekannt als V7 in `docs/todo.md`, `kb-llm` nicht berührt; Wiederholung mit `gh run rerun --failed`: beide Jobs grün.
 
 ## Vorschläge für docs/todo.md
 
@@ -164,8 +264,9 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 - Briefing gegen `main`: H ist fertig (Briefing: „H hat noch nicht begonnen“); siehe Entscheidungen.
 - `docs/todo.md` und F-O3 sprechen von rund 180 MB für die feste WebView2-Laufzeit; das Archiv der Fassung 159.0.4402.78 (x64, 2026-12-21) hat 437 MB (nur geladen, vor dem Richtungswechsel). Für ADR 0253 relevant, wenn Windows wieder dran ist.
 - F-O7-mac legt `llama-server` nach `Contents/Resources/llama-server/`; die App sucht ihn heute neben der Programmdatei (`paths::Programs`). Anpassen mit dem ADR zur macOS-Paketierung.
-- F-O9-mac und Frage M9: Die App endet beim Schließen des letzten Fensters auch auf macOS (Standard von Tauri, kein `prevent_exit`), entspricht der Empfehlung.
-- O53-mac (Menü): nicht bearbeitet; Tauri setzt auf macOS ein Standardmenü, ungeprüft.
+- F-O9-mac und Frage M9: Die App endet beim Schließen des letzten Fensters auch auf macOS (Standard von Tauri, kein `prevent_exit`), entspricht ADR 0310 (vorgeschlagen).
+- F-O9-mac nimmt an, die Aufforderung zum Beenden komme als `RunEvent::ExitRequested`; tatsächlich kommt nur `RunEvent::Exit` (Nacharbeit B13).
+- O53-mac (Menü): mit B13 gebaut (`menu.rs`).
 
 ## Nicht geprüft und warum
 

@@ -428,3 +428,74 @@ fn the_answer_model_runs_under_the_watchdog_of_the_package() {
     );
     assert_eq!(config.watchdog.is_some(), !cfg!(windows));
 }
+
+/// Whether a process runs whose command line names `marker` (the stand-in for
+/// `llama-server` gets its model path below the data folder).
+#[cfg(unix)]
+fn process_with(marker: &Path) -> bool {
+    let output = std::process::Command::new("ps")
+        .args(["-axww", "-o", "command="])
+        .output()
+        .expect("ps");
+    let marker = marker.to_string_lossy();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|line| line.contains(marker.as_ref()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_releases_the_answer_model_and_its_server() {
+    let Some(server) = fake_server("the_end_releases_the_answer_model_and_its_server") else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let models = test_models_in(root.path(), 768);
+    let data = root.path().join("data-end");
+    let wired = wire(
+        config(&data, &models.manifest, Some(server)),
+        Components::default(),
+        no_events(),
+    )
+    .await
+    .unwrap();
+    wired
+        .backend
+        .allow_picked(FolderPurpose::OfflinePackage, &models.package);
+    wired
+        .backend
+        .provide_models(
+            OperationId("p".into()),
+            AnswerLevel::Fast,
+            Some(models.package.clone()),
+        )
+        .await
+        .unwrap();
+    // The answer model runs its server.
+    wired
+        .generator
+        .count_tokens(AnswerLevel::Fast, "eins zwei drei")
+        .await
+        .expect("count tokens through the stand-in");
+    #[cfg(unix)]
+    assert!(process_with(&data), "the stand-in runs before the end");
+
+    let generator = std::sync::Arc::downgrade(&wired.generator);
+    wired.shutdown().await;
+    // Nothing holds the answer model after the end, so it was dropped …
+    assert!(
+        generator.upgrade().is_none(),
+        "the answer model is still held after the end"
+    );
+    // … and its server ended (F-O9, O16-mac: no `llama-server` after the end).
+    #[cfg(unix)]
+    {
+        let begun = Instant::now();
+        while process_with(&data) {
+            assert!(
+                begun.elapsed() < Duration::from_secs(5),
+                "the stand-in still runs 5 s after the end"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}

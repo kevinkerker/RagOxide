@@ -237,6 +237,25 @@ test("sheet anchor: grid with map line, range marked, cell texts as written (M30
   expect(within(view()).getAllByRole("img", { name: "Fundstelle von Quelle 1" }).length).toBe(1);
 });
 
+test("an Excel binary workbook (.xlsb) shows the same grid and head as .xlsx (ADR 0286)", async () => {
+  const mock = await fresh();
+  const budget = (await mock.api.get_document({ id: "doc-budget" }))!;
+  const content = { ...budget.content!, format: "xlsb" } as Document;
+  spied(mock, {
+    get_document: async () =>
+      stub("doc-binaer", content, { format: "xlsb", path: String.raw`C:\Ablage\budget.xlsb` }),
+  });
+  await cite([{ document: "doc-binaer", anchors: budget.content!.elements[0].anchors }]);
+  render(Host);
+  evidence.select(1);
+  await waitFor(() => expect(view().querySelector("table")).not.toBeNull());
+  expect(view().textContent).toContain("budget.xlsb");
+  expect(view().textContent).toContain("Excel");
+  expect(view().textContent).not.toContain("viewer.format");
+  expect(view().textContent).toContain("Blatt „Budget“ · Zeilen");
+  expect(view().querySelectorAll("table mark").length).toBeGreaterThan(0);
+});
+
 test("two sheets: the sheet choice switches; a sheet without cells says so (M30)", async () => {
   await fresh();
   await cite([{ document: "doc-budget", elements: [0, 1] }]);

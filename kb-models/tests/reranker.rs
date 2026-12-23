@@ -276,23 +276,42 @@ async fn c26_cancel_before_and_during_rerank() {
         ));
         assert_eq!(reranker.runs_started(), 0, "{name}: nothing computed");
 
-        let cancel = CancellationToken::new();
-        let task = {
-            let reranker = reranker.clone();
-            let cancel = cancel.clone();
-            tokio::spawn(async move { reranker.rerank("Würde", &candidates(), cancel).await })
+        // The cancel must come while chunks are still due. Under load this task may look
+        // only after the call has scored all 20 chunks; such a round shows nothing about
+        // a cancel during the call and is run again.
+        let mut round = 0;
+        let (result, at_cancel) = loop {
+            round += 1;
+            assert!(
+                round <= 20,
+                "{name}: the call always ended before the cancel"
+            );
+            let base = reranker.runs_started();
+            let cancel = CancellationToken::new();
+            let task = {
+                let reranker = reranker.clone();
+                let cancel = cancel.clone();
+                tokio::spawn(async move { reranker.rerank("Würde", &candidates(), cancel).await })
+            };
+            while reranker.runs_started() < base + 3 {
+                tokio::task::yield_now().await;
+            }
+            let hold = reranker.hold_runs();
+            let at_cancel = reranker.runs_started();
+            if at_cancel >= base + 20 {
+                drop(hold);
+                assert!(task.await.unwrap().is_ok(), "{name}");
+                eprintln!("C26 {name}: round {round} ended before the cancel");
+                continue;
+            }
+            cancel.cancel();
+            let result = tokio::time::timeout(Duration::from_secs(5), task)
+                .await
+                .unwrap()
+                .unwrap();
+            drop(hold);
+            break (result, at_cancel);
         };
-        while reranker.runs_started() < 3 {
-            tokio::task::yield_now().await;
-        }
-        let hold = reranker.hold_runs();
-        let at_cancel = reranker.runs_started();
-        cancel.cancel();
-        let result = tokio::time::timeout(Duration::from_secs(5), task)
-            .await
-            .unwrap()
-            .unwrap();
-        drop(hold);
         assert!(
             matches!(result, Err(Error::Cancelled)),
             "{name}: {result:?}"
@@ -302,7 +321,6 @@ async fn c26_cancel_before_and_during_rerank() {
             at_cancel,
             "{name}: no run after the cancel"
         );
-        assert!(at_cancel < 20);
         let scores = reranker
             .rerank("Würde", &candidates()[..3], CancellationToken::new())
             .await

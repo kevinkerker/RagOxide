@@ -104,6 +104,11 @@
   /** "Gründlicher beantworten" first at a fast answer (ADR 0070). */
   const thorougher = $derived(level === "fast" ? nextLevel(level) : null);
 
+  function closeAgain(restore: boolean) {
+    againOpen = false;
+    if (restore) againButton?.focus();
+  }
+
   function choose(target: AnswerLevel, disabled: boolean) {
     if (disabled) return;
     againOpen = false;
@@ -244,14 +249,8 @@
               class="menu"
               role="menu"
               aria-label={t("chat.again.menu")}
-              use:menu={{
-                close: (restore) => {
-                  againOpen = false;
-                  if (restore) againButton?.focus();
-                },
-                button: againButton,
-              }}
-              use:placeMenu
+              use:menu={{ close: closeAgain, button: againButton }}
+              use:placeMenu={{ close: closeAgain, button: againButton }}
             >
               <p class="menu-note">{t("chat.again.note")}</p>
               {#if thorougher}

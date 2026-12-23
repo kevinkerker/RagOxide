@@ -68,13 +68,28 @@ Release-Workflow: `.github/workflows/release-macos.yml` auf `macos-latest`, nur 
 
 Antwortmodell und Embedder bekommen je `available_parallelism()`, höchstens `MAX_THREADS` = 8 (`wiring::default_threads`).
 
-## Beenden (F-O9)
+## Beenden (F-O9, F-O9-mac)
 
-Beim Ende der Ereignisschleife (`RunEvent::Exit`: letztes Fenster geschlossen, ⌘Q, unter Windows auch `WM_ENDSESSION`, das tao vor dem Prozessende in `Exit` übersetzt) ruft die App `Backend::shutdown`: keine neue Operation, laufende Antworten werden abgebrochen und als abgebrochen gespeichert, Abgleiche und Downloads abgebrochen (Teil-Dateien bleiben), die Überwachung beendet; danach werden die Komponenten auf einem blockierenden Thread freigegeben (Speicher schließt, `llama-server` endet). Höchstens `SHUTDOWN_LIMIT` = 5 s.
+Jeder Weg zum Ende läuft über das Ende der Ereignisschleife (`RunEvent::Exit`), dort ruft die App auf dem Hauptthread `shutdown`:
 
-## Einzelinstanz (ADR 0246)
+| Weg | Was Tauri/tao liefert |
+|---|---|
+| letztes Fenster schließen (auch ⌘W; ADR 0310: die App endet auch auf macOS) | `ExitRequested { code: None }`, dann `Exit` |
+| macOS: ⌘Q, „RagOxide beenden“ im Menü, „Beenden“ im Dock, Abmelden, Neustarten, Ausschalten | macOS schickt die Aufforderung zum Beenden, AppKit ruft `applicationWillTerminate`, tao macht daraus `Exit` **ohne** `ExitRequested`; der Prozess endet, wenn `shutdown` zurückkehrt |
+| Startfehler (`AppHandle::exit`) | `ExitRequested { code: Some(..) }`, dann `Exit` |
+| Windows: Abmelden, Herunterfahren | tao übersetzt `WM_ENDSESSION` vor dem Prozessende in `Exit` |
 
-`tauri-plugin-single-instance` ist das erste Plugin. Ein zweiter Start holt das Fenster nach vorn und endet mit Code 0 (im Plugin `std::process::exit(0)`), bevor er Datenbank oder Index öffnet; ADR 0122 bleibt die zweite Sicherung. Entwicklungsbau und installierte App teilen Kennung, Datenordner und Einzelinstanz (F-O15): vor Prüfungen am selben Rechner die installierte App beenden.
+`shutdown` ruft `Backend::shutdown`: keine neue Operation, laufende Antworten werden abgebrochen und als abgebrochen gespeichert, Abgleiche und Downloads abgebrochen (Teil-Dateien bleiben), die Überwachung beendet; danach werden die Komponenten auf einem blockierenden Thread freigegeben (Speicher schließt, das Antwortmodell fällt und beendet `llama-server`; `tests/wiring.rs::the_end_releases_the_answer_model_and_its_server`). Höchstens `SHUTDOWN_LIMIT` = 5 s. Das Protokoll nennt `exit requested` (falls es kam) und die Dauer des Beendens. Ein harter Abbruch (`kill -9`) erreicht `shutdown` nicht; dann enden Server und Worker über ihren Wächter an stdin (ADR 0303, B4/B6).
+
+## Menü (O53-mac)
+
+Unter macOS setzt die App statt des englischen Standardmenüs von Tauri ein eigenes (`src/menu.rs`): App-Menü (Über RagOxide, Dienste, Ausblenden, Andere ausblenden, Alle einblenden, RagOxide beenden ⌘Q), „Bearbeiten“ (Widerrufen ⌘Z, Wiederholen ⇧⌘Z, Ausschneiden ⌘X, Kopieren ⌘C, Einsetzen ⌘V, Alles auswählen ⌘A) und „Fenster“ (Im Dock ablegen, Zoomen, Fenster schließen ⌘W). Alles sind vordefinierte Einträge von macOS; die Einträge von „Bearbeiten“ schicken die Standardaktionen an die WebView, erst dadurch wirken die Tastenkürzel in Eingabefeldern und markiertem Text. Texte aus `src/i18n.json` in der Sprache der Einstellungen (beim Start, bis die Einstellungen lesbar sind, in der Sprache des Systems; danach bei jeder Änderung neu). Windows bekommt keine Menüleiste.
+
+## Einzelinstanz (ADR 0246, O15-mac)
+
+`tauri-plugin-single-instance` ist das erste Plugin. Ein zweiter Start holt das Fenster nach vorn und endet mit Code 0 (im Plugin `std::process::exit(0)`), bevor er Datenbank oder Index öffnet; ADR 0122 bleibt die zweite Sicherung. Unter macOS meldet sich der zweite Prozess über den Unix-Socket `/tmp/dev_kerker_ragoxide_si.sock` (fester Ort des Plugins; beim Beenden entfernt, nach `kill -9` verwaist und beim nächsten Start ersetzt). Ein Doppelklick auf die laufende App startet keinen zweiten Prozess (LaunchServices holt sie nach vorn); `open -n` und der Aufruf der Programmdatei starten einen, der sofort endet. Entwicklungsbau und installierte App teilen Kennung, Datenordner und Einzelinstanz (F-O15): vor Prüfungen am selben Rechner die installierte App beenden.
+
+Prüfskript für die gebaute App (macOS): `scripts/check-lifecycle-macos.sh <RagOxide.app> <leerer Ausgabeordner>` prüft Start, Einzelinstanz, Beenden über die Aufforderung von macOS, `kill -9` mit Neustart und die angelegten Dateien; HOME und TMPDIR der App liegen dabei im Ausgabeordner.
 
 ## Anbieter für rustls (ADR 0266)
 
@@ -90,7 +105,7 @@ Beim Ende der Ereignisschleife (`RunEvent::Exit`: letztes Fenster geschlossen, �
 
 ## Tests
 
-- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
+- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Menü (`tests/menu.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
 - `cargo test -p ragoxide-app --features mock-backend`: zusätzlich das Phase-0-Backend und das Beenden.
 - Ersatzserver (F-O14): `cargo build -p kb-llm --bin kb-llm-fake-server`, dann `RAGOXIDE_TEST_FAKE_LLAMA_SERVER=<target>/debug/kb-llm-fake-server[.exe]`. Ohne die Variable melden die betroffenen Teile „übersprungen“.
 - Parse-Worker: `cargo build -p kb-parse --bin kb-parse-worker`, dann `RAGOXIDE_TEST_PARSE_WORKER=<target>/debug/kb-parse-worker[.exe]` für den Test des Neu-Einlesens nach dem Neuaufbau des Index.
