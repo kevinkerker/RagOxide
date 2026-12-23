@@ -501,3 +501,93 @@ Alle zehn Texte stehen vollständig (Python, Teilstring) in der gebauten `THIRD-
 ### Aufgeräumt
 
 App über die eigene PID beendet, `pgrep` leer, DMG ausgehängt (`disk7` ejected). Eigenes `HOME`, `TMPDIR`, `/tmp/pb2-*`, entpacktes Archiv gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber. Die WebKit-Ordner unter dem echten Home (H19) habe ich nicht angefasst.
+
+## Mac-Nacharbeit B12, dritter Durchgang (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `2eafd6f` (gleich `origin/mac-dmg`). Geändert seit dem zweiten Durchgang (`737d29a..2eafd6f`): `app/bundle/licenses/llama.cpp/webui/{THIRD-PARTY.txt,collect.mjs}` (neu), `boringssl-fiat.LICENSE`, `yarn.LICENSE` (neu), `app/bundle/notices.mjs`, `app/BERICHT.md`, `app/README.md`. Kein Rust-Code geändert.
+- Prüfort: MacBook Pro M6, macOS 27.2.1, Worktree `RagOxide-wt/b12`.
+- Gesamtergebnis: **FAIL.** H25 und H26 sind erledigt, `THIRD-PARTY.txt` ist mit `collect.mjs` bytegleich reproduzierbar, die neun Pakete ohne Lizenzdatei haben je einen Autor. Die Auswahl deckt aber nicht alles ab, was in den Assets steckt: Mehrere npm-Pakete bringen fremden Code **vorgebündelt in ihrem `dist/`** mit (als ihre eigenen `devDependencies`, deshalb nicht in `package-lock.json` von `tools/ui`), und der Service-Worker enthält Workbox-Teile, die die Wurzelliste nicht nennt. Mindestens zwölf Pakete stehen nachweislich im ausgelieferten JavaScript und fehlen in der Liste (F-O12-mac). Alles andere ist PASS.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `git pull` | „Already up to date“, Kopf `2eafd6f` |
+| `rm -rf target/macos-bundle`, dann `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh` | Exit 0, alle Prüfschritte des Skripts bestanden. DMG 120.932.802 Byte, SHA-256 `6d2e1722ee569a1ff662e28c66521d6a4504e1d60b1acb0f2c15c929c8339702` (= `SHA256SUMS`); Hinweisdatei 1.700.527 Byte, `dc09c1f3…62dae7d46d` (= Wert im BERICHT) |
+| `hdiutil attach -nobrowse -readonly -mountpoint <scratchpad>/mnt3` | UDIF lzfse. Inhalt `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (`cmp` = Repo), `THIRD-PARTY-NOTICES.txt` (`cmp` = Datei des Baus) |
+| `codesign --verify --deep --strict --verbose=2`, `codesign -dv` | „valid on disk“, „satisfies its Designated Requirement“; App, Worker, Wächter `Signature=adhoc`, `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set` |
+| `spctl -a -vv` | `rejected` (erwartet, ad hoc, ADR 0302) |
+| App aus dem gemounteten DMG, `HOME` = `<scratchpad>/home3-<rand>`, `TMPDIR` = `/tmp/pb3-<rand>-t`; vorher `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog leer | Protokoll `start, version 0.1.0`, `ready after 190 ms`; `vmmap`: außer System nur die eigene Programmdatei. Erster Lauf mit `kill -TERM <eigene PID>` beendet (sofort weg, kein `shutdown`-Eintrag), zweiter Lauf über `NSRunningApplication…terminate` der eigenen PID: `ready after 178 ms`, `shutdown done after 0 ms`, Exit 0. Danach `TMPDIR` leer, `.app` unverändert (SHA-256 aller Dateien vorher = nachher), `pgrep -x` leer |
+| `RAGOXIDE_TEST_APP_BUNDLE=<mnt>/RagOxide.app cargo test -p ragoxide-app --test bundle` | 4 passed |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo clippy -p ragoxide-app --all-targets [--features mock-backend] --locked -- -D warnings` | je Exit 0 |
+| `cargo test -p ragoxide-app --locked` / `--features mock-backend`, `TMPDIR=/tmp/pb3-XXXX/` | Exit 0: 46 passed / 74 passed, 0 failed; `TMPDIR` danach leer |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+| `gh run view 51354105853` | Kopf `2eafd6f`, `success` im **2. Versuch**. Versuch 1 `failure` im Schritt „e2e (playwright)“ des UI-Jobs (Rust-Job grün); der Commit ändert keine UI-Datei, also Ausreißer der E2E-Tests (Log des 1. Versuchs ist von GitHub durch den 2. ersetzt, Ursache nicht einsehbar). Versuch 2: „fmt, clippy, test, deny“ und „ui lint, typecheck, test, build, e2e“ grün (191 passed) |
+
+### Web-Oberfläche: Auswahl gegen die Assets (F-O12-mac, O33-mac)
+
+**Reproduktion der Liste.** Frischer Scratchpad-Ordner, `git clone --depth 1 --branch b12359 --filter=blob:none --sparse` (Kopf `b1b770d90d94…`), `sparse-checkout set tools/ui`, `npm ci --ignore-scripts` (1.076 Pakete), dann `node <repo>/…/webui/collect.mjs src/tools/ui`: Ausgabe `402 packages, 9 without file, missing roots: big-integer, decimal.js, hast`, Datei **`cmp` gleich** `THIRD-PARTY.txt`.
+
+**Pakete ohne Lizenzdatei.** Alle neun (`@polka/url`, `fastdom`, `is-reference`, `locate-character`, `mdast`, `rehype-katex`, `remark-math`, `sirv`, `strictdom`) haben den Satz „package.json states the license MIT and the author …“ mit Autor (Luke Edwards, Wilson Page, Rich Harris, Titus Wormer, Junyoung Choi) und verweisen auf den MIT-Text am Kopf der Datei; der Text ist der Standardtext. In Ordnung.
+
+**Assets selbst entpackt.** `nm -n` auf `libllama-server-impl.dylib` des eigenen Baus: **70** Symbole `asset_0…asset_69` in `__TEXT,__const` (Adresse = Dateiversatz), alle 70 gzip (der BERICHT nennt 60). Text-Assets: `asset_0` CSS 608.153 Byte, `asset_1` JavaScript 9.810.310 Byte, `asset_57` `index.html`, `asset_68` `sw.js`, `asset_69` Workbox-Chunk des Service-Workers (21.669 Byte), dazu Manifest, zwei SVG; der Rest PNG/ICO.
+
+**Stichprobe (in Assets und Liste, 32 Pakete).** Merkmal im JavaScript bzw. CSS → Paket in `THIRD-PARTY.txt`: `Dexie` → dexie; `mermaid` → mermaid; `KaTeX_Main` (CSS), `katex` → katex; `DOMPurify` → dompurify; `hljs-` → highlight.js; `cm-editor` → @codemirror/view; `micromark` → micromark; `bigInt`/`nerdamer` → vendors big-integer, nerdamer-prime; Kopfkommentar „Copyright (c) 2025 Michael Mclaughlin“ → vendors decimal.js; Kopfkommentar „Copyright 2024 Mozilla Foundation … Apache License“ → pdfjs-dist (der BERICHT nennt decimal.js als einzigen erhaltenen Kommentar, es sind zwei); `cytoscape`, `cose-bilkent`, `fcose` → cytoscape, cytoscape-cose-bilkent, cytoscape-fcose (mit cose-base, layout-base); `dagre` → dagre-d3-es; `marked` → marked; `uuid` → uuid; `ZodError` → zod; `ajv` → ajv; `lucide` → @lucide/svelte; `sonner` → svelte-sonner; `vaul` → vaul-svelte; `mode-watcher` → mode-watcher; `runed` → runed; `hachure` → roughjs; `venn` → @upsetjs/venn.js; `sankey` → d3-sankey; `fastdom` → fastdom; `__sveltekit`, `uneval` → @sveltejs/kit, devalue; `twMerge` → tailwind-merge; `__core-js_shared__` → lodash-es; `--tw-`, `.prose`, `--tw-enter` (CSS) → tailwindcss, @tailwindcss/typography, tw-animate-css; `workbox:core`, `workbox:window` → workbox-core, workbox-window. Alle in der Liste.
+
+**Gegenprobe: im Asset, aber nicht in der Liste.** Methode: Quellkarten (`*.map`) aller 402 genommenen Pakete auf `node_modules/<paket>` durchsucht, die nicht in der Liste stehen; jeden Treffer dann im entpackten Asset gesucht. Dazu `node_modules/…`-Pfade im Asset selbst und die Workbox-Kennungen im Service-Worker.
+
+| Paket (Lizenz laut npm) | Herkunft | Nachweis im Asset |
+|---|---|---|
+| **langium** (MIT) | in `@mermaid-js/parser/dist` vorgebündelt (devDependency dort) | `asset_1`: `langiumDocumentFactory`, `LangiumDocuments` (29 Treffer „langium“) |
+| **chevrotain** (Apache-2.0), **@chevrotain/regexp-to-ast**, **@chevrotain/utils**, **@chevrotain/gast** (Apache-2.0) | ebenso; in der Liste steht nur `@chevrotain/types` | `MismatchedTokenException`, `EarlyExitException`, `EmbeddedActionsParser`, `Unable to use "first char"`, „regexp-to-ast“ (2) |
+| **chevrotain-allstar** (MIT) | ebenso | `LLStarLookahead` |
+| **vscode-jsonrpc** 8.2.0 (MIT) | ebenso | Pfadliteral `node_modules/.pnpm/vscode-jsonrpc@8.2.0/node_modules/vscode-jsonrpc/lib/common/cancellation.js` (17 Pfade) |
+| **vscode-languageserver-protocol** 3.17.5 (MIT) | ebenso | 27 Pfadliterale `…/vscode-languageserver-protocol@3.17.5/…` |
+| **vscode-languageserver-types** 3.17.5 (MIT) | ebenso | 1 Pfadliteral; `DiagnosticSeverity`, `MarkupKind` |
+| vscode-languageserver-textdocument (MIT) | ebenso | `FullTextDocument` (2), wahrscheinlich |
+| **path-browserify** (MIT) | ebenso | `Path must be a string. Received` |
+| **js-yaml** (MIT, Vitaly Puzrin) | in `mermaid/dist` vorgebündelt (`mermaid.core` Chunk) | `YAMLException`, „Function yaml.… is removed in js-yaml 4“ |
+| **safari-14-idb-fix** (Apache-2.0) | in `dexie/dist` vorgebündelt | `!navigator.userAgentData&&/Safari\//.test(…)&&indexedDB.databases` (2 Stellen) |
+| **workbox-expiration** (MIT) | Service-Worker (`generateSW` von vite-plugin-pwa/workbox-build), nicht unter den Wurzeln von `collect.mjs` | `asset_69`: `workbox:expiration:7.4.0`, `ExpirationPlugin` |
+| **idb** (ISC, Jake Archibald) | Abhängigkeit von workbox-expiration, im Service-Worker | `asset_69`: Proxy-Wrapper `IDBCursor.prototype.advance…`, `[IDBDatabase,IDBObjectStore,IDBIndex,IDBCursor,IDBTransaction]` |
+
+In der Hinweisdatei des Baus: `grep -c` auf „TypeFox“ (Langium, chevrotain-allstar), „Jake Archibald“, „langium“, „vscode-jsonrpc“, „path-browserify“, „safari-14-idb-fix“, „workbox-expiration“ → je 0; `js-yaml` nicht als Paket (nur Puzrin über pako der eigenen UI). Ursache: `collect.mjs` folgt nur den `dependencies` aus `package-lock.json`; was ein Paket in sein `dist/` einbündelt, steht dort nicht, und der Service-Worker bekommt seine Workbox-Module über `workbox-build`.
+
+Nicht als FAIL gewertet (Hinweis H29): Laufzeit-Hilfen der Bauwerkzeuge im Asset, Vite (Preload-Helfer mit `vite:preloadError`, `modulepreload`), esbuild (`var p5e=t=>{throw TypeError(t)}` und Private-Field-Helfer), `getDefaultExportFromCjs` (CommonJS-Helfer), tslib-Helfer in dexie (0BSD, kein Hinweis nötig). Kein in `@internationalized/date` (optionaler Peer von bits-ui), `@opentelemetry/api`, `@cfworker/json-schema`, `@fluent/*` oder `core-js` (nur in `pdfjs-dist/legacy` und `web/pdf_viewer`, nicht importiert) gefundenes Merkmal.
+
+### Kriterien (nur geänderte oder erneut geprüfte)
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O12-mac | **FAIL** | Liste der Web-Oberfläche unvollständig, siehe Tabelle oben (mind. zwölf Pakete im ausgelieferten JavaScript ohne Lizenztext, darunter Apache-2.0-Code von chevrotain und safari-14-idb-fix). Reproduktion: `asset_1` und `asset_69` wie im zweiten Durchgang entpacken (Symboladresse aus `nm -n … | grep asset_`, `zlib.decompressobj(31)`), dann `grep -c 'vscode-jsonrpc@8.2.0' asset_1` → 17, `grep -c LLStarLookahead asset_1` → 1, `grep -c 'workbox:expiration' asset_69` → 1; in `THIRD-PARTY.txt` `grep -c -E '^(langium|chevrotain|vscode-jsonrpc|path-browserify|idb|workbox-expiration|safari-14-idb-fix) '` → 0. Abhilfe-Vorschlag: in `collect.mjs` zusätzlich die Quellkarten der genommenen Pakete auswerten (`sources` mit `node_modules/…`, Lizenztext dann aus dem npm-Paket der passenden Version) und die Wurzeln um die Workbox-Module des Service-Workers ergänzen (workbox-build bzw. alle `workbox:*`-Kennungen in `sw.js`), oder `tools/ui` mit Quellkarten bauen und die Modulliste daraus nehmen. Alternative ohne Lizenzpflege: Frage an den Inhaber unten |
+| O33-mac | **FAIL** | wie F-O12-mac. Sonst vollständig: alle 15 Dateien unter `app/bundle/licenses/` (darunter `webui/THIRD-PARTY.txt`, `boringssl-fiat.LICENSE`, `yarn.LICENSE`, ONNX Runtime) stehen als Teilstring in der gebauten Hinweisdatei; alle 685 Crates (Name und Version) aus `about-{app,worker,watchdog}.json` stehen darin; Abschnitte Rust-Crates, NOTICE-Dateien, MPL-2.0-Quellort, docling-pdf-Daten, JavaScript der eigenen UI, pdf.js-Teile, Literata, llama.cpp vorhanden |
+| H25 | erledigt | `boringssl-fiat.LICENSE` `cmp` gleich `third_party/fiat/LICENSE` von `google/boringssl` Tag `0.20261105.0` (frisch per `curl`); steht in der Hinweisdatei („fiat-crypto authors“) |
+| H26 | erledigt | `yarn.LICENSE` mit „MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng.“ wie im eingebetteten Metal-Quelltext; Verweis auf den MIT-Text der llama.cpp-`LICENSE` im selben Abschnitt; steht in der Hinweisdatei |
+| O23-mac | **PASS** | Abgleich `app/BERICHT.md` mit dem eigenen Bau (im gemounteten DMG, `find -type f`, `stat -f %z`, `shasum -a 256`): 19 = 19 Pfade, **18 gleich in Größe und SHA-256**, jetzt auch `CodeResources` und die Hinweisdatei; nur `Contents/MacOS/ragoxide` weicht im Hash ab (Größe gleich, H28, vom BERICHT so angekündigt). `app-files.sha256` des Baus = eigene Liste. Summe 317.721.857 Byte |
+| O22-mac | **offene Entscheidung des Inhabers** (kein FAIL) | DMG 120.932.802 Byte (120,9 MB), entpackt 317.721.857 Byte (317,7 MB). Zielwert 150 MB nur für das DMG erfüllt |
+| O21-mac, O25-mac, O29-mac, O30-mac, O12-mac | **PASS** wie im zweiten Durchgang | eigener Bau oben: Inhalt des DMG, ad-hoc-Signatur, Start und Ende aus dem DMG; kein Rust-Code und kein Bauskript-Schritt geändert |
+
+### Fragen an den Inhaber
+
+- **O22-mac:** Gilt der Zielwert 150 MB für das DMG (erfüllt) oder für die entpackte App (doppelt überschritten)?
+- **Web-Oberfläche von llama-server:** RagOxide startet den Server mit `--no-webui` (`kb-llm/src/server.rs`), liefert die Oberfläche aber mit. Statt deren Lizenzliste weiter zu pflegen (rund 415 Pakete, vorgebündelte Teile nur über Quellkarten auffindbar, bei jedem Wechsel des llama.cpp-Tags neu): `llama-server` selbst ohne Web-Oberfläche bauen (CMake-Option von `tools/ui` bzw. ohne `llama-ui`), Archiv mit eigener Prüfsumme in `models.toml`. Folge: eigener Bau von llama.cpp in CI, F-O7-mac und `models.toml` ändern sich, der Abschnitt „Web interface“ entfällt.
+
+### Hinweise (kein FAIL)
+
+- **H29 Laufzeit-Helfer der Bauwerkzeuge:** Vite (Preload-Helfer, `modulepreload`), esbuild (Klassen- und Fehlerhelfer) und ein CommonJS-Helfer stehen im Asset. Übliche Praxis ist, sie nicht aufzuführen; der Vollständigkeit halber könnten Vite und esbuild (beide MIT) mit in die Liste.
+- **H30 Angaben im BERICHT:** „60 gzip-Teile“ statt 70; „einziger erhaltener Kopfkommentar decimal.js“, tatsächlich auch der von pdf.js (Mozilla). Die Stichprobe im BERICHT nannte nur Pakete, die auch in der Liste stehen; das Verfahren hätte die vorgebündelten Teile nicht finden können.
+- H27, H28 sowie H19, H20, H24 bleiben offen wie im zweiten Durchgang.
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac, Installation nach F-O13-mac und Start auf macOS 14 (B14).
+- Lauf des Release-Workflows und CI auf `macos-latest` (O41-mac): nicht ausgelöst bzw. B1.
+- Vollständige Modulliste der Web-Oberfläche: `tools/ui` nicht gebaut (fremder Bau-Code); Pakete, die fremden Code ohne Quellkarte vorgebündelt mitbringen, findet die Methode oben nicht. Die Tabelle oben ist deshalb eine Untergrenze.
+- Ursache des E2E-Fehlers im 1. Versuch von CI 51354105853 (Log nicht mehr einsehbar).
+- Sichtprüfung des DMG-Fensters (kein sichtbarer Bildschirm).
+
+### Aufgeräumt
+
+Beide App-Läufe über die eigene PID beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` leer, DMG ausgehängt (`disk7` ejected). Eigenes `HOME`, `TMPDIR`, `/tmp/pb3*`, Sparse-Checkout mit `node_modules`, entpackte Assets gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
