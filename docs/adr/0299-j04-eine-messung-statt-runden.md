@@ -1,7 +1,7 @@
 # 0299: J04 wertet eine Messung, keine Runden mehr
 
 - **Datum:** 2026-12-20 (Entscheidung des Bau-Agenten in einer Nachtsession, Bestätigung durch den Inhaber steht aus)
-- **Status:** vorgeschlagen, ergänzt [0293](0293-mcp-zeittest-mit-fremdlast-wie-0258.md)
+- **Status:** angenommen (vom Inhaber bestätigt am 2026-12-23)
 
 ## Kontext
 

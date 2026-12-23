@@ -1,7 +1,7 @@
 # 0307: Smoke-Test des Mac-Release in einer macOS-VM
 
 - **Datum:** 2026-12-22
-- **Status:** vorgeschlagen (Projektmanager in der Nachtsession, empfohlene Option; Bestätigung durch den Inhaber offen)
+- **Status:** angenommen (vom Inhaber bestätigt am 2026-12-23)
 
 ## Kontext
 

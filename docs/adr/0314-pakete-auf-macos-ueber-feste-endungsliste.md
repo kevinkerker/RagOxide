@@ -1,7 +1,7 @@
 # 0314: Pakete auf macOS über eine feste Liste von Endungen erkennen
 
 - **Datum:** 2026-12-23
-- **Status:** vorgeschlagen (Projektmanager in der Nachtsession, empfohlene Option; Bestätigung durch den Inhaber offen)
+- **Status:** angenommen (vom Inhaber bestätigt am 2026-12-23)
 
 ## Kontext
 
