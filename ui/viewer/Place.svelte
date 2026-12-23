@@ -233,7 +233,7 @@
     {#if folder}
       <p class="line">{t("viewer.unreachable.textFolder", { folder })}</p>
     {/if}
-    {#if format === "xlsx"}
+    {#if format === "xlsx" || format === "xlsb"}
       <SheetView {content} anchors={sheetAnchors} {number} {kind} />
     {:else if format === "pptx"}
       <p class="line">{t("viewer.slides.noPicture")}</p>

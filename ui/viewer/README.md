@@ -1,6 +1,6 @@
 # Dokumentansicht (`ui/viewer`, Paket M)
 
-Die Dokumentansicht zeigt in der Belegspalte unter der Quellenliste die Stelle, die eine Quelle der Antwort belegt: als Ausschnitt aus der Originalseite (PDF, Bild), als Text-Ausschnitt (DOCX, HTML, Markdown), als Raster (Excel) oder als Folientext (PowerPoint), mit Markierung und Randnummer. Spezifikation und Abnahmekriterien: `docs/abnahme-ui-viewer.md` (Fassung 2, ADR 0217 bis 0225). Der Bericht des Pakets steht in `BERICHT.md`.
+Die Dokumentansicht zeigt in der Belegspalte unter der Quellenliste die Stelle, die eine Quelle der Antwort belegt: als Ausschnitt aus der Originalseite (PDF, Bild), als Text-Ausschnitt (DOCX, HTML, Markdown), als Raster (Excel, `.xlsx` und `.xlsb`) oder als Folientext (PowerPoint), mit Markierung und Randnummer. Spezifikation und Abnahmekriterien: `docs/abnahme-ui-viewer.md` (Fassung 2, ADR 0217 bis 0225). Der Bericht des Pakets steht in `BERICHT.md`.
 
 ## Aufbau
 
