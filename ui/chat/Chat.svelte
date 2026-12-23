@@ -236,6 +236,8 @@
   let moving: () => boolean = () => false;
   /** How long after the last of the user's scroll events following waits. */
   const MOVING_MS = 250;
+  /** How much earlier than its time stamp an input may have scrolled (WebKit). */
+  const INPUT_LAG_MS = 100;
   /** How long after a `scrollend` no further scroll of the user may come for it to count. */
   const SETTLE_MS = 50;
   /**
@@ -353,7 +355,10 @@
     /** Opens the window for an input at `time` (its `timeStamp`). */
     const open = (time = now()) => {
       // Not before the end where following stopped: reaching it needs a movement down.
-      endTop = Math.max(endAt(time), stopEnd);
+      // WebKit (WKWebView on macOS) stamps an input with the time it reaches the page; the
+      // scroll it caused may already be done, and the thread may have grown in between.
+      // So the end `INPUT_LAG_MS` earlier counts as well.
+      endTop = Math.max(Math.min(endAt(time), endAt(time - INPUT_LAG_MS)), stopEnd);
       windowUntil = now() + USER_SCROLL_MS;
       // Following waits for the scrolling the input may start (a smooth scroll would be
       // cut short), as for the user's scroll events.
