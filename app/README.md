@@ -63,9 +63,6 @@ Release-Workflow: `.github/workflows/release-macos.yml` auf `macos-latest`, nur 
 - **Aktualisieren:** die App beenden, die neue Fassung aus dem DMG nach `Programme` ziehen und ersetzen; die Daten bleiben. Nach dem Ersetzen fragt Gatekeeper wie beim ersten Start.
 - **Entfernen:** die App in den Papierkorb legen. Die Daten bleiben unter `~/Library/Application Support/dev.kerker.ragoxide` (Modelle, Datenbank, Index, Protokoll); wer sie nicht mehr braucht, löscht diesen Ordner und die Daten der Web-Ansicht unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide`.
 - **Datenschutz:** Die Datenbank ist nicht eigens verschlüsselt (ADR 0121); FileVault sollte eingeschaltet sein.
-
-## Handbuch: macOS
-
 - **Bedienen mit der Tastatur:** Wie in Safari und jeder Mac-App führt Tab ohne die Systemeinstellung „Tastaturnavigation“ nur zu Eingabefeldern und Listen. Knöpfe, Menüs, Filter und Zitatmarken erreicht man dann mit Wahl+Tab (rückwärts Wahl+Umschalt+Tab). Wer die App ganz mit der Tastatur bedient, schaltet unter Systemeinstellungen → „Tastatur“ die „Tastaturnavigation“ ein; dann erreicht Tab jedes Bedienelement (ADR 0306).
 
 ## Threads (F-O8)
