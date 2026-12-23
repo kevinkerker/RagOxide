@@ -322,3 +322,96 @@ Jede Gegenprobe ändert eine Stelle per `perl`, danach `git checkout -- <datei>`
 ### Aufgeräumt
 
 Eigene Instanzen sind beendet (`pgrep` leer), meine Sockets entfernt. Die Prüfordner liegen im Scratchpad außerhalb des Repos. Die gebaute Debug-`.app` in `target/` des Worktrees ist wieder auf dem Stand des Branches gebaut. Die Orte der WKWebView unter `~/Library` (WebKit, Caches) teilen sich alle Läufe aller Sitzungen mit derselben Kennung. Sie bleiben stehen.
+
+## Mac-Nacharbeit B12 (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `7d18147` (gleich `origin/mac-dmg`; Commits `076eec6` B12/B15, `f48f6c6` Merge von `main` mit B13, `7d18147` BERICHT). Maßgeblich ist `git diff origin/main...origin/mac-dmg`: `app/bundle/` (Skript, Release-Konfiguration, `notices.mjs`, `about.toml`, Lizenztexte von ONNX Runtime), `app/src/{paths,wiring}.rs`, `app/tests/{bundle,wiring}.rs`, `app/tests/common/mod.rs`, `app/tauri.conf.json`, `app/README.md`, `README.md` (neu), `.github/workflows/{ci,release-macos}.yml`, `.gitattributes`, `app/BERICHT.md`. Grundlage: F-O7/11/12-mac, O12/21/22/23/25/29/30/33/41/43-mac in `docs/abnahme-app.md`, ADR 0300, 0301, 0302, 0308, 0312, H5/H8/H11 oben, V1 in `docs/pruefung/kb-llm.md` (B5/B6).
+- Prüfort: MacBook Pro M6, macOS 27.2.1 (26B7131), Worktree `RagOxide-wt/b12`. Andere Sitzungen liefen parallel (u. a. Tests aus dem Worktree `b7`).
+- Gesamtergebnis: **FAIL.** Das DMG ist sauber gebaut, vollständig für die Programme, ad hoc signiert, arm64, ohne Abhängigkeit außerhalb von Bundle und System, die App startet daraus und endet sauber; alle Prüfläufe sind grün. FAIL sind die Hinweisdatei (ein mitgelieferter Drittteil in `llama-server` ohne Lizenztext, F-O12-mac/O33-mac) und formal O23-mac (Dateiliste nicht im Bericht).
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `rm -rf target/macos-bundle`, dann `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh` | Exit 0. Archiv neu geladen und geprüft, alle Schritte des Skripts bestanden. Die Rust-Programme kamen aus dem Cache von `target/release` des Worktrees (Bau-Agent, gleicher Stand); `llama-server/`, Hinweisdatei, `ui/dist`, `.app` und DMG sind neu erzeugt. DMG 120.901.556 Byte, SHA-256 `39938d51…ec6d14`. |
+| `hdiutil attach -nobrowse -readonly -mountpoint <scratchpad>/mnt` | `ULFO` (UDIF, LZFSE). Inhalt: `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (gleich `LICENSE.md` im Repo), `THIRD-PARTY-NOTICES.txt` (gleich der Datei im Bundle). |
+| App aus dem gemounteten DMG, `HOME` und `TMPDIR` eigene Ordner (`<scratchpad>/home-<rand>`, `/tmp/pb-<rand>-t`); vorher `pgrep` auf App, Worker, Wächter, Server leer, kein Socket der Einzelinstanz | Protokoll `start, version 0.1.0`, `ready after 200 ms`. `vmmap`: außer System nur die eigene Programmdatei, keine Bibliothek von ONNX Runtime. Beendet nur die eigene PID über `NSRunningApplication.runningApplicationWithProcessIdentifier(<pid>).terminate`: `shutdown done after 0 ms`, Prozess weg, Socket entfernt, `TMPDIR` leer, `.app` unverändert (SHA-256 aller Dateien vorher = nachher). |
+| `cargo test -p ragoxide-app --test bundle` mit `RAGOXIDE_TEST_APP_BUNDLE` auf die App im DMG | 4 passed |
+| Worker und Wächter aus dem Bundle von Hand (stdin offen) | Worker wandelt `p.md` (Titel, zwei Elemente), Exit 0. `kb-llm-watchdog <bundle>/Contents/Resources/llama-server/llama-server --version`: `version: 1.0.0-dev (build 12359, commit b1b770d90)`. |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`, dasselbe mit `--all-features`; `cargo clippy -p ragoxide-app --all-targets [--features mock-backend] --locked -- -D warnings` | je Exit 0 |
+| `cargo build -p kb-llm --bin kb-llm-fake-server -p kb-parse --bin kb-parse-worker`, dann `cargo test --workspace --locked --no-fail-fast` mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER`, `RAGOXIDE_TEST_PARSE_WORKER`, `TMPDIR=/tmp/pb-<rand>/` | Exit 0: 1.081 passed, 0 failed, 4 ignored. Kein Flake, keine Wiederholung nötig. Neu und grün: `programs_on_macos_lie_in_the_app_bundle`, `programs_on_windows_lie_next_to_the_executable`, `program_names_follow_their_packages`, `the_answer_model_runs_under_the_watchdog_of_the_package`, die drei Tests in `tests/bundle.rs` ohne Bundle. |
+| `cargo test -p ragoxide-app --features mock-backend --locked` | Exit 0, 74 passed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+| `gh run view 51333974802` (Kopf `7d18147`) | `success` im 1. Versuch: Check-Job 20:27 min, UI-Job 12:06 min, beide auf `windows-latest` (Image `windows-2025-vs2026`). Der Schritt „no mock of kb-core and no docling.rs in the real app“ läuft mit der neuen Fehlerprüfung. Einen Job auf `macos-latest` gibt es noch nicht (B1). |
+| `gh run list --workflow release-macos.yml`, `gh release list` | Workflow auf `main` unbekannt (404, liegt nur im Branch), kein Release: nichts ausgelöst, nichts veröffentlicht. |
+
+### Inhalt des Bundles (O23-mac, selbst gebaut)
+
+19 Dateien, 317.079.275 Byte (302,4 MiB). SHA-256 (gekürzt; vollständig in `target/macos-bundle/app-files.sha256` des Baus):
+
+| Datei | SHA-256 | Byte |
+|---|---|---|
+| `Contents/MacOS/ragoxide` | `3b621d879bac2637…` | 239.130.064 |
+| `Contents/MacOS/kb-parse-worker` | `78a4555e1b0f892b…` | 44.708.656 |
+| `Contents/MacOS/kb-llm-watchdog` | `fb880e6096e09c16…` | 601.296 |
+| `Contents/Resources/llama-server/` (11 Mach-O + `LICENSE`) | je gleich `models.toml` (s. u.), `LICENSE` `94f29bbed6a22c35…` = `LICENSE` des Archivs | 31.557.934 |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | `3dc460e1655c226b…` | 1.057.945 |
+| `Contents/Resources/icon.icns`, `Info.plist`, `_CodeSignature/CodeResources` | `fb58a40c…`, `70591b7a…`, `da4b023b…` | 16.064, 964, 6.352 |
+
+Kein `.dSYM`, kein `__DWARF`-Segment in den drei eigenen Programmen, kein `kb-llm-fake-server`, keine Modelle, keine Test- oder Korpusdaten, kein weiteres Programm des Archivs (`ggml-rpc-server`, `llama-*` fehlen wie verlangt).
+
+### Kriterien
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O7-mac | **PASS** (Start in der Umgebung nach F-O13-mac NICHT TESTBAR, B14; `ragoxide-mcp` [Stufe 2]) | Archiv `llama-b12359-bin-macos-arm64.tar.gz` neu geladen, SHA-256 `82b00abc…` = `models.toml`. Alle 11 eingetragenen Dateien im Bundle unter dem Ladenamen (`libggml.1.0.0.dylib` → `libggml.1.dylib`) mit SHA-256 gleich `models.toml`, selbst nachgerechnet. Die einzige Lizenzdatei des Archivs (`LICENSE`) liegt bei. Worker und Wächter in `Contents/MacOS`, `llama-server` in `Contents/Resources/llama-server/`; `Programs::for_os("macos")` zeigt genau dorthin (Tests und Lauf aus dem DMG). Metal ist eingebaut (`libggml-metal.1.dylib`, Metal/MetalKit). Wächter im Bundle und in `generator_config` gesetzt: **V1 aus `docs/pruefung/kb-llm.md` erledigt**. Die Gegenproben G3/G4 des Baus (Abbruch bei falscher Prüfsumme, fehlender Bibliothek) sind im Skript nachvollziehbar (`check_file`, Prüfschleife über `otool -L`). |
+| F-O11-mac | **PASS** (Lauf des Workflows NICHT TESTBAR, nicht ausgelöst nach Auftrag) | `release-macos.yml` nur gelesen: Auslöser nur `push` auf Tags `v*` und `workflow_dispatch`; `permissions: contents: read`, nur der Job `draft` hat `contents: write`, läuft nur bei `refs/tags/v*` und legt mit `gh release create --draft` einen Entwurf an. Artefakt: DMG, `SHA256SUMS`, Hinweisdatei, Dateiliste. Release-Profil über Umgebungsvariablen nach F-O11 (LTO aus mit Begründung, `STRIP=symbols`, 16 CGU, `opt-level` 3). `bundle.targets` ist `app`, das DMG kommt aus `hdiutil` statt aus dem DMG-Ziel von Tauri; das Kriterium nennt `dmg` nur „nach eigener Kenntnis“, die Abweichung ist im BERICHT begründet (`LICENSE.md` im DMG). Version 0.1.0 in `Info.plist`, Mindestversion 14.0 in `tauri.conf.json` (ADR 0308). |
+| F-O12-mac | **FAIL** | Die Hinweisdatei liegt in `Contents/Resources/` und im DMG, `LICENSE.md` im DMG; sie enthält die Lizenzdatei des Archivs, nichts zu WebView2 oder Visual-C++-Laufzeit. Aber F-O12 verlangt „alle Lizenztexte mitgelieferter Drittteile“, und `llama-server` bringt Drittteile mit, deren Texte das Archiv nicht enthält. Reproduktion: `strings <app>/Contents/Resources/llama-server/libllama-server-impl.dylib \| grep -c httplib` → Treffer (cpp-httplib, MIT, `vendor/cpp-httplib/LICENSE` im Tag `b12359` von llama.cpp); `grep -c -i httplib THIRD-PARTY-NOTICES.txt` → 0. Ebenso eingebaut: miniaudio und stb_image in `libmtmd.1.dylib` (`nm … \| grep ma_decoder`; Lizenz im Kopf der Header, Public Domain oder MIT-0/MIT), nlohmann/json in `libllama-common.1.dylib` (`licenses/LICENSE-jsonhpp` im Tag; der MIT-Text von nlohmann steht nur zufällig über die `ThirdPartyNotices.txt` von ONNX Runtime in der Datei). Mindestens der MIT-Text von cpp-httplib fehlt. Abhilfe-Vorschlag: die Lizenzdateien aus `vendor/` und `licenses/` des Tags `b12359` wie bei ONNX Runtime ins Repo und in den Abschnitt „llama.cpp“. |
+| O12-mac | **PASS** (Test mit PDF und echten Modellen NICHT TESTBAR, [Stufe 2]) | `otool -L` der App: keine Bibliothek von ONNX Runtime (statisch). `vmmap` der laufenden App aus dem DMG: außer `/System` und `/usr/lib` nur die eigene Programmdatei. docling: `nm` der App ohne Treffer, `strings` ohne `docling-pdf`/`docling_onnx`-Pfade (Treffer nur aus dem eingebetteten `models.toml` und Feldnamen von `kb-parse`); der Worker hat sie (7 Treffer). `cargo tree -p ragoxide-app -e normal -i docling-pdf`: „did not match any packages“, im Skript und in der CI geprüft. **H11 und H8 geschlossen:** Skript baut Worker und Wächter in eigenen Cargo-Aufrufen, CI-Schritt und Skript werten andere Fehler von `cargo tree` als Fehler. |
+| O21-mac | **PASS** für Format (Installation in der Umgebung nach F-O13-mac NICHT TESTBAR, B14) | DMG mit `RagOxide.app` und Verweis `Applications` → `/Applications`; `lipo -archs` = `arm64` für alle 14 Mach-O-Dateien. |
+| O22-mac | **PASS** als Messkriterium; Entscheidung des Inhabers offen | DMG 120.901.556 Byte (120,9 MB, 115,3 MiB). Entpackt 317.079.275 Byte (317 MB, 302,4 MiB): Programme `ragoxide` 239,1 MB (`__text` 176,4 MB), `kb-parse-worker` 44,7 MB, `kb-llm-watchdog` 0,6 MB; Bibliotheken `llama-server/` 31,6 MB (11 Dateien, davon `llama-server` 0,05 MB); Ressourcen 1,1 MB (Hinweisdatei 1,06 MB, Icon, `Info.plist`, Signatur). Bewertung: ADR 0007/0253 setzen „Größe des Installers ohne Modelle … höchstens 150 MB“ und machen die Größe in Paket O ausdrücklich zum Messkriterium. Als Installer gilt auf macOS das DMG: **120,9 MB liegen unter 150 MB.** Die entpackte App liegt mit 317 MB doppelt darüber; ob der Zielwert auch für die entpackte Größe gelten soll, steht in keinem ADR. Das entscheidet der Inhaber (der BERICHT wertet 302 MB entpackt als „über Zielwert“, H22). |
+| O23-mac | **FAIL** (formal) | Inhalt erfüllt (Tabelle oben). Das Kriterium verlangt aber „Eine Liste aller Dateien der `.app` mit SHA-256 steht im Bericht“; `app/BERICHT.md` nennt nur „19 Dateien, Liste mit SHA-256 in `target/macos-bundle/app-files.sha256` (Artefakt des Workflows)“. Diese Datei liegt nicht im Repo und der Workflow lief nie. Reproduktion: `grep -c 'Contents/MacOS/ragoxide' app/BERICHT.md` → 0. |
+| O25-mac | **PASS** (Start in der Umgebung nach F-O13-mac NICHT TESTBAR, B14) | `otool -L`/`otool -l` aller 14 Mach-O selbst gelesen: App, Worker, Wächter nur `/System/Library/Frameworks/…` und `/usr/lib/…`, kein `LC_RPATH`. `llama-server` und Bibliotheken nur `@rpath/…` (jede Datei im Ordner vorhanden), `LC_RPATH` `@loader_path`, sonst System. Nichts unter `/opt/homebrew`, `/usr/local` oder `/Users`. `/usr/lib/librdma.dylib` ist schwach gebunden (`dyld_info -dependents`: `weak-link`) und fehlt auf diesem Rechner als Datei; `llama-server --version` läuft trotzdem (H20). Alle drei Programme starten aus dem Bundle (App-Lauf, Test, Probe von Hand). |
+| O29-mac | **PASS** | `CFBundleShortVersionString` = `CFBundleVersion` = 0.1.0 = `version` im Workspace (`ragoxide-app` über `version.workspace`) = `tauri.conf.json` = Name `RagOxide_0.1.0_aarch64.dmg`; das Skript bricht bei Abweichung ab. Protokoll der App: `start, version 0.1.0`. |
+| O30-mac | **PASS** | `codesign -dv` App: `Signature=adhoc`, `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set`; Worker und Wächter ebenso `adhoc,runtime`. `llama-server` und alle Bibliotheken: `Signature=adhoc`, `flags=0x20002(adhoc,linker-signed)` (Signatur des Archivs, Bytes gleich `models.toml`). `codesign --verify --deep --strict --verbose=2`: „valid on disk“, „satisfies its Designated Requirement“. Eigene Gegenproben G24/G25 zeigen, dass `llama-server/` versiegelt ist. Kein Geheimnis im Diff (Workflow nur `github.token`). Ohne Developer-ID keine Notarisierung, im README und BERICHT genannt (ADR 0302). `spctl -a -vv` und `spctl --assess --type execute`: `rejected` (erwartet, ad hoc, ohne Notarisierung). |
+| O31-mac | NICHT TESTBAR (B14) | Braucht Download aus dem CI-Artefakt mit Quarantäne-Kennzeichen; das DMG ist lokal gebaut (`xattr` nur `com.apple.provenance`). |
+| O33-mac | **FAIL** | Wie F-O12-mac. Sonst vollständig: Abgleich `cargo tree -e normal --target aarch64-apple-darwin` für App, `kb-parse` und `kb-llm` gegen die Liste der Hinweisdatei: 687 Crates, es fehlen nur `hashbrown 0.12.3` und `indexmap 1.9.3`, die allein über das Proc-Macro `tauri-macros` kommen und nicht ausgeliefert werden. Stichproben: Tauri (`tauri 2.12.5`, `tao`, `wry`, MIT-/Apache-Texte mit „used by: tauri 2.12.5, …“), LanceDB (`lancedb 0.41.0`, `lance 14.0.2`, `datafusion 54.2.0`, Apache-2.0), ONNX Runtime (`LICENSE` und `ThirdPartyNotices.txt` im Repo per `git hash-object` gleich `v1.31.0` bei microsoft/onnxruntime), llama.cpp (`LICENSE` des Archivs), NOTICE-Dateien, MPL-Quellorte, Daten von docling-pdf, npm-Pakete, Teile von pdf.js, Literata. `LICENSE.md` im DMG. |
+| O41-mac | NICHT TESTBAR (Workflow nicht ausgelöst nach Auftrag; CI auf `macos-latest` ist B1) | Der bestehende Workflow lief grün (51333974802), nur Windows. |
+| O43-mac | **PASS** für README und Handbuch (Hinweise zum Release NICHT TESTBAR, kein Release; Smoke-Test fehlt, B14) | Root-`README.md` und `app/README.md`: macOS 14 Rechtsklick (Ctrl-Klick) → „Öffnen“, im Dialog erneut „Öffnen“; ab macOS 15 Meldung mit „Fertig“ schließen, Systemeinstellungen → „Datenschutz & Sicherheit“ → „Dennoch öffnen“, mit Passwort bestätigen. Das entspricht nach eigener Kenntnis dem Verhalten ab Sequoia (der Weg über Rechtsklick entfällt dort). Dazu Installation, Aktualisieren, Entfernen samt Daten (auch WebKit und Caches), Datenort, FileVault (ADR 0121), Bau und ad-hoc-Signatur, Pfade, Laufzeiten, Lizenzhinweise. Die Release-Hinweise legt der Workflow leer an (`--notes-file /dev/null`); der Inhaber übernimmt den Abschnitt von Hand (H21). |
+| ADR 0300 | PASS | macOS-Paket zuerst, Windows-Pfad in `Programs::for_os("windows")` unverändert (Test). |
+| ADR 0301 | PASS | macOS-arm64-Build mit Metal mitgeliefert. |
+| ADR 0302 | PASS | ad-hoc signiertes DMG mit `llama-server`, Worker, Hinweisdatei; Gatekeeper-Weg im README. |
+| ADR 0308 | PASS | `minimumSystemVersion` 14.0, `LSMinimumSystemVersion` 14.0, `minos` 14.0 für App, Worker, Wächter; llama.cpp `minos` 13.3 (darunter, also gedeckt). |
+| ADR 0312 | PASS | siehe O12-mac. |
+| H5 (Bundle mit Mock) | geschlossen | `ui/dist` aus dem Lauf des Skripts (Tauri-CLI): `index-*.js` 371,56 kB, kein Treffer für den Fixture-Text `Jedes Gerät wird mindestens` (`grep -rl … ui/dist` leer). In der Programmdatei selbst ist der Text nicht prüfbar, Tauri bettet die Assets komprimiert ein. |
+
+### Eigene Gegenproben
+
+Nur in einer Kopie der App unter `/tmp/pb-<rand>-copy`, danach gelöscht.
+
+| Nr. | Bruch | Ziel | Ergebnis |
+|---|---|---|---|
+| G24 | ein Byte an `Resources/llama-server/libggml.1.dylib` angehängt | O30-mac | `codesign --verify --deep --strict`: „a sealed resource is missing or invalid“ |
+| G25 | `Resources/llama-server/libmtmd.1.dylib` gelöscht | O30-mac, O25-mac | `codesign --verify`: „a sealed resource is missing or invalid“; `llama-server --version`: `dyld: Library not loaded: @rpath/libmtmd.1.dylib` |
+
+### Hinweise (kein FAIL)
+
+- **H19 WebKit schreibt ins echte HOME:** Mit eigenem `HOME` landen Datenbank, Index und Protokoll im eigenen Ordner, die WKWebView schreibt aber weiter unter dem echten `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide` (Dateien nach dem Start geändert; WebKit nimmt das Home des Kontos, nicht `$HOME`). Für die App ohne Folge, für Prüfungen heißt es: Diese Orte teilen sich alle Läufe am Rechner. Ich habe sie nicht gelöscht, sie bestanden vorher (04:13) und gehören auch anderen Sitzungen.
+- **H20 `librdma` schwach gebunden:** Alle Bibliotheken von llama.cpp und `llama-server` binden `/usr/lib/librdma.dylib` schwach. Auf macOS 14 fehlt sie nach eigener Kenntnis; der Lader überspringt schwache Bindungen. Belegt ist das nur auf macOS 27.2; der Start auf macOS 14 gehört in B14.
+- **H21 Release-Workflow:** (a) Die Hinweise zum Release sind leer, O43-mac verlangt dort den Gatekeeper-Abschnitt; Vorschlag `--notes-file` mit dem Abschnitt aus `README.md`. (b) `GH_TOKEN` wird auch an den Bau-Schritt gegeben, der ihn nicht braucht. (c) Actions per Tag, nicht per Commit gepinnt, `cargo-about` ohne Version (lokal 0.9.3): Die Hinweisdatei kann sich in der CI von der lokalen unterscheiden.
+- **H22 Größenangabe im BERICHT:** „302 MB entpackt“ sind 302,4 MiB = 317 MB; „115,3 MiB“ für das DMG stimmt (120,9 MB).
+- **H23 Name des Verweises:** README und Handbuch sagen „auf den Verweis `Programme` ziehen“, im DMG heißt der Link `Applications`. Ob der Finder ihn lokalisiert zeigt, habe ich nicht gesehen (kein sichtbarer Bildschirm). Gegebenenfalls „`Applications` (Programme)“ schreiben.
+- **H24 Programme in `Resources` und Quarantäne:** `llama-server` und Bibliotheken tragen nur die Linker-Signatur und keine Hardened Runtime; sie liegen versiegelt in den Ressourcen der App. Ob sie nach dem Öffnen per „Dennoch öffnen“ aus einem Bundle mit Quarantäne-Kennzeichen starten, zeigt erst O31-mac (B14) mit einer echten Antwort.
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac und die Installation in der Umgebung nach F-O13-mac (B14): Download mit Quarantäne, Gatekeeper-Dialoge im Wortlaut, Start auf macOS 14.
+- Release-Workflow und CI auf `macos-latest` (O41-mac): nicht ausgelöst bzw. B1.
+- Antwort mit echtem Modell über den Wächter aus dem Bundle (keine Modelle); Ende des Servers nach hartem Abbruch der App deckt B6 (`kb-llm`, Tests grün im Workspace-Lauf).
+- Sichtprüfung des DMG-Fensters (kein Hintergrund, kein Layout, laut BERICHT gewollt).
+
+### Aufgeräumt
+
+App über die eigene PID beendet, `pgrep` auf App, Wächter und `llama-server` leer (laufende `kb-parse-worker` gehören zum Worktree `b7`, nicht zu dieser Prüfung). DMG ausgehängt, eigenes `HOME`, `TMPDIR` und `/tmp/pb-<rand>*` gelöscht. Im Worktree liegen nur die Bauergebnisse unter `target/` (ignoriert); `git status` war vor dem Bericht sauber.
