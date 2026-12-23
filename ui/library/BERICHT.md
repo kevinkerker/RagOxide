@@ -223,3 +223,10 @@ Keine.
 - **Echte Windows-Skalierung 150 %**: nur als 960 px Breite nachgestellt; `forced-colors`, Touch und macOS nicht geprüft.
 - **Nativer Ordnerdialog** (`pick_folder` für `watch`, `exclude`, `offline_package`): nur das Mock-Backend; „Öffnen“ und „Im Ordner zeigen“ nur über `mock.opened`.
 - **Echte Downloads und echte Offline-Pakete**: In Phase 0 laufen Mocks; die gerundeten Größen der Parser-Modelle (ADR 0162) fallen im Mock nicht auf.
+
+## Nacharbeit B16: E2E zusätzlich in WebKit (2026-12-23, ADR 0306, L41-mac)
+
+Branch `e2e-webkit`. Die ganze Suite läuft zusätzlich im Playwright-Projekt `webkit` (`pnpm e2e --project=webkit`, Abschnitt „Prüfungen“ in `ui/README.md`). Abweichung in diesem Bereich, nur Testtechnik:
+
+- **L34 Tastatur (Test angepasst):** WebKit auf macOS führt mit Tab nur zu Feldern und Listen, solange die Systemeinstellung „Tastaturnavigation“ aus ist; Wahl+Tab erreicht jedes Bedienelement, wie in Safari. Vorher in WebKit rot: Nach Tab, Tab, Eingabe war „Eingelesen“ nicht gedrückt (`aria-pressed` „false“), weil der Fokus den Filterknopf übersprang. Jetzt geht der Test in WebKit mit Wahl+Tab (`tab()` in `e2e/checks.ts`); grün in WebKit und Chromium. Die Oberfläche selbst ist unverändert: Wer auf dem Mac ohne Tastaturnavigation arbeitet, erreicht Knöpfe mit Tab so wenig wie in jeder anderen Mac-App.
+- Der Wächter der Browser-Tests (`e2e/checks.ts`, auch in `settings/e2e/`) nimmt den Ursprung aus `baseURL` statt fest `http://localhost:5173`, damit `E2E_PORT` greift.
