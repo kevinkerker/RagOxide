@@ -1,7 +1,8 @@
 //! What a run of the `MockIngestor` reads below a watched folder: skipped entries (K49,
 //! K51), junctions decided in rounds and symbolic links (K50), a new file never takes
-//! over another record (K52), removal of files that are now skipped (K53) and files
-//! only available online in a full run (K54).
+//! over another record (K52), removal of files that are now skipped (K53), files only
+//! available online in a full run (K54) and the hidden entries and packages of macOS
+//! (K49-mac).
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -912,6 +913,157 @@ fn k54_4_a_failed_or_queued_file_only_available_online_is_no_exception() {
             run.results
         );
     }
+}
+
+// ------------------------------------------- hidden entries and packages on macOS (K49-mac)
+
+/// A library whose mock file system follows the rule of macOS for names with a leading
+/// `.`, on every platform.
+fn mac_lib(watched: &[&str]) -> Lib {
+    let lib = Lib::new(watched);
+    lib.files.set_dot_names_hidden(true);
+    lib
+}
+
+#[test]
+fn k49_mac_1_dot_names_uf_hidden_and_packages_are_passed_over() {
+    let lib = mac_lib(&[r"C:\Ablage"]);
+    let skipped = [
+        r"C:\Ablage\.notizen.md",
+        r"C:\Ablage\.git\faq.html",
+        r"C:\Ablage\Versteckt\schulung.pptx",
+        r"C:\Ablage\Fotos.photoslibrary\wartung-scan.png",
+        r"C:\Ablage\~$budget.xlsx",
+    ];
+    let others = [
+        r"C:\Ablage\budget.xlsx",
+        r"C:\Ablage\onboarding.docx",
+        r"C:\Ablage\Unterordner\pruefordnung.pdf",
+    ];
+    lib.files(&skipped);
+    lib.files(&others);
+    // The flag `UF_HIDDEN` is the attribute hidden of the mock.
+    lib.files
+        .set_hidden(&p(r"C:\Ablage\Versteckt"), true)
+        .unwrap();
+    lib.files
+        .set_package(&p(r"C:\Ablage\Fotos.photoslibrary"), true)
+        .unwrap();
+
+    let run = lib.sync();
+    let mentioned = run.mentioned();
+    for path in skipped {
+        let k = key(&p(path));
+        assert!(!lib.library().contains(&k), "{path} has a record");
+        assert!(!mentioned.contains(&k), "{path} has an event or result");
+    }
+    for path in others {
+        assert!(indexed(run.status(path)), "{path}: {:?}", run.status(path));
+    }
+    assert_eq!(run.results.len(), others.len());
+}
+
+#[test]
+fn k49_mac_2_a_dot_uf_hidden_or_package_watched_folder_and_one_below_a_dot_folder_are_read() {
+    let folders = [
+        r"C:\.notizen",
+        r"C:\Versteckt",
+        r"C:\Archiv.photoslibrary",
+        r"C:\.geheim\Ablage",
+    ];
+    let lib = mac_lib(&folders);
+    lib.files(&[
+        r"C:\.notizen\notizen.md",
+        r"C:\Versteckt\faq.html",
+        r"C:\Archiv.photoslibrary\wartung-scan.png",
+        r"C:\.geheim\Ablage\budget.xlsx",
+    ]);
+    lib.files.set_hidden(&p(r"C:\Versteckt"), true).unwrap();
+    lib.files
+        .set_package(&p(r"C:\Archiv.photoslibrary"), true)
+        .unwrap();
+
+    let run = lib.sync();
+    for folder in folders {
+        assert!(
+            run.scope.iter().any(|e| matches!(e,
+                ScopeEvent::FolderAvailable { folder: f } if key(f) == key(&p(folder)))),
+            "{folder}: {:?}",
+            run.scope
+        );
+    }
+    assert_eq!(run.results.len(), 4);
+    assert!(run.all_indexed(), "{:?}", run.results);
+}
+
+#[test]
+fn k49_mac_3_a_package_unmarked_again_is_indexed_by_the_next_run() {
+    let lib = mac_lib(&[r"C:\Ablage"]);
+    lib.file(r"C:\Ablage\Mappe.bundle\notizen.md");
+    lib.files
+        .set_package(&p(r"C:\Ablage\Mappe.bundle"), true)
+        .unwrap();
+    assert!(lib.sync().results.is_empty());
+    assert!(lib.library().is_empty());
+
+    lib.files
+        .set_package(&p(r"C:\Ablage\Mappe.bundle"), false)
+        .unwrap();
+    let run = lib.sync();
+    assert!(
+        indexed(run.status(r"C:\Ablage\Mappe.bundle\notizen.md")),
+        "{:?}",
+        run.results
+    );
+}
+
+#[test]
+fn k49_mac_4_a_folder_made_a_package_or_dot_names_hidden_remove_their_documents() {
+    let lib = Lib::new(&[r"C:\Ablage"]);
+    lib.files.set_dot_names_hidden(false);
+    lib.files(&[
+        r"C:\Ablage\Mappe\notizen.md",
+        r"C:\Ablage\.config\faq.html",
+        r"C:\Ablage\budget.xlsx",
+    ]);
+    let run = lib.sync();
+    assert!(run.all_indexed(), "{:?}", run.results);
+    assert_eq!(run.results.len(), 3);
+
+    lib.files.set_package(&p(r"C:\Ablage\Mappe"), true).unwrap();
+    lib.files.set_dot_names_hidden(true);
+    let run = lib.sync();
+    assert_eq!(
+        run.removed(),
+        keys(&[r"C:\Ablage\.config\faq.html", r"C:\Ablage\Mappe\notizen.md"])
+    );
+    assert_eq!(lib.library(), keys(&[r"C:\Ablage\budget.xlsx"]));
+}
+
+#[test]
+fn k49_mac_5_a_junction_with_a_dot_name_is_not_entered() {
+    let lib = mac_lib(&[r"C:\W"]);
+    lib.files(&[r"D:\X\notizen.md"]);
+    lib.junction(r"C:\W\.verknuepfung", r"D:\X");
+    lib.sync();
+    assert!(lib.library().is_empty(), "{:?}", lib.library());
+}
+
+#[test]
+fn k49_mac_6_windows_reads_dot_names_and_the_default_follows_the_platform() {
+    assert_eq!(MockFiles::new().dot_names_hidden(), cfg!(not(windows)));
+    assert_eq!(MockFiles::fixtures().dot_names_hidden(), cfg!(not(windows)));
+
+    // The rule of Windows: only the attributes count, a leading `.` does not.
+    let lib = Lib::new(&[r"C:\Ablage"]);
+    lib.files.set_dot_names_hidden(false);
+    lib.files(&[r"C:\Ablage\.ablage\notizen.md", r"C:\Ablage\.git\faq.html"]);
+    let run = lib.sync();
+    assert_eq!(
+        lib.library(),
+        keys(&[r"C:\Ablage\.ablage\notizen.md", r"C:\Ablage\.git\faq.html"])
+    );
+    assert!(run.all_indexed(), "{:?}", run.results);
 }
 
 // ---------------------------------------------------------------- the mock file system
