@@ -591,3 +591,133 @@ Nicht als FAIL gewertet (Hinweis H29): Laufzeit-Hilfen der Bauwerkzeuge im Asset
 ### Aufgeräumt
 
 Beide App-Läufe über die eigene PID beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` leer, DMG ausgehängt (`disk7` ejected). Eigenes `HOME`, `TMPDIR`, `/tmp/pb3*`, Sparse-Checkout mit `node_modules`, entpackte Assets gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
+
+## Mac-Nacharbeit B12, vierter Durchgang (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `e2b1c37` (gleich `origin/mac-dmg`). Geändert seit dem dritten Durchgang: ADR 0315 (llama-server auf macOS selbst bauen, ohne Weboberfläche) und ADR 0316 (Größenziel gilt für das DMG) über den Merge `0b5b154`, dann `e2b1c37`: `app/bundle/build-llama-server.sh` (neu), `build-macos.sh`, `notices.mjs`, `licenses/llama.cpp/` (neu `base64`, `llamafile-sgemm`, `ggllm`; entfernt `webui/`, BoringSSL, fiat, xxHash, SHA-1), `models.toml`, `kb-llm/src/platform.rs`, `kb-llm/tests/common/real.rs`, `kb-rag/tests/real/mod.rs`, `app/tests/bundle.rs`, `.github/workflows/{ci,release-macos}.yml`, `app/{BERICHT,README}.md`. Grundlage: F-O7/11/12-mac, O12/21/22/23/25/29/30/33/41/43-mac (`docs/abnahme-app.md`), F-F12-mac (`docs/abnahme-kb-llm.md`, soweit durch ADR 0315 geändert), ADR 0301, 0302, 0303, 0308, 0312, 0315, 0316.
+- Prüfort: MacBook Pro M6, macOS 27.2.1, AppleClang 21.0.0.21000503, CMake 4.5.1. Eigener Bauort: `git archive HEAD` nach `/tmp/p12-4c867d/repo` (eigenes `target/`, eigener `target/llama-server-build/`, kein Cache des Bau-Agenten).
+- Gesamtergebnis: **FAIL**, nur noch wegen der Lizenzhinweise. Der eigene Bau von `llama-server` hält alles, was ADR 0315 verlangt (Quelle per Prüfsumme gesperrt, Metal, keine Weboberfläche, kein TLS, statisch, arm64, macOS 14.0), das DMG ist 114,7 MB, sauber signiert und startet. In `llama-server` steckt aber Code mit Herkunftsvermerk, der in der Hinweisdatei für llama-server fehlt: die `expf`-Routinen aus Arms optimized-routines (gar nicht in der Datei) und die Pillow-Resampling-Routine (Text nur zufällig im Abschnitt von ONNX Runtime). F-O12-mac und O33-mac sind deshalb FAIL. Alles andere ist PASS oder NICHT TESTBAR.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `git pull` | „Already up to date“, Kopf `e2b1c37` |
+| `git ls-remote https://github.com/ggml-org/llama.cpp refs/tags/b12359` | `b1b770d90d94cad9e9ea5b993bdbc383a522fb28` = `commit=` im Skript = `source` in `models.toml` |
+| `app/bundle/build-llama-server.sh /tmp/p12-4c867d/out` (im Export) | Exit 0, 28 s (263 Ninja-Schritte). Archiv frisch von `codeload.github.com` geladen, 38.905.965 Byte, SHA-256 `ae855667…ddde1acb4` = `models.toml`. CMake: Accelerate als BLAS, Metal, „Git repository not found“ (Build-Info aus den Schaltern). Ergebnis `llama-server` 20.253.360 Byte, SHA-256 `de9db34767f693bfeca77503cf5b12ad367217ab9d4bc5147811bb145ae6b782`, dazu `LICENSE` 1.078 Byte |
+| Gegenprobe: ein Bit im Quellarchiv gekippt (Größe gleich) | Exit 1: „… does not match models.toml: 38905965 bytes, SHA-256 ae7b0997…; expected 38905965 bytes, ae855667…“, kein Ausgabeordner angelegt |
+| Gegenprobe: ein Byte angehängt | Exit 1: „… 38905966 bytes, SHA-256 09e15d06…“. Archiv danach zurückkopiert, SHA-256 wieder `ae855667…` |
+| Zweiter Bau im selben Pfad (`build/` und `stamp` gelöscht) | SHA-256 wieder `de9db347…`, `cmp` gleich: **bei gleichem Pfad und gleicher Toolchain bytegleich** (siehe „Prüfsumme des gebauten Programms“) |
+| `lipo -archs`; `otool -l` (`LC_BUILD_VERSION`); `otool -L`; `LC_RPATH` | `arm64`; `minos 14.0`, `sdk 27.2`; nur Accelerate, Foundation, Metal, MetalKit, CoreFoundation, `libSystem`, `libc++`, `libobjc` (alle `/System` bzw. `/usr/lib`); kein `LC_RPATH` |
+| Weboberfläche: `build/tools/ui/ui.cpp`; Python-Suche nach gzip-Kopf `1f 8b 08`; `nm \| grep asset_`; `strings -a \| grep -ciE '_app/immutable\|workbox\|mermaid\|svelte\|katex'` | `std::array<llama_ui_asset, 0> g_assets` (694 Byte); **0** gzip-Köpfe im Programm; 0 Symbole `asset_*`; 0 Treffer |
+| TLS: `nm \| grep -ciE 'EVP_\|SSL_\|BIO_\|X509\|boringssl\|openssl'`; `strings -a` | 0 Symbole; nur `httplib::ClientImpl::is_ssl`/`shutdown_ssl` (Rümpfe ohne TLS) und die Meldungen „HTTPS requested but CPPHTTPLIB_OPENSSL_SUPPORT is not defined“, „-DLLAMA_OPENSSL=ON (default, …)“ |
+| `llama-server --version`; `--list-devices` (eigenes `HOME`/`TMPDIR`) | `version: 1.0.0-dev (build 12359, commit b1b770d90)`, „built with AppleClang 21.0.0.21000503 for Darwin arm64“; `MTL0: Apple M6 (25559 MiB …)`, `BLAS: Accelerate` |
+| `codesign -dv` auf `llama-server` | `flags=0x20002(adhoc,linker-signed)`, `Signature=adhoc` |
+| `mise exec pnpm@12.6.0 -- bash app/bundle/build-macos.sh` (im Export, kalter Rust-Bau) | Exit 0, alle Prüfschritte des Skripts bestanden; Bau von `llama-server` aus dem eigenen Cache (Stempel gleich). DMG 114.670.477 Byte, SHA-256 `11a62f58b85647e04a3899401484893a9f29840a4877a1d612f2eb9ec96bfbfd` (= `SHA256SUMS`); Hinweisdatei 1.070.907 Byte, `89f3cf0f…ef3566d41` (= Wert im BERICHT, bytegleich) |
+| `hdiutil attach -nobrowse -readonly -mountpoint /tmp/p12-4c867d/mnt`; `hdiutil imageinfo` | UDIF ULFO (lzfse). Inhalt: `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (`cmp` = Repo), `THIRD-PARTY-NOTICES.txt` (`cmp` = Datei des Baus) |
+| `codesign --verify --deep --strict --verbose=2`; `codesign -dv` je Datei | „valid on disk“, „satisfies its Designated Requirement“; App, `ragoxide`, Worker, Wächter `flags=0x10002(adhoc,runtime)`, `llama-server` `0x20002(adhoc,linker-signed)`, alle `Signature=adhoc` |
+| `spctl -a -vv` | `rejected` (erwartet, ad hoc, ADR 0302) |
+| `lipo`, `otool -L`, `otool -l` für die vier Mach-O-Dateien der App | alle `arm64`, `minos 14.0`; keine Abhängigkeit außerhalb von `/System`/`/usr/lib`, kein `LC_RPATH` außerhalb des Bundles; kein `.dSYM`, kein `*fake*` |
+| `Info.plist` | `CFBundleShortVersionString` 0.1.0, `CFBundleVersion` 0.1.0, `LSMinimumSystemVersion` 14.0; DMG-Name `RagOxide_0.1.0_aarch64.dmg` |
+| App aus dem gemounteten DMG, `HOME=/tmp/p12-4c867d/home-7029bb`, `TMPDIR=/tmp/p12-7029bb-t`; vorher `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog leer | Protokoll `start, version 0.1.0`, `ready after 190 ms`; `vmmap`: außer System nur `…/RagOxide.app/Contents/MacOS/ragoxide`. Ende über `NSRunningApplication.terminate` der eigenen PID 90054: `shutdown done after 0 ms`, Prozess nach `kill -0` weg. Danach `TMPDIR` leer, `pgrep -x` leer, `.app` unverändert (Liste aller SHA-256 = `app-files.sha256`) |
+| `RAGOXIDE_TEST_APP_BUNDLE=<mnt>/RagOxide.app cargo test -p ragoxide-app --locked --test bundle` | 5 passed (darunter `the_llama_server_build_follows_models_toml`, `the_programs_of_a_built_app_run_from_the_bundle`) |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`; `-p ragoxide-app --all-targets` ohne und mit `--features mock-backend` | je Exit 0 |
+| `TMPDIR=/tmp/p12-575609/ cargo test --workspace --locked --no-fail-fast` | Exit 0: **1115 passed, 0 failed, 4 ignored**; `kb-core/tests/manifest.rs` 26 passed; `the_runtime_follows_the_platform` ok. Im `TMPDIR` blieb `kb-parse-tests/<pid>/caller-work-*` zurück (Paket kb-parse, auf dem Branch nicht geändert; H34) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok (nur Duplikat-Warnungen) |
+| `gh run view 51368205257` | Kopf `e2b1c37`, Ereignis `push`, `success`: „fmt, clippy, test, deny“ (16 min), **„llama-server for macOS (own build)“** (3 min, Cache leer, AppleClang 21.0.0.21000101 aus Xcode 26.6, Ausgabe `llama-server: 4299f6ea…fad512`, Cache danach gespeichert), „ui lint, typecheck, test, build, e2e“ |
+| `.github/workflows/release-macos.yml` gelesen | nur Tag `v*` und `workflow_dispatch`, `contents: read`, Ninja per Homebrew, Bau über `build-macos.sh`, Artefakt mit DMG, `SHA256SUMS`, Hinweisdatei, `app-files.sha256`, Release-Notizen; Entwurf nur bei Tag, `contents: write` nur im Job `draft`. Nicht ausgelöst |
+
+### Inhalt des Bundles (O23-mac, eigener Bau)
+
+| Datei | Größe | SHA-256 eigener Bau | gegen `app/BERICHT.md` |
+|---|---|---|---|
+| `Contents/_CodeSignature/CodeResources` | 3644 | `ded78502…e3fa991` | Größe gleich, Hash anders (hängt an `llama-server`) |
+| `Contents/Info.plist` | 964 | `70591b7a…6df0d3` | gleich |
+| `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e60…413eee` | gleich |
+| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e…40197f` | gleich |
+| `Contents/MacOS/ragoxide` | 239146432 | `383d7cae…80eca9` | Größe gleich, Hash anders (H28, angekündigt) |
+| `Contents/Resources/icon.icns` | 16064 | `fb58a40c…0c50c5` | gleich |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1070907 | `89f3cf0f…ef3566d41` | gleich |
+| `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbe…f1d010d` | gleich (= `LICENSE` der Quelle) |
+| `Contents/Resources/llama-server/llama-server` | 20253360 | `de9db34767f693bfeca77503cf5b12ad367217ab9d4bc5147811bb145ae6b782` | Größe gleich, Hash anders (anderer Baupfad, siehe unten) |
+
+9 = 9 Pfade, 6 bytegleich, 3 abweichend nur dort, wo der BERICHT es ankündigt. Summe 305.802.401 Byte (`du` 298.652 KiB).
+
+### Lizenzen: eigene Suche im eigenen Bau (F-O12-mac, O33-mac)
+
+**Methode.** Übersetzte Quellen aus `ninja -t commands llama-server` (211 Dateien), dazu alle eingebundenen Header aus `ninja -t deps` ohne SDK (zusammen 602 Dateien), dazu die 36 eingebetteten Metal-Quellen (`build/ggml/src/ggml-metal/autogenerated/*.metal`) und `ggml-metal/kernels/*`. Darin `grep -iE 'copyright|licen[cs]e|public domain|\(c\) [0-9]|adapted from|ported from|based on|taken from|borrowed from'` (112 Dateien mit Treffern, jeder Treffer gelesen); dann im Programm per `nm -C`/`strings -a` nachgesehen, ob der Teil wirklich gelinkt ist.
+
+**Vorhanden und richtig.** `cmp` gleich mit der Quelle: `cpp-httplib.LICENSE` (`vendor/cpp-httplib/LICENSE`), `nlohmann-json.LICENSE` (`licenses/LICENSE-jsonhpp`), `sha256.LICENSE`, `rotate-bits.LICENSE` (`vendor/hash/…`; `sha256.c` bindet `rotate-bits.h` ein). Jede Zeile wörtlich im Kopf der Quelle: `base64.LICENSE` (`common/base64.hpp`, Unlicense), `llamafile-sgemm.LICENSE` (`ggml-cpu/llamafile/sgemm.cpp`, „Copyright 2024 Mozilla Foundation“), `miniaudio.LICENSE`, `stb_image.LICENSE`, `subprocess.LICENSE`. `ggllm.LICENSE` passt zu „adapted from https://github.com/cmp-nct/ggllm.cpp [MIT License]“ in `src/llama-vocab.cpp`; `yarn.LICENSE` zu `ops.cpp` und `rope.metal`. Im Programm gelinkt: `stbi_` 153, `ma_decoder` 17, `subprocess_` 18, httplib 2617, nlohmann 259, base64 16, `sgemm` 2, `ggml_rope_yarn` 1, `_sha256_*`. Alle 11 Dateien unter `licenses/llama.cpp/` und beide von ONNX Runtime stehen als Teilstring in der gebauten Hinweisdatei. Webui, BoringSSL, fiat, xxHash, SHA-1 sind aus dem Abschnitt llama.cpp entfernt.
+
+**Richtig entfernt.** xxHash und SHA-1 werden zwar übersetzt (`libvendor-hash.a` enthält `_XXH*`), der Linker nimmt sie aber nicht: `nm` auf das Programm zeigt kein `XXH`/`sha1`-Symbol außer `httplib::detail::sha1`. Die OpenVINO-Funktion in `ggml-cpu/vec.h` („borrowed from … openvino“) steht unter `__ARM_FEATURE_SVE`, das auf Apple-Chips nicht gesetzt ist. Keine `Copyright`-Zeichenkette im Programm außer YaRN.
+
+**Fehlt (FAIL).**
+
+| Teil | Quelle im eigenen Bau | Im Programm | Lizenz | In der Hinweisdatei |
+|---|---|---|---|---|
+| **Arm optimized-routines** (`expf`-Näherung) | `ggml/src/ggml-cpu/vec.h` Z. 1186, 1232, 1282, 1352, 1405, 1452: „adapted from arm limited optimized routine“ (`ggml_v_expf`, `ggml_v_silu` u. a.), Zweig `__ARM_NEON && __aarch64__`, also auf arm64 übersetzt | ja (inline in ggml-cpu) | MIT OR Apache-2.0 WITH LLVM-exception, „Copyright (c) … Arm Limited“ | **nein**. `grep -ci 'arm limited\|optimized-routines'` trifft nur KleidiAI (BSD-3, „Copyright 2024-2025 Arm Limited“, Abschnitt ONNX Runtime) |
+| **Pillow** (Resampling Bilinear/Bicubic/Lanczos) | `tools/mtmd/mtmd-image.cpp` Z. 202: „Adapted from https://github.com/python-pillow/Pillow/blob/main/src/libImaging/Resample.c“ | ja: `img_tool::resize_pillow` | HPND („copyright notice and this permission notice appear in supporting documentation“) | **nicht für llama-server**. Der HPND-Text von Pillow steht nur zufällig in den ThirdPartyNotices von ONNX Runtime (Zeile 19586 ff.), dem Leser ist nicht erkennbar, dass er auch `llama-server` betrifft |
+
+Maßstab ist der des Baus selbst: Der Abschnitt nimmt ggllm.cpp und YaRN aus genau solchen Herkunftsvermerken auf; dieselbe Suche findet die zwei Teile oben. Reproduktion: `grep -n 'adapted from arm limited' <src>/ggml/src/ggml-cpu/vec.h` → 6 Zeilen; `grep -n 'Adapted from https://github.com/python-pillow' <src>/tools/mtmd/mtmd-image.cpp` → 1; `nm -C <app>/Contents/Resources/llama-server/llama-server | grep resize_pillow` → `img_tool::resize_pillow`; in `THIRD-PARTY-NOTICES.txt` ab der Überschrift „llama.cpp (llama-server, own build)“ bis „ONNX Runtime“ (`sed -n 14519,14807p`) `grep -ciE 'pillow|optimized-routines|arm limited'` → 0. Abhilfe: zwei Einträge in `notices.mjs`/`licenses/llama.cpp/` (Text von `ARM-software/optimized-routines` `LICENSE` bzw. Pillow `LICENSE`), Stand je nach eigener Wahl festhalten.
+
+**Prüfen lassen (kein FAIL).** `src/llama-sampler.cpp` Z. 3302/3366: DRY-Sampler „Ported from Koboldcpp, original PR … (Original author: pi6am)“; koboldcpp steht unter AGPL-3.0. Ob der Urheber den Teil für llama.cpp unter MIT freigegeben hat, steht nicht in der Quelle (Frage an den Inhaber, H32). Weitere Vermerke sind nur Algorithmen ohne übernommenen Code (Z-Algorithmus „public domain“, SentencePiece-Viterbi „based on … algorithm“, Abramowitz-Stegun, torchvision-Gewichte als Verhaltensreferenz). `src/unicode-data.cpp` ist aus Unicode-Daten erzeugt (`scripts/gen-unicode-data.py`); die Unicode-Lizenz steht über Rust-Crates bereits sechsmal in der Datei (H33).
+
+### Prüfsumme des gebauten Programms (ADR 0315, F-O7-mac, F-F12-mac)
+
+- Zwei eigene Bauten im selben Pfad: bytegleich (`de9db347…`). Bau des Agenten im Worktree: `85397aa0…`, gleiche Größe, anderer `LC_UUID`. CI: `4299f6ea…` mit AppleClang 21.0.0.21000101. Ursache der Abweichung zwischen meinem und dem Bau des Agenten ist der **Baupfad**: `strings -a` findet 279 absolute Quellpfade (`__FILE__` in `GGML_ASSERT`/Logs), im Bau des Agenten `/Users/kerker/dev/tools/RagOxide-wt/b12/target/llama-server-build/src/…`, in meinem `/tmp/p12-4c867d/…`. Zwischen Xcode-Fassungen kommt der Compiler dazu.
+- **Bewertung: vertretbar.** Der Runner wechselt Xcode ohne Zutun (CI zeigt schon heute eine andere Clang-Fassung als der M6), eine feste Prüfsumme in `models.toml` bräche den Bau. Die Kette bleibt geschlossen: Quelle per SHA-256 und Größe gesperrt (Gegenprobe oben), Schalter fest und per Test mit `models.toml` verglichen, Version im Programm vom Skript geprüft. Die Begründung im BERICHT („Mach-O-UUID, Code des Compilers“) nennt den Hauptgrund aber nicht; mit `-ffile-prefix-map` wäre der Bau je Xcode-Fassung reproduzierbar (H31).
+- **Wo festgehalten:** Das Skript gibt `llama-server: <sha256>` aus (Log von CI und Release); `build-macos.sh` schreibt `app-files.sha256` (Artefakt des Release-Workflows, nicht im Entwurf des Release; aus dem DMG jederzeit neu zu berechnen); `app/BERICHT.md` nennt den Bau des Agenten. Für F-O7-mac in der Fassung von ADR 0315 reicht das.
+- **Tests (F-F12-mac/F40-mac):** `verify_server` in kb-llm und kb-rag prüft unter macOS nur, ob die Datei da ist. Selbst probiert: `RAGOXIDE_TEST_LLAMA_SERVER_DIR` auf meinen Bau → Prüfung besteht, dann „the model of Fast with drafter is required“ (kb-llm) bzw. „…/embeddinggemma-2/… cannot be read“ (kb-rag) mit leerem Modellordner; auf einen Ordner ohne `llama-server` → „…/llama-server cannot be read: no file (… must name the folder of llama-server)“; auf einen Ordner mit `/usr/bin/true` als `llama-server` → **Prüfung besteht** ebenso. Kein FAIL (ADR 0315 überlässt dem Bau die Form), aber eine Prüfung von `--version` auf `build 12359, commit b1b770d90` wäre der naheliegende Ersatz für die Prüfsumme (H39).
+
+### Kriterien
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O7-mac (in der Fassung von ADR 0315) | **PASS** | Bau aus der per SHA-256 und Größe gesperrten Quelle, Abbruch bei einem gekippten Bit oder einem Byte mehr; im Bundle unter `Contents/Resources/llama-server/` nur `llama-server` und `LICENSE`; Metal eingebettet (`--list-devices` MTL0); `kb-parse-worker` und `kb-llm-watchdog` in `Contents/MacOS/`; alles arm64, keine Bibliothek außerhalb von System und Bundle. Der Text des Kriteriums nennt noch das Archiv (H35) |
+| F-O11-mac | **PASS** (Lauf NICHT TESTBAR) | Workflow gelesen: Auslöser, Rechte, Ninja, Artefakt, nur Entwurf; nicht ausgelöst |
+| F-O12-mac | **FAIL** | Arm optimized-routines fehlen, Pillow nicht für llama-server genannt; Reproduktion oben. Sonst vollständig: alle übrigen eingebauten Teile mit richtigem Text, Webui/TLS-Teile entfernt, `LICENSE.md` im DMG |
+| O12-mac | **PASS** | `otool -L` der App ohne ONNX-Runtime-Bibliothek; `vmmap` beim Lauf: außer System nur die eigene Programmdatei |
+| O21-mac | **PASS** (Installation nach F-O13-mac NICHT TESTBAR) | DMG mit ad-hoc signierter App, Verweis `/Applications`, alle Programme arm64; Start aus dem DMG als normaler Benutzer |
+| O22-mac (nach ADR 0316) | **PASS** | DMG 114.670.477 Byte (114,7 MB, 109,4 MiB) < 150 MB. Entpackt 305.802.401 Byte (305,8 MB): `ragoxide` 239,1 MB, `kb-parse-worker` 44,7 MB, `llama-server` 20,3 MB, Wächter 0,6 MB, Ressourcen 1,1 MB (nur genannt, kein Kriterium) |
+| O23-mac | **PASS** | Tabelle oben: Liste im BERICHT gegen den eigenen Bau 9 = 9, Abweichungen nur wie angekündigt; keine `.dSYM`, kein Fake-Server, keine Test-/Korpusdaten, keine Modelle; `llama-server` aus der Quelle von `models.toml` |
+| O25-mac | **PASS** | `otool -L`/`-l` für alle vier Programme oben; alle drei Programme starten (App aus dem DMG; Worker und `llama-server --version` über `tests/bundle.rs` gegen das DMG) |
+| O29-mac | **PASS** | 0.1.0 in `Info.plist` (beide Schlüssel), DMG-Name und Workspace (Skript prüft) |
+| O30-mac | **PASS** | `codesign --verify --deep --strict` gültig, alle `Signature=adhoc`; `llama-server` nur Linker-Signatur ohne `runtime` (H36). Kein Geheimnis im Repo |
+| O33-mac | **FAIL** | wie F-O12-mac. Sonst alle Abschnitte da (Rust-Crates, NOTICE, MPL-Quellort, docling-Daten, npm der UI, pdf.js, Literata, llama.cpp, ONNX Runtime) |
+| O41-mac | **PASS** für CI, Release-Workflow **NICHT TESTBAR** | CI 51368205257 auf `e2b1c37` grün, inklusive neuem Job „llama-server for macOS (own build)“ auf `macos-latest`; Release nach Auftrag nicht ausgelöst |
+| O43-mac | **PASS** (Hinweis H37) | `app/README.md` beschreibt den eigenen Bau, Schalter, Prüfungen, Signatur von `llama-server`, Hinweisdatei; Gatekeeper-Text unverändert vorhanden |
+| F-F12-mac (soweit durch ADR 0315 geändert) | **PASS** (echte Läufe NICHT TESTBAR) | `server_file` findet `llama-server` ohne Archiv; Test `the_runtime_follows_the_platform` belegt Windows (Archiv, alle Prüfsummen) und macOS (Programm ohne Archiv und Prüfsumme, Quellarchiv mit SHA-256); kb-llm- und kb-rag-Tests nutzen unter macOS das gebaute Programm (selbst probiert, oben). Windows-Eintrag in `models.toml` unverändert; `kb-core/tests/manifest.rs` unverändert (`git diff origin/main...HEAD -- kb-core` leer), 26 grün. Ohne Modelle nur bis zur Modellprüfung |
+| ADR 0301 | **PASS** | Metal an und eingebettet, `MTL0: Apple M6` |
+| ADR 0302 | **PASS** | ad-hoc signiertes DMG, `spctl` `rejected` wie erwartet |
+| ADR 0303 | **PASS** | Wächter im Bundle startet `llama-server` (`tests/bundle.rs`), App endet ohne Restprozesse |
+| ADR 0308 | **PASS** | `minos 14.0` für alle vier Programme, `LSMinimumSystemVersion` 14.0 |
+| ADR 0312 | **PASS** | Skriptprüfung „kein docling-pdf/kb-core mock in der App“ bestanden |
+| ADR 0315 | **PASS** bis auf die Lizenzhinweise (F-O12-mac) | Bau, Schalter, Quelle, CI-Job, Prüfsummen-Regel wie oben |
+| ADR 0316 | **PASS** | O22-mac misst das DMG |
+
+### Hinweise (kein FAIL)
+
+- **H39 Tests prüfen nur das Vorhandensein:** siehe oben; Vorschlag `--version`-Prüfung in `verify_server`.
+- **H31 Baupfad im Programm:** `llama-server` enthält 279 absolute Pfade des Bau-Rechners, beim lokalen Bau des Agenten mit dem Benutzernamen (`/Users/kerker/…`), bei CI `/Users/runner/…`. Mit `-ffile-prefix-map=<src>=.` (bzw. `-fmacro-prefix-map`) verschwänden die Pfade und der Bau würde je Xcode-Fassung bytegleich. Die Begründung im BERICHT dazu ergänzen.
+- **H32 DRY-Sampler aus koboldcpp:** Herkunft und Lizenz klären (siehe oben).
+- **H33 Unicode-Daten:** `unicode-data.cpp` stammt aus der Unicode-Datenbank; der Text steht schon über Rust-Crates in der Datei. Optional im Abschnitt llama.cpp darauf verweisen.
+- **H34 Rest im TMPDIR:** `kb-parse-tests/<pid>/caller-work-*` blieb nach `cargo test --workspace` zurück (kb-parse, nicht Teil dieses Branches).
+- **H35 Abnahmetexte nicht nachgezogen:** F-O7-mac, F-F12-mac, F40-mac und F-O12-mac nennen noch das macOS-Archiv bzw. dessen Lizenzdateien; ADR 0315 kündigt die Anpassung an. Geprüft wurde nach ADR 0315.
+- **H36 `llama-server` ohne Hardened Runtime:** nur `adhoc,linker-signed`; für ad hoc ohne Folge, für eine spätere Notarisierung nachsignieren.
+- **H37 README:** `app/README.md` nennt als Voraussetzungen noch nicht CMake, Ninja und die Command Line Tools, „schreibt nur unter `target/macos-bundle/` und `target/release/`“ (auch `target/llama-server-build/`), und in Punkt 5 steht noch „das llama.cpp-Archiv verlangt 13.3“.
+- **H38 Quelle von `codeload.github.com`:** GitHub erzeugt das Archiv bei Abruf; ändert GitHub die Erzeugung, bricht der Bau mit Prüfsummenfehler ab (sicher, aber dann Neuaufnahme nötig).
+- H19, H20, H24, H27, H28 bleiben offen wie zuvor.
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac, Installation in der Umgebung nach F-O13-mac und Start auf macOS 14 (B14).
+- Lauf des Release-Workflows (nach Auftrag nicht ausgelöst).
+- Echte Läufe von kb-llm/kb-rag mit Modellen (keine Modelle auf dem Gerät); nur bis zur Prüfung der Server- und Modelldateien.
+- Freigabe des DRY-Codes durch den Urheber (H32), nur nach der Quelle beurteilt.
+- Sichtprüfung des DMG-Fensters (kein sichtbarer Bildschirm).
+
+### Aufgeräumt
+
+App über die eigene PID beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog leer, DMG ausgehängt (`disk7` ejected). Export mit eigenem `target/` und Bauordner, eigenes `HOME`, `TMPDIR`, Test-`TMPDIR` (`/tmp/p12-4c867d`, `/tmp/p12-7029bb-t`, `/tmp/p12-575609`) gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
