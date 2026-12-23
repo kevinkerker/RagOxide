@@ -1,6 +1,6 @@
 # kb-ingest
 
-Paket H: Einlesen im Hintergrund, Ordnerüberwachung und Erkennen von Änderungen. Das Crate stellt `FileIngestor` bereit, die Umsetzung von `kb_core::Ingestor` über das echte Dateisystem. Spezifikation: `docs/abnahme-kb-ingest.md` Fassung 4 mit `docs/abnahme-kb-core.md` Fassung 12 (K49 bis K56).
+Paket H: Einlesen im Hintergrund, Ordnerüberwachung und Erkennen von Änderungen. Das Crate stellt `FileIngestor` bereit, die Umsetzung von `kb_core::Ingestor` über das echte Dateisystem. Spezifikation: `docs/abnahme-kb-ingest.md` Fassung 5 mit den macOS-Fassungen (ADR 0300) und `docs/abnahme-kb-core.md` Fassung 12 (K49 bis K56) und Fassung 14 (K49-mac, K54-mac; ADR 0313, 0314).
 
 ## Zweck
 
@@ -96,7 +96,7 @@ Wird das Future von `sync` oder `watch` fallen gelassen, fallen alle Aufträge m
 `watch` liest Ordner und Ausschlüsse zu Beginn jedes Durchlaufs neu aus `Store::settings` (ADR 0261, H36): beim ersten Abgleich, beim Abgleich nach verlorenen Meldungen, beim stündlichen Abgleich und beim Abgleich eines wieder verfügbaren Ordners. Bis zum nächsten Durchlauf gilt dieser Umfang, auch für die Durchgänge einzelner Meldungen. Nach einem Neustart gilt der neue Umfang sofort. Der Rustdoc von `kb-core` sagt bis Fassung 13 (K66) noch „A running `watch` keeps the scope it started with“; H folgt ADR 0261. Die Überwachung des Betriebssystems richtet es vor dem ersten Abgleich ein, damit nichts verloren geht (H35). Der erste Abgleich läuft wie `sync` mit `Normal`. Danach:
 
 - **Meldungen:** Jeder gemeldete Pfad wartet seine Ruhezeit ab (F8: 2 s ohne weitere Meldung). Was danach fällig ist, wird in einem Durchgang über genau diese Pfade abgeglichen, mit den Regeln von `sync` und einer Bündelung von 200 ms. Ein Pfad in seiner Ruhezeit nimmt an keinem Durchgang teil.
-- **Verlorene Meldungen:** Ein Überlauf, ein Fehler der Überwachung oder eine Meldung „neu aufsetzen“ löst einen Abgleich aller Ordner mit `Normal` aus (F9).
+- **Verlorene Meldungen:** Ein Überlauf, ein Fehler der Überwachung oder eine Meldung „neu aufsetzen“ löst einen Abgleich aller Ordner mit `Normal` aus (F9). Auf macOS meldet FSEvents verlorene oder zusammengefasste Ereignisse mit `MustScanSubDirs` (auch zusammen mit `UserDropped` oder `KernelDropped`); `notify` macht daraus ein Ereignis mit dem Kennzeichen `Rescan`, und es folgt derselbe Abgleich aller Ordner (F9-mac, `watch::report_of`). Eine Änderung der Kennzeichen (`chflags hidden`) ist eine gemeldete Änderung.
 - **Ordner prüfen:** Alle 60 s werden die überwachten Ordner erneut geprüft. Hat sich ihr Zustand geändert, wird er gemeldet. Ein Ordner, der wieder verfügbar ist, wird sofort abgeglichen.
 - **Gelöscht und neu angelegt:** Vor jedem Schritt der Schleife vergleicht `watch` die Erstellungszeit jedes überwachten Pfads mit der beim Einrichten. Weicht sie ab, ist der Ordner gelöscht und neu angelegt worden (NTFS überträgt die Erstellungszeit bei Ordnern nicht auf einen neuen mit gleichem Namen). Dann wird die Überwachung neu eingerichtet und der Ordner sofort abgeglichen. Fehlt die Zeit (Dateisystem ohne Erstellungszeit), bleibt es beim bisherigen Weg.
   - **Obergrenze:** Ein Schritt der Schleife kommt mit jeder Meldung aus einem überwachten Ordner und spätestens mit der nächsten Ordnerprüfung. Ein gelöschter und neu angelegter Ordner wird also spätestens nach dem Prüfabstand erkannt, mit dem Standardwert nach bis zu 60 s; meist schon nach dem Durchgang, den die Meldungen des Löschens auslösen.
@@ -125,9 +125,24 @@ Ohne Datensatz, Ereignis und Ergebnis bleiben:
 - Dateien und Ordner, deren Name kein gültiges Unicode ist (F6, K51). Ein überwachter Ordner mit solchem Pfad wird als verfügbar gemeldet, aber nicht gelesen.
 - Von zwei Dateien mit demselben `path_key` (etwa NFC und NFD) die, deren kanonischer Pfad byteweise später kommt (F7).
 
+**macOS (ADR 0313, 0314, `kb-core` Fassung 14, K49-mac):** Versteckt ist ein Eintrag, dessen Name mit Punkt beginnt (`.git`, `.DS_Store`, `.venv`), oder einer mit dem Kennzeichen `UF_HIDDEN` (`chflags hidden`, wie im Finder). Gelesen wird das Kennzeichen am Eintrag selbst (`DirEntry::metadata` folgt keinem Link) über `std::os::macos::fs::MetadataExt::st_flags`, ohne `unsafe`. Ein Gegenstück zum Attribut „System“ gibt es nicht, `~$` gilt wie unter Windows. Pakete werden wie versteckte Ordner übergangen und nicht betreten. Paket ist ein Ordner, dessen Endung ohne Rücksicht auf Groß- und Kleinschreibung in dieser festen Liste steht (ADR 0314, `fs::PACKAGE_EXTENSIONS`):
+
+`.app`, `.bundle`, `.framework`, `.plugin`, `.kext`, `.photoslibrary`, `.musiclibrary`, `.tvlibrary`, `.fcpbundle`, `.logicx`, `.pages`, `.numbers`, `.key`, `.rtfd`, `.xcodeproj`, `.xcworkspace`.
+
+Eine Datei mit einer dieser Endungen ist kein Paket. Der überwachte Ordner selbst fällt nie darunter, auch nicht als Punktordner, mit `UF_HIDDEN` oder als Paket.
+
+**Abweichung vom Wortlaut des Vertrags (ADR 0314):** `kb-core` Fassung 14 nennt als Paket, „was der Finder als eine Datei zeigt“. Der Finder erkennt Pakete auch am Bundle-Bit in `com.apple.FinderInfo` und an Typen, die installierte Apps als Paket anmelden. Solche Ordner mit einer Endung außerhalb der Liste liest H wie gewöhnliche Ordner. Umgekehrt übergeht H einen gewöhnlichen Ordner, der zufällig `Projekt.app` heißt. Die Liste zu ergänzen ist eine kleine Änderung ohne neues ADR.
+
+Linux ist kein Ziel: Dort gelten Punktregel und Pakete wie auf macOS, aber ohne Kennzeichen (`st_flags` gibt es nicht); so folgt H der Vorgabe des Mocks (`MockFiles::dot_names_hidden`).
+
 Wird eine eingelesene Datei nachträglich übergangen, entfernt der nächste Lauf ihren Datensatz, sobald das Übergehen zu sehen war (K53). Das gilt etwa für eine Datei, die versteckt wird, oder für eine Junction, die durch einen Link ersetzt wird.
 
 Nicht gelesen, aber geführt werden Dateien, deren Inhalt nur online liegt (ADR 0174, 0191). Darunter fallen die Attribute `RECALL_ON_DATA_ACCESS`, `RECALL_ON_OPEN` und `OFFLINE`. Muss H eine solche Datei lesen (neu, geändert, `Queued`, `Failed`, erneuter Versuch), öffnet es sie nicht, denn das würde sie herunterladen. Sie wird dann als `Failed { kind: Io }` geführt und kommt nach Regel 5 bei jedem Lauf wieder dran. Eine `Indexed`-Datei, die erst später nur noch online liegt, bleibt bei gleicher Größe und Zeit `Unchanged`, auch in `Full`. Das ist eine bewusste Lücke von `Full`: Ihr Inhalt wird nicht verglichen. Ein Platzhalter ist kein Link, auch wenn er technisch ein Analysepunkt ist.
+
+**macOS (K54-mac, H44-mac):** „Nur online“ heißt dort „dataless“, das Kennzeichen `SF_DATALESS` in `st_flags` (iCloud Drive und andere Cloud-Dienste über den File Provider). Es wird beim Auflisten und vor dem Lesen aus den Metadaten gelesen, ohne die Datei zu öffnen; die Regeln sind dieselben wie oben. Die Werte `UF_HIDDEN` = `0x8000` und `SF_DATALESS` = `0x4000_0000` sind gegen `usr/include/sys/stat.h` im macOS-SDK geprüft (Einheitentest `fs::tests::flag_values_match_the_sdk`).
+
+- **Grenze iCloud:** Ein Ordner, dessen Einträge noch nicht geladen sind (selbst „dataless“), holt beim Auflisten die Dateinamen vom Server, keine Inhalte. Der Vertrag regelt „nur online“ nur für Dateien; H liest den Ordner wie jeden anderen. Ohne Netz scheitert das Auflisten und der Ordner gilt als nicht lesbar (Dokumente darunter bleiben, K53).
+- **Grenze des Tests:** `SF_DATALESS` setzt nur ein File Provider; `chflags` nimmt das Kennzeichen an, aber der Kern setzt es nicht, und ein Weg ohne iCloud oder ohne Netz ist nicht bekannt. Die Fälle über die Methoden des Traits laufen deshalb mit der Testhilfe `kb_ingest::mark_dataless` (Feature `test-support`), die eine Datei wie mit dem Kennzeichen behandelt; die Entscheidung selbst belegt der Einheitentest `fs::tests::dataless_follows_only_its_flag`. Der Test mit einer echten Datei in iCloud Drive ist NICHT TESTBAR (siehe Bericht).
 
 ## Junctions (ADR 0175, 0188 bis 0190, 0194)
 
@@ -202,7 +217,7 @@ Der Vergleichstest (H49) lässt keine Abweichung zu: Endzustände, Datensätze, 
 
 ## Zuordnung Kriterium zu Test
 
-Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen unter Windows und seit ADR 0298 auch unter macOS: Testpfade stehen in Windows-Form (`W\faq.html`) und werden über `kb_core::mock::fixtures::fixture_path` abgebildet. Nur unter Windows (`#[cfg(windows)]`) laufen die Tests, die eine Windows-Eigenheit prüfen: Junctions, Attribute (versteckt, System, „Offline“), Sperre per `share_mode`, `\\?\`, Schreibweisen mit `\`, Namen, die kein gültiges Unicode sind, und NFC/NFD als zwei Dateien (APFS lehnt solche Namen ab bzw. hält beide Schreibweisen für eine Datei). Unter macOS ersetzt `chmod` die Rechte von `icacls`, `ps` die Messung per `tasklist`; die Fremdlast misst nur Windows, unter macOS gelten die Zeitgrenzen immer (wie bei nicht messbarer Last). Der Test mit Teilstücken (H38) liegt in einer eigenen Datei `watch_pieces.rs`, damit kein anderer Test desselben Prozesses (etwa der mit 5.000 Dateien) die Maschine belegt, während die Teilstücke geschrieben werden. Tests mit der Endung `_slow` können im Debug-Bau oder unter Last länger als 10 s brauchen und laufen trotzdem in `cargo test --workspace`.
+Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen unter Windows und seit ADR 0298 auch unter macOS: Testpfade stehen in Windows-Form (`W\faq.html`) und werden über `kb_core::mock::fixtures::fixture_path` abgebildet. Nur unter Windows (`#[cfg(windows)]`) laufen die Tests, die eine Windows-Eigenheit prüfen: Junctions, Attribute (versteckt, System; die Fälle zu „Offline“ laufen auf macOS mit der Testhilfe für dataless), Sperre per `share_mode`, `\\?\`, Schreibweisen mit `\`, Namen, die kein gültiges Unicode sind, und NFC/NFD als zwei Dateien (APFS lehnt solche Namen ab bzw. hält beide Schreibweisen für eine Datei). Nur unter macOS laufen die Tests zu `UF_HIDDEN`, Punktnamen und Paketen (`h43_mac_…`, H43-mac). Unter macOS ersetzt `chmod` die Rechte von `icacls`, `ps` die Messung per `tasklist`; die Fremdlast misst nur Windows, unter macOS gelten die Zeitgrenzen immer (wie bei nicht messbarer Last). Der Test mit Teilstücken (H38) liegt in einer eigenen Datei `watch_pieces.rs`, damit kein anderer Test desselben Prozesses (etwa der mit 5.000 Dateien) die Maschine belegt, während die Teilstücke geschrieben werden. Tests mit der Endung `_slow` können im Debug-Bau oder unter Last länger als 10 s brauchen und laufen trotzdem in `cargo test --workspace`.
 
 | Kriterium | Test oder Nachweis |
 |---|---|
@@ -211,7 +226,7 @@ Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen un
 | H03 | `git diff --stat main...`, im Bericht |
 | H04 | fmt, clippy, test, doc im Bericht; `unsafe_code = "deny"` und `missing_docs` über `[lints] workspace = true` |
 | H05 | alle Tests über `tempfile`-Testordner in `common::Lib`; `_slow`-Tests gekennzeichnet |
-| H06 | `scope::h06_a_folder_in_many_spellings_is_checked_and_read_once` |
+| H06, H06-mac | `scope::h06_a_folder_in_many_spellings_is_checked_and_read_once` (macOS: abschließendes `/`, `/./sub/..`, `/../Ördner/.`, Groß- und Kleinschreibung, NFD) |
 | H07 | `scope::h07_unavailable_folders_are_named_and_keep_their_documents`, `h07_a_missing_watched_folder_is_unavailable_and_keeps_its_documents`, `h07_an_unreachable_folder_keeps_its_documents_and_is_named` (`Io` über `icacls /deny`) |
 | H08 | `scope::h08_a_deregistered_folder_takes_its_documents_but_a_nested_folder_keeps_its_own`, `h08_a_file_registered_as_folder_keeps_no_old_document` |
 | H09 | `scope::h09_exclusions_of_vanished_paths_are_dropped_unless_their_absence_cannot_be_seen` |
@@ -247,9 +262,11 @@ Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen un
 | H39 | `watch::h39_watch_ends_quickly_and_a_restart_does_not_overlap`; Zeitprüfung nach ADR 0258 |
 | H40 | `watch::h40_store_errors_end_watch_file_errors_do_not` |
 | H41 | `watch::h41_a_change_without_a_report_is_found_by_the_regular_comparison` |
-| H42 | `scope::h42_paths_in_every_spelling_are_read_and_handed_out_canonically`, `f6_…`, `f7_…` |
+| H42, H42-mac | `scope::h42_paths_in_every_spelling_are_read_and_handed_out_canonically` (auch ein Name von 200 Zeichen mit 227 Byte in UTF-8), `f6_…`, `f7_…` (nur Windows) |
 | H43 | `special::h43_1_…`, `h43_2_…`, `h43_3_…`, `h43_a_folder_made_hidden_and_unreadable_loses_its_documents`, `h43_the_exclusion_of_an_existing_hidden_file_stays` |
-| H44 | `special::h44_a_new_file_only_available_online_is_not_read`, `h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes`, `h44_a_failed_or_queued_file_only_available_online_fails_with_io`; Einheitentest `fs::tests::only_online_follows_the_three_attributes` |
+| H43-mac | `special::h43_mac_1_dot_names_hidden_flags_and_packages_are_passed_over` (Punkt, `UF_HIDDEN` an Datei und Ordner, alle 16 Paket-Endungen, Groß- und Kleinschreibung, Gegenproben `.apps`, `.app.alt`, `app`), `h43_mac_2_hidden_dot_and_package_watched_folders_are_read`, `h43_mac_3_entries_made_hidden_are_removed_and_come_back_when_visible`, `h43_mac_a_folder_renamed_to_a_package_and_back`, `h43_mac_the_exclusion_of_an_existing_dot_file_stays`, `watch::h43_mac_a_file_made_hidden_leaves_while_watching`; Einheitentests `fs::tests::listing_reads_dot_names_flags_and_packages` (auch Datei mit Paket-Endung und Link auf ein Paket), `fs::tests::package_names_follow_the_list` |
+| H44 | `special::h44_a_new_file_only_available_online_is_not_read`, `h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes`, `h44_a_failed_or_queued_file_only_available_online_fails_with_io`; Einheitentest `fs::tests::only_online_follows_the_three_attributes` (nur Windows) |
+| H44-mac | dieselben drei Tests aus `special`, auf macOS über die Testhilfe `mark_dataless` (`common::Lib::set_online`); Einheitentests `fs::tests::dataless_follows_only_its_flag`, `fs::tests::flag_values_match_the_sdk`; echter Platzhalter NICHT TESTBAR |
 | H45 | `special::h45_01_…` bis `h45_18_…` (Fälle 1 bis 18), dazu `h45_a_junction_now_pointing_into_a_watched_folder_loses_its_documents`, `h45_rule_1_…`, `h45_rule_2_…`, `h45_a_watched_folder_whose_path_is_not_valid_unicode_is_not_read`, `h45_a_new_file_never_takes_over_the_record_of_another_path`, `h45_junction_and_symbolic_link_look_alike_to_the_standard_library`, `h45_a_junction_held_open_by_another_handle_keeps_its_documents` (Reproduktion C), `h45_two_runs_at_once_over_twenty_junctions_remove_nothing` (Reproduktion D), `h45_a_junction_held_open_for_a_moment_is_read_after_a_retry`, `h45_a_junction_that_cannot_be_opened_keeps_its_documents` (R16), `h45_a_hidden_junction_held_open_is_passed_over_first` (R5), `h45_19_a_junction_of_unknown_kind_holds_its_target` (Fall 19, ADR 0259, mit Ziel gleich und Ziel darin); Einheitentest `fs::tests::volume_roots_name_no_folder` |
 | H46 | `executor::h46_the_executor_is_never_blocked`; Zeitprüfung nach ADR 0258 |
 | H47 | `executor::h47_hashing_512_mb_does_not_load_the_file_slow` |
@@ -271,9 +288,11 @@ Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen un
 | F7 | `scope::f7_of_two_files_with_the_same_path_key_the_first_byte_wise_is_processed` |
 | F8 | `watch_pieces::h38_a_file_written_in_pieces_is_processed_once`, H34 |
 | F9 | `watch::h37_…` (drei), `h38_five_thousand_files_at_once_are_all_read_slow` |
+| F9-mac | `watch::f9_lost_events_compare_every_folder_at_once` (Meldung `Rescan` über die Testhilfe `report_rescan`, bei angehaltenen Meldungen), Einheitentests `watch::tests::lost_reports_compare_everything_again`, `watch::tests::changes_name_their_paths_access_is_ignored`; Wurzel `/Volumes/<Name>`: `fs::tests::mounted_volumes_name_no_folder` |
 | F10 | `Cargo.toml` |
 | F11 | `process::h23_a_panicking_component_fails_only_the_file` |
 | F12 | `cancel::h31_a_cancel_inside_a_component_that_never_returns_ends_the_run_at_once`, `h31_a_cancel_leaves_files_not_yet_begun_as_they_were`, `h31_cancelling_watch_leaves_files_not_yet_begun_as_they_were`; nach einem Fehler von Speicher oder Index: `process::h22_a_store_or_index_error_leaves_files_that_only_waited_as_they_were` |
+| F13-mac | `executor::h48_a_file_being_hashed_can_be_renamed_overwritten_and_deleted` (läuft auf macOS) |
 | F13 | `executor::h48_…` (beide); Prüfung der Junction bei offen gehaltenem Analysepunkt: `special::h45_a_junction_held_open_…`, `h45_two_runs_at_once_…`, `h45_19_…` (Rest angenommen, ADR 0256; siehe „Prüfung der Art“) |
 | F14 | `executor::h56_measurements` |
 
@@ -365,6 +384,15 @@ Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen un
 | `k54_3` | dieselbe Testfunktion, Teil „geändert in `Full`“; H führt die Datei als `Failed { Io }`, der Mock hasht sie (Abweichung 11) |
 | `k54_4` | `h44_a_failed_or_queued_file_only_available_online_fails_with_io` (Abweichung 11) |
 
+| Test zu Fassung 14 in `kb-core/tests/scope_walk.rs` | Gegenstück (macOS) |
+|---|---|
+| `k49_mac_1` | `special::h43_mac_1_…` |
+| `k49_mac_2` | `special::h43_mac_2_…` |
+| `k49_mac_3` | `special::h43_mac_a_folder_renamed_to_a_package_and_back` (Teil „zurück“), `h43_mac_3_…` (Teil „sichtbar“) |
+| `k49_mac_4` | `special::h43_mac_a_folder_renamed_to_a_package_and_back`, `h43_mac_3_…` (Ordner mit `UF_HIDDEN`) |
+| `k49_mac_5` | keines: Junctions gibt es auf macOS nicht, symbolische Links werden nie betreten (`h45_06_…`) |
+| `k49_mac_6` | keines: betrifft nur die Vorgabe des Mocks; die Regel von H je Plattform belegen `h43_1_…` (Windows) und `h43_mac_1_…` |
+
 ## Gegenproben (H51)
 
 Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/` (39, 39b und der zweite Teil von 38b in den Tests, denn die Regel liegt dort). Danach wird der genannte Test rot, und die Quelle wird wieder hergestellt. Alle Gegenproben sind ausgeführt; das Ergebnis steht im Bericht.
@@ -415,6 +443,13 @@ Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/` 
 | 39b | dasselbe, unabhängig von der Last | wie 39, dazu Schwelle 101 % | `executor::h46_the_executor_is_never_blocked` |
 | 40 | Eingelesene Fassung bleibt, wenn schon `Queued` abgelehnt wird (ADR 0295) | `rejected` entfernt jeden eigenen Datensatz, auch `Indexed` | `process::h22_a_rejected_first_record_of_an_indexed_file_keeps_its_old_version` |
 | 41 | Abgelehnter Datensatz entfernt einen alten `Failed` (ADR 0297, B6-1) | `rejected` entfernt nur `Queued` | `process::h22_a_rejected_record_also_removes_an_old_failed_record` |
+| 42 | Punktregel (H43-mac) | `hidden` ohne Punkt am Namensanfang | `fs::tests::listing_reads_…`, `special::h43_mac_1_…` |
+| 43 | `UF_HIDDEN` (H43-mac) | Kennzeichen nicht ausgewertet | `fs::tests::listing_reads_…`, `special::h43_mac_1_…`, `h43_mac_3_…`, `watch::h43_mac_a_file_made_hidden_…` |
+| 44 | Pakete (ADR 0314) | keine Prüfung auf Pakete | `fs::tests::listing_reads_…`, `special::h43_mac_1_…`, `h43_mac_a_folder_renamed_to_a_package_and_back` |
+| 45 | Nur Ordner sind Pakete | Endung auch bei Dateien | `fs::tests::listing_reads_…` |
+| 46 | dataless wird nicht gelesen (H44-mac) | Kennzeichen und Testhilfe nicht ausgewertet | `special::h44_…` (alle drei) |
+| 47 | Kennzeichen `Rescan` (F9-mac) | `Rescan` wird verworfen | `watch::tests::lost_reports_compare_everything_again`, `watch::f9_lost_events_compare_every_folder_at_once` |
+| 48 | Wurzel `/Volumes/<Name>` | nur `/` ist Wurzel | `fs::tests::mounted_volumes_name_no_folder` |
 
 ## Bekannte Grenzen
 
@@ -427,7 +462,8 @@ Jede Gegenprobe bricht eine Regel mit einer Änderung an einer Stelle in `src/` 
 - **Kollision:** Eine echte Kollision der Kennung macht die zweite Datei dauerhaft `Failed { InvalidInput }`, bis sie umbenannt wird.
 - **Junctions:** siehe „Grenze des Verfahrens“. Die Prüfung der Art öffnet den Analysepunkt kurz ohne Freigabe für andere; ein anderes Programm, das genau in diesem Moment die Junction selbst öffnet (etwa um sie zu löschen), bekommt eine Freigabeverletzung (in der Prüfung 0,23 % der fremden Öffnungen; Lesen und Auflisten durch die Junction nie). Dieser Rest ist angenommen (F13, ADR 0256). Ist die Junction länger als etwa 60 ms von anderer Seite gesperrt, bleiben ihre Dokumente stehen, neue Dateien dahinter kommen erst mit dem nächsten Lauf.
 - **Gesperrte Junction mit Geschwistern auf dasselbe Ziel (N1, ADR 0259):** Ist die Junction mit dem kleinsten `path_key` gesperrt, belegt sie ihr Ziel, und keine andere Junction auf dasselbe Ziel oder hinein wird betreten. Neue Dateien im Ziel kommen deshalb erst mit dem Lauf nach der Freigabe; Dopplungen gibt es nicht mehr. Lässt sich auch das Ziel nicht auflösen, belegt die gesperrte Junction nichts, und die nächste Junction zum selben Ziel wird betreten wie vor ADR 0259 (Dopplung bis zur Freigabe).
-- **macOS und Linux** (nur Hinweis): Gebaut und getestet ist Windows (ADR 0056). Ohne Windows gibt es keine Attribute, keine Junctions und keine Dateien nur online. Die Überwachung läuft dort über `notify` mit inotify bzw. kqueue. Namen in NFD (macOS) behandelt `path_key` gleich, aber die Meldungen der Überwachung sind nicht getestet.
+- **macOS** (ADR 0300): versteckt, Pakete und dataless wie oben; die Überwachung läuft über FSEvents (`notify`, Feature `macos_fsevent`). Junctions gibt es nicht, symbolische Links werden wie überall übersprungen. Netzfreigaben unter `/Volumes` (SMB, NFS) erkennt H nicht als Netzpfad; dort können Meldungen fehlen, dann hilft der stündliche Abgleich. Der Stamm eines eingehängten Volumes (`/Volumes/<Name>`) gilt wie `/` als Wurzel (`fs::is_volume_root`, wie `MockFiles`); auf macOS wirkt das nur bei Zielen von Junctions und ist damit vorsorglich. Paketerkennung und iCloud: siehe „Übersprungene und nicht gelesene Dateien“.
+- **Linux** (nur Hinweis): kein Ziel; Punktregel und Pakete wie macOS, keine Kennzeichen, die Überwachung über inotify ist nicht getestet.
 
 ## Tests
 
@@ -443,4 +479,4 @@ cargo test -p kb-ingest --test executor -- --ignored --nocapture   # H56-Messwer
 - **Darüber** prüft der Test nur das Verhalten und schreibt „time check left out, load of other processes … %“ mit den gemessenen Zeiten in die Ausgabe (mit `--nocapture` sichtbar).
 - **Obergrenze gegen Hängen:** Die Tests zu H36 und H39 warten auf ein Ereignis höchstens 120 s (`common::HANG`), der Test zu H38 auf alle 5.000 Dateien höchstens 180 s. Danach werden sie rot.
 
-Die Tests legen Testordner unter dem Temp-Ordner an und entfernen sie auch bei Fehlschlag. Rechte, die sie entziehen, stellen sie dabei wieder her. Sie setzen Attribute über `attrib`, entziehen Rechte über `icacls` und legen Junctions über das Crate `junction` an. Symbolische Links brauchen den Entwicklermodus oder Adminrechte.
+Die Tests legen Testordner unter dem Temp-Ordner an und entfernen sie auch bei Fehlschlag. Rechte, die sie entziehen, stellen sie dabei wieder her. Sie setzen Attribute über `attrib` (macOS: Kennzeichen über `chflags -h`), entziehen Rechte über `icacls` (macOS: `chmod`) und legen Junctions über das Crate `junction` an. Symbolische Links brauchen den Entwicklermodus oder Adminrechte.

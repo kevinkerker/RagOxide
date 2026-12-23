@@ -98,6 +98,10 @@ pub struct FileIngestor {
     pub(crate) ids: IdScheme,
     /// While set, reports of the file system are dropped (test hook).
     pub(crate) paused: Arc<AtomicBool>,
+    /// The channels of the running `watch` calls, for [`Self::report_rescan`].
+    #[cfg(feature = "test-support")]
+    pub(crate) reporters:
+        Arc<std::sync::Mutex<Vec<futures::channel::mpsc::UnboundedSender<watch::Report>>>>,
 }
 
 impl FileIngestor {
@@ -139,6 +143,8 @@ impl FileIngestor {
             },
             ids: IdScheme::default(),
             paused: Arc::default(),
+            #[cfg(feature = "test-support")]
+            reporters: Arc::default(),
         }
     }
 
@@ -181,6 +187,25 @@ impl FileIngestor {
             .store(paused, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Test hook: every running `watch` of this ingestor gets the report of lost events
+    /// that FSEvents sends as `MustScanSubDirs` (notify: an event with the flag rescan),
+    /// also while reports are paused (F9-mac).
+    #[cfg(feature = "test-support")]
+    pub fn report_rescan(&self) {
+        let event =
+            notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        let mut reporters = self
+            .reporters
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        reporters.retain(|sender| !sender.is_closed());
+        for sender in reporters.iter() {
+            if let Some(report) = watch::report_of(Ok(event.clone())) {
+                let _ = sender.unbounded_send(report);
+            }
+        }
+    }
+
     /// Test hook: number of files hashed by this ingestor so far.
     #[cfg(feature = "test-support")]
     pub fn hashed_files(&self) -> u64 {
@@ -214,6 +239,15 @@ pub fn on_sharing_violation(
     hook: impl FnMut(u32) -> bool + Send + 'static,
 ) {
     fs::on_sharing_violation(path, Box::new(hook));
+}
+
+/// Test hook outside Windows: the file at `path` counts as dataless (`SF_DATALESS`, its
+/// content only in the cloud) while `on`, as if the file system said so. A dataless file
+/// cannot be made without iCloud Drive or another File Provider. Applies to every
+/// ingestor in the process; the path is compared after resolving links.
+#[cfg(all(not(windows), feature = "test-support"))]
+pub fn mark_dataless(path: &std::path::Path, on: bool) {
+    fs::mark_dataless(path, on);
 }
 
 #[async_trait]

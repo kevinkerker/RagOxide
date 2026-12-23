@@ -26,7 +26,7 @@ use crate::util::blocking;
 const BATCH: Duration = Duration::from_millis(200);
 
 /// What the file system reported.
-enum Report {
+pub(crate) enum Report {
     /// Something changed at these paths.
     Paths(Vec<PathBuf>),
     /// Reports were lost (overflow, error, the watch had to start again): everything
@@ -56,20 +56,29 @@ fn created(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.created()).ok()
 }
 
+/// What a report of the file system means for `watch`; `None` if it changes nothing.
+/// The flag rescan (on Windows an overflow; on macOS FSEvents `MustScanSubDirs`, also
+/// when events were dropped by the user or the kernel, F9-mac) and an error of the
+/// watch compare everything again.
+pub(crate) fn report_of(event: notify::Result<notify::Event>) -> Option<Report> {
+    match event {
+        Ok(event) if event.need_rescan() => Some(Report::Rescan),
+        Ok(event) if matches!(event.kind, EventKind::Access(_)) => None,
+        Ok(event) if event.paths.is_empty() => None,
+        Ok(event) => Some(Report::Paths(event.paths)),
+        Err(_) => Some(Report::Rescan),
+    }
+}
+
 impl Watches {
     fn new(sender: UnboundedSender<Report>, paused: Arc<AtomicBool>) -> Result<Self> {
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if paused.load(Ordering::SeqCst) {
                 return;
             }
-            let report = match event {
-                Ok(event) if event.need_rescan() => Report::Rescan,
-                Ok(event) if matches!(event.kind, EventKind::Access(_)) => return,
-                Ok(event) if event.paths.is_empty() => return,
-                Ok(event) => Report::Paths(event.paths),
-                Err(_) => Report::Rescan,
-            };
-            let _ = sender.unbounded_send(report);
+            if let Some(report) = report_of(event) {
+                let _ = sender.unbounded_send(report);
+            }
         })
         .map_err(|e| Error::Io(std::io::Error::other(format!("cannot watch folders: {e}"))))?;
         Ok(Self {
@@ -260,6 +269,12 @@ pub(crate) async fn watch(
     // Reports are collected from before the first synchronisation, so that nothing
     // changed meanwhile is lost (H35).
     let (sender, reports) = unbounded();
+    #[cfg(feature = "test-support")]
+    ingestor
+        .reporters
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(sender.clone());
     let paused = Arc::clone(&ingestor.paused);
     let watches = blocking(cancel, move || Watches::new(sender, paused)).await?;
     let folders = check_folders(&settings, cancel).await?;
@@ -386,5 +401,50 @@ pub(crate) async fn watch(
             }
             () = sleep => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use notify::event::{AccessKind, CreateKind, Flag, ModifyKind};
+    use notify::{Event, EventKind};
+
+    use super::*;
+
+    fn is_rescan(report: Option<Report>) -> bool {
+        matches!(report, Some(Report::Rescan))
+    }
+
+    /// F9, F9-mac: lost reports (flag rescan, as FSEvents reports `MustScanSubDirs` with
+    /// or without a path) and errors of the watch compare everything again.
+    #[test]
+    fn lost_reports_compare_everything_again() {
+        let flagged = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert!(is_rescan(report_of(Ok(flagged.clone()))));
+        assert!(is_rescan(report_of(Ok(
+            flagged.add_path(PathBuf::from("/Ablage"))
+        ))));
+        assert!(is_rescan(report_of(Ok(Event::new(EventKind::Modify(
+            ModifyKind::Any
+        ))
+        .set_flag(Flag::Rescan)))));
+        assert!(is_rescan(report_of(Err(notify::Error::generic("lost")))));
+    }
+
+    /// Changes name their paths; access and reports without a path change nothing.
+    #[test]
+    fn changes_name_their_paths_access_is_ignored() {
+        let path = PathBuf::from("/Ablage/faq.html");
+        let created = Event::new(EventKind::Create(CreateKind::File)).add_path(path.clone());
+        assert!(matches!(report_of(Ok(created)), Some(Report::Paths(p)) if p == [path.clone()]));
+        // A change of the flags (`chflags hidden`) is a change of metadata.
+        let flags = Event::new(EventKind::Modify(ModifyKind::Metadata(
+            notify::event::MetadataKind::Any,
+        )))
+        .add_path(path.clone());
+        assert!(matches!(report_of(Ok(flags)), Some(Report::Paths(_))));
+        let read = Event::new(EventKind::Access(AccessKind::Any)).add_path(path);
+        assert!(report_of(Ok(read)).is_none());
+        assert!(report_of(Ok(Event::new(EventKind::Other))).is_none());
     }
 }
