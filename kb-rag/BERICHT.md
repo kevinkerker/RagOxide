@@ -5,8 +5,31 @@ Stand 2026-12-22. Gebaut auf dem Branch `paket-i-kb-rag` (Basis `main` bei `a615
 ## Stand
 
 - **Fertig:** Bibliothek, CI-Tests, Gegenproben, README, dieser Bericht, Teil mit echten Modellen geschrieben (kompiliert, meldet ohne Variablen „übersprungen“).
-- **Offen, nur mit echten Modellen auf dem Windows-Rechner:** I22, der echte Teil von I39, I43 bis I45 und der Lauf von I48 mit den Variablen aus F-I12. Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
+- **Offen, nur mit echten Modellen auf dem Messgerät (MacBook Pro M6, ADR 0300; gesammelt in B17):** I22, der echte Teil von I39, I43 bis I45 und der Lauf von I48 mit den Variablen aus F-I12. Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
 - **Offen, außerhalb des Baus:** die unabhängige Prüfung (ADR 0011).
+
+## Nacharbeit Mac (B11, 2026-12-23)
+
+Branch `mac-rag` (Basis `main` bei `001b19d` mit dem macOS-Archiv in `models.toml` und dem Wächter aus B5/B6). Betrifft nur die Testhilfe mit echten Modellen und das Messprogramm; die Bibliothek ist unverändert.
+
+- **Archiv je Plattform (F-I12-mac):** `tests/real/mod.rs` wählt den Eintrag von `llama-server` mit `kb_llm::server_runtime_for_target` und das Programm mit `kb_llm::server_file` (macOS: `llama-b12359/llama-server` ohne `.exe`, Windows: `llama-server.exe`) und prüft die SHA-256 aller Dateien, die `models.toml` im Archiv der Plattform führt. Eine falsche oder fehlende Datei nennt Pfad, Prüfsummen und das Archiv, das `RAGOXIDE_TEST_LLAMA_SERVER_DIR` nennen muss.
+- **Wächter:** Außerhalb von Windows läuft der Server unter `kb-llm-watchdog` wie in der App (ADR 0303). Die Testhilfe sucht ihn neben dem Test- bzw. Messprogramm im Build-Ordner und scheitert ohne ihn mit dem Befehl, der ihn baut. Begründung: Eine Abhängigkeit auf ein Programm eines anderen Pakets kann Cargo stabil nicht ausdrücken, und ein Bau aus dem laufenden Test heraus würde mit der Sperre des Build-Ordners kollidieren; `cargo test --workspace` baut den Wächter ohnehin.
+- **„Kein llama-server läuft mehr“ (Hinweis H2b der Prüfung):** zählt nur Server dieses Laufs: `llama-server` und `kb-llm-watchdog` unterhalb des eigenen Prozesses und jeden Prozess, dessen Programm der Server aus der Variable ist (auch verwaist). Fremde Server gleichen Namens zählen nicht und werden nicht angefasst. Die Prozessliste kommt aus `ps -axo pid=,ppid=,stat=,comm=` (macOS, ohne Zombies) bzw. `Win32_Process` (Windows, mit `ExecutablePath`). Vorher zählte `pgrep -x llama-server` bzw. `tasklist` jeden Prozess des Namens.
+- **Messprotokoll:** Prozessor (`sysctl -n machdep.cpu.brand_string`), Maschine und Arbeitsspeicher (`hw.model`, `hw.memsize`; unter Windows `Win32_ComputerSystem`), System, Zahl fremder `llama-server` und die Schichten auf der GPU aus der Befehlszeile des laufenden Servers (`-ngl`/`-ngld`, unter macOS `all` = alle Schichten über Metal).
+- **Tests:** `tests/server_processes.rs` (10 Tests): fünf Fälle mit erdachten Prozesslisten (fremder Server gleichen Namens, Wächter und Server darunter, verwaister Server aus der Variable, andere Kinder, Schleife der Eltern-Ids), die echte Prozessliste enthält den Testprozess (läuft auch in der Windows-CI), Ersatzprozesse namens `llama-server` (Verweis auf `sleep` unter macOS, Kopie von `PING.EXE` unter Windows) als Kind und als fremder Prozess, die Meldung zum fehlenden Wächter, das Lesen von `-ngl` aus der Befehlszeile und die Zeile zu Maschine und Arbeitsspeicher.
+- **Gegenproben** (Zeile gebrochen, Test rot, danach zurückgesetzt):
+
+| Bruch | rot |
+| --- | --- |
+| nur nach dem Namen zählen (alter Stand) | `a_foreign_server_of_the_same_name_does_not_count`, `a_loop_of_parent_ids_ends`, `the_configured_server_counts_without_its_parent`, `only_the_servers_of_this_run_count_among_real_processes` |
+| Abstammung nicht prüfen | `a_foreign_server_…`, `the_watchdog_and_the_server_under_it_count`, `only_the_servers_…` |
+| Programm aus der Variable nicht zählen | `the_configured_server_counts_without_its_parent`, `only_the_servers_…` |
+| nur direkte Kinder | `the_watchdog_and_the_server_under_it_count` |
+| Wächter nicht als Server | `the_watchdog_and_the_server_under_it_count` |
+| Programmspalte nur bis zum ersten Leerzeichen | `only_the_servers_…` (Pfad mit Leerzeichen) |
+
+- **Ohne Modelle geprüft:** Ohne Variablen melden die drei Tests und das Messprogramm „übersprungen“ mit dem Namen der Variable. Mit beiden Variablen auf einem leeren Ordner scheitert der Test mit „…/llama-b12359/llama-server cannot be read: no file (RAGOXIDE_TEST_LLAMA_SERVER_DIR must name the folder the archive llama-b12359-bin-macos-arm64.tar.gz is unpacked into)“, mit einer falschen Datei an ihrer Stelle mit „… does not match models.toml: SHA-256 …, expected 685941b8…“. Ein Lauf mit echten Modellen und echtem Server war nicht möglich: Modelle und das entpackte Archiv liegen auf dem Mac nicht vor; heruntergeladen wurde nichts (Auftrag).
+- **Prüfläufe** (Mac, 2026-12-23): `cargo fmt --all --check` sauber; `cargo clippy --workspace --all-targets --locked -- -D warnings` und `cargo clippy -p kb-rag --all-targets --all-features --locked -- -D warnings` sauber; `cargo test --workspace --locked` 1.082 bestanden, 0 gescheitert, 4 ignoriert (vor den letzten zwei Tests von `server_processes.rs`); danach `cargo test -p kb-rag --locked` 85 bestanden (davon 3 „übersprungen“); `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` sauber. CI siehe Abschlussmeldung.
 
 ## Prüfläufe
 
@@ -60,7 +83,7 @@ Auf dem Mac ohne die Variablen aus F-I12 laufen 75 Tests, alle grün. Die drei T
 | `tests/executor.rs` | 4 | I05, I49 |
 | `tests/real_models.rs` | 3 | I22, I39 (echter Teil), I43; ohne Variablen „übersprungen“ |
 
-Jeder Test, der eine Antwort bis `Done` liest, prüft die Folge mit `answer_order_violation`. Tests mit echten Modellen und das Messprogramm sind nicht gelaufen: Auf dem Mac fehlen die Modelle und das `llama-server`-Archiv `b12359` (Windows-Build).
+Jeder Test, der eine Antwort bis `Done` liest, prüft die Folge mit `answer_order_violation`. Tests mit echten Modellen und das Messprogramm sind nicht gelaufen: Auf dem Mac fehlen die Modelle und das entpackte `llama-server`-Archiv `b12359` für macOS.
 
 Workspace-Prüfungen und CI: siehe „Prüfläufe“.
 
@@ -115,7 +138,7 @@ Workspace-Prüfungen und CI: siehe „Prüfläufe“.
 | I45 | offen | Wie I44; der Vergleich mit 4,96 s (ADR 0183), 6,2 bis 6,8 s (`kb-models/BERICHT.md`) und `kb-llm/BERICHT.md` steht aus. |
 | I46 | erfüllt | Ohne Variablen laufen alle Kriterien außer den echten Teilen; Prüfsummen gegen `models.toml` vor der Nutzung, sichtbares „übersprungen“ mit Namen der Variable. |
 | I47 | erfüllt | Gegenproben unten. |
-| I48 | erfüllt bis auf den Lauf mit Variablen | Alle Läufe aus „Prüfläufe“ sauber, CI auf `windows-latest` grün. Offen: `cargo test -p kb-rag` mit den Variablen aus F-I12 (nur auf dem Windows-Rechner). |
+| I48 | erfüllt bis auf den Lauf mit Variablen | Alle Läufe aus „Prüfläufe“ sauber, CI auf `windows-latest` grün. Offen: `cargo test -p kb-rag` mit den Variablen aus F-I12 auf dem M6 (B17). |
 | I49 | erfüllt | `executor::the_citation_check_grows_linearly`, `odd_input_does_not_panic`, `nothing_is_left_after_many_answers` (200 vollständige und 200 abgebrochene Antworten). |
 | I50 | erfüllt bis auf Messwerte | `README.md`; Token der Anweisung und Messprotokoll fehlen (I22, I44, I45). |
 | I51 | erfüllt | Dieser Bericht. |
@@ -188,8 +211,9 @@ Nicht als eigene Mutation geprüft, weil der Aufbau sie ausschließt: Phasen des
 | `tokio` `=1.54.1` | dev | Testlaufzeiten, Zeitgeber, Metriken | MIT |
 | `kb-models`, `kb-llm` | dev | echte Modelle (ADR 0202) | FSL-1.1-ALv2 |
 | `serde_json` (Workspace) | dev | Fragen und Passagen des Embedding-Tests | MIT OR Apache-2.0 |
+| `tempfile` `=3.27.0` | dev | temporäre Ordner der Ersatzprozesse (B11) | MIT OR Apache-2.0 |
 
-`Cargo.lock` ändert sich nur in der Liste der Abhängigkeiten von `kb-rag` (`futures`, `kb-llm`, `kb-models`, `serde_json`, `tokio`). Es kommt kein neues Paket hinzu.
+`Cargo.lock` ändert sich nur in der Liste der Abhängigkeiten von `kb-rag` (`futures`, `kb-llm`, `kb-models`, `serde_json`, `tempfile`, `tokio`). Es kommt kein neues Paket hinzu (`tempfile` 3.27.0 nutzen schon andere Pakete).
 
 ## Widersprüche und Entscheidungen
 
@@ -197,7 +221,7 @@ Nicht als eigene Mutation geprüft, weil der Aufbau sie ausschließt: Phasen des
    - Der Auftrag verlangt, `docs/todo.md` zu aktualisieren, zu committen und zu pushen. I01 erlaubt im Diff nur `kb-rag/` und `Cargo.lock`, und nach ADR 0110 committet der Bau nicht.
    - Entscheidung: Der Auftrag der Hauptsitzung ist jünger und ausdrücklich. Die Änderung an `docs/todo.md` steht in einem eigenen Commit, damit die Hauptsitzung sie getrennt übernehmen oder zurücknehmen kann.
    - Der Prüfer sollte I01 ohne diesen Commit bewerten.
-2. **„Nicht im Umfang: macOS“ gegen ADR 0298:** Das Produkt bleibt Windows-only. Die Tests laufen nach ADR 0298 auch auf dem Mac. Windows-Spezifisches gibt es in der Bibliothek nicht; der Teil mit echten Modellen wählt `llama-server.exe` und `tasklist` unter `cfg(windows)`, sonst `llama-server` und `pgrep`.
+2. **„Nicht im Umfang: macOS“ gegen ADR 0298 und ADR 0300:** Seit ADR 0300 kommt macOS zuerst. Plattformabhängiges gibt es in der Bibliothek nicht; der Teil mit echten Modellen wählt Archiv und Programm über `kb-llm` (ADR 0304), außerhalb von Windows den Wächter und liest die Prozessliste mit `ps` bzw. `Win32_Process` (Nacharbeit B11).
 3. **I05 und die Freigabe des Executors:**
    - Ein Testgenerator, der seinen ganzen Strom ohne `Pending` liefert, ließe jeden Leser den Executor bis zum Ende halten, auch einen ohne eigene Arbeit.
    - Der Test für I05 nutzt deshalb einen Generator, der zwischen den Stücken freigibt, wie ein echtes Backend, das über das Netz liefert.
@@ -225,12 +249,12 @@ Nicht als eigene Mutation geprüft, weil der Aufbau sie ausschließt: Phasen des
 
 ## Was nicht geprüft werden konnte und warum
 
-- **Echte Modelle und echter Server** (I22, echter Teil von I39, I43 bis I45, der Lauf von I48 mit Variablen): Auf dem Mac fehlen der Modellordner und das `llama-server`-Archiv `b12359`; dieses ist ein Windows-Build. Die Tests und das Messprogramm sind geschrieben und kompilieren, ohne Variablen melden sie „übersprungen“. Die Länge der Anweisung in Token, die Kosten der Chat-Vorlage je Stufe, die Trefferquoten, die Vorschläge für `min_relevance` je Reranker und für `min_similarity` und die Zeiten fehlen deshalb. Messort: der Windows-Rechner mit den Ordnern aus F-I12.
+- **Echte Modelle und echter Server** (I22, echter Teil von I39, I43 bis I45, der Lauf von I48 mit Variablen): Auf dem Mac fehlen der Modellordner und das `llama-server`-Archiv `b12359`; dieses ist ein Windows-Build. Die Tests und das Messprogramm sind geschrieben und kompilieren, ohne Variablen melden sie „übersprungen“. Die Länge der Anweisung in Token, die Kosten der Chat-Vorlage je Stufe, die Trefferquoten, die Vorschläge für `min_relevance` je Reranker und für `min_similarity` und die Zeiten fehlen deshalb. Messort nach ADR 0300: das MacBook Pro M6 mit 32 GB und Metal, mit den Ordnern aus F-I12-mac (B17).
 - **Ob ein Zitat die Aussage belegt:** gehört in Phase 2 zu Paket N; eine Stichprobe ordnet nur der Inhaber an.
 - **Fragenkatalog `corpus/questions.toml`:** nach ADR 0202 bei Paket N.
-- **Referenzgerät:** gibt es noch nicht (ADR 0017).
+- **Referenzgerät:** für das Mac-Release das MacBook Pro M6 mit 32 GB (ADR 0300); gemessen wird dort in B17.
 - **Fremdlast:** Alle Zeiten entstanden unter der Last anderer Sitzungen (Last-Mittel rund 3 bei 12 Kernen). Die Grenze „sofort“ wurde in keinem Lauf über 100 ms gerissen.
-- **Windows:** Lokal lief nur der Mac. Unter Windows prüft die CI, aber ohne echte Modelle.
+- **Windows:** Lokal lief nur der Mac. Unter Windows prüft die CI, aber ohne echte Modelle; die Ersatzprozesse unter Windows (`PING.EXE`) und die Prozessliste über `Win32_Process` laufen nur dort.
 
 ## Offene Fragen
 
