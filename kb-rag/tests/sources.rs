@@ -192,9 +192,12 @@ fn costed(costs: &[usize]) -> Vec<SearchHit> {
 
 #[tokio::test]
 async fn trailing_sources_are_dropped_leading_ones_kept_none_skipped() {
-    let cases: [(&[usize], u32); 3] = [
+    let cases: [(&[usize], u32); 4] = [
         // (a) the eighth crosses the limit; 3940 lies between the limit and 4000.
         (&[480; 8], 7),
+        // (d) all eight together count exactly the limit (100 + 7 * 480 + 412 = 3872):
+        // reaching the limit is not crossing it (F-I5), the eighth stays.
+        (&[480, 480, 480, 480, 480, 480, 480, 412], 8),
         // (b) the sixth crosses, the seventh alone would fit.
         (&[600, 600, 600, 600, 600, 2000, 10, 10], 5),
         // (c) all fit.
