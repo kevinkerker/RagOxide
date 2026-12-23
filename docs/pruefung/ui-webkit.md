@@ -181,3 +181,74 @@ Unter Last (`--workers=12`, WebKit, dazu „keys a menu“) 150 von 150 grün (s
 - **Echte Eingabegeräte** (Touchpad mit Nachlauf, Mausrad, echte Tastendauer): Das ist nur mit den synthetischen Eingaben von Playwright nachgestellt. Für B1 ist die Folge der Ereignisse synthetisch.
 - **CPU-Drosselung nach KC83/M62:** Nicht eigens gelaufen. Ersatzweise gab es Last mit 12 Workern (G2 und Gegenstück).
 - **Variante 16 von G1:** Sie brach ab, weil die Umgebung den Arbeitsordner während des Laufs löschte (gemeinsamer Scratchpad mit einer anderen Sitzung). Die übrigen 15 WebKit-Varianten sind eindeutig rot. Der Probe-Worktree wurde danach unter eindeutigem Namen neu angelegt.
+
+## Zweiter Durchgang (2026-12-23)
+
+- Datum: 2026-12-23
+- Commit/Bereich: Branch `e2e-webkit`, HEAD `029adde`. Neu seit dem ersten Durchgang: `35cbd67` (`onScrollEnd` entprellt gegen `scrolledAt`, neuer Test „KC78 an input that scrolls nothing just after scrollend …“, Berichte) und `029adde` (Handbuch macOS in `app/README.md`, H1).
+- Umgebung: wie im ersten Durchgang (MacBook Pro M6, Playwright 1.65.1, Chromium 1255, WebKit 2388). Eigene Läufe auf Port 5193 im Worktree, Proben und Gegenprobe in einem temporären Worktree im Scratchpad auf Port 5194, danach entfernt. Nach allen Läufen waren beide Ports frei, und es lief kein eigener Vite- oder Playwright-Prozess mehr.
+- Arbeitsweise: Im Worktree ist nur dieser Bericht geändert.
+- **Gesamtergebnis: PASS** (B1 behoben, kein neuer FAIL). Die NICHT TESTBAR-Punkte und H2 bis H4 aus dem ersten Durchgang gelten unverändert.
+
+### B1: Entprellung gegen `scrolledAt`
+
+Die Änderung:
+- `scrolledAt` setzt nur `onScroll`, und zwar nur bei einem Scroll-Ereignis im Eingabefenster, das nicht vom eigenen Mitlaufen kommt.
+- `onScrollEnd` merkt sich `scrolledAt` und setzt `scrolling` nach `SETTLE_MS` zurück, wenn bis dahin kein weiteres solches Ereignis kam.
+- `movingAt` (gesetzt von `open()` und `onScroll`) steuert weiter nur `moving()` und damit die Wartezeit von `catchUp()`.
+- Eine Eingabe ohne Bildlauf hält `scrolling` damit nicht mehr fest. Sie verzögert das Nachholen nur noch um `MOVING_MS` (250 ms), wie vor dem Branch.
+
+| Lauf | Ergebnis |
+|---|---|
+| Eigene Reproduktion aus dem ersten Durchgang (Pfeil ab ohne Bildlauf 20 ms nach `scrollend`, 40 ms später der letzte Absatz), beide Projekte je 10× | 20/20 grün, nach 1,5 s jedes Mal 10 px vor dem Ende (der gehaltene Schritt). Im ersten Durchgang waren es 112 px. |
+| Neuer Test „KC78 an input that scrolls nothing just after scrollend …“, beide Projekte je 10× | 20/20 grün |
+| **Gegenprobe:** `onScrollEnd` vergleicht wieder mit `movingAt` (nur die zwei Zeilen) | Neuer Test 6/6 rot, Reproduktion (Taste) 6/6 rot, Rad ohne Bildlauf 3/6 rot. Jedes Mal mit 112 px statt ≤ 48 px (je 3× beide Projekte). → Test und Änderung wirken. |
+| Gegenstück zu G2 (die Entprellung hält weiter): WebKit unter Last (`--workers=12`), „follow-up in a stored chat“, „keys a menu“, „follows a growing answer“, „small steps“, je 15× | 150/150 grün. Der Grund für `SETTLE_MS` (weicher Bildlauf in WebKit) ist also weiter abgedeckt. |
+
+### Weitere Wege, auf denen `scrolling` hängen bleiben kann
+
+Gesucht nach allen Stellen, die `scrolling` setzen: nur `onScroll` im Eingabefenster und nicht eigen. Zurückgesetzt wird es nur in `onScrollEnd`. `scrolling` kann also nur dann hängen bleiben, wenn nach dem letzten fremden Scroll-Ereignis im Fenster kein `scrollend` mehr kommt. Proben (Test im temporären Worktree, alle je 10× in beiden Browsern, 140/140 grün einschließlich der beiden Läufe oben):
+
+| Weg | Probe | Ergebnis |
+|---|---|---|
+| Rad am Anschlag | a) Rad-Ereignis ohne Bildlauf 20 ms nach `scrollend`, dann Zuwachs. b) Echtes Rad: kleiner Schritt hoch (−20), dann zweimal +400 im Abstand von 30 ms (das zweite am Anschlag), dann Zuwachs | a) 10 px (Chromium) bzw. 0 px (WebKit) nach 1,5 s. b) 0 px. Kein Hängen. |
+| Touchpad-Nachlauf (weiterer echter Bildlauf nach `scrollend`) | 20 ms nach `scrollend` Rad-Ereignis und ein echter Bildlauf um 3 px, 40 ms später Zuwachs | 7 px nach 1,5 s. Der Browser meldet zum Nachlauf ein eigenes `scrollend` (gezählt: native `scrollend` in beiden Browsern), das `scrolling` zurücksetzt. Kein Hängen. |
+| Fenstergröße im Eingabefenster | Rad-Ereignis, dann Fenster 800 → 900 px (Bildlauf wird am Ende begrenzt) bzw. 800 → 700 px, 100 ms später Zuwachs, danach ein weiterer Zuwachs nach Ablauf des Fensters | 0 px und 0 px. Zur Begrenzung kommt je ein `scroll` mit einem nativen `scrollend` (gezählt 3/3 bzw. 2/2, beim Verkleinern 1/1). |
+| Programmatische Bildläufe | Durchsicht: `follow()` setzt `ownTop`, seine Ereignisse zählen nicht. „Zur Antwort“ (`scrollIntoView`) öffnet kein Fenster, weil der Klick nicht auf der Bildlaufleiste liegt. Eine neue Frage setzt `atEnd` und folgt mit `follow()`. Programmatische Bildläufe lösen in beiden Browsern ein natives `scrollend` aus (in den Proben gezählt). | Kein Weg gefunden. KC05-Pfad in der Ansicht (`views.spec.ts` „Zur Antwort brings …“) und `Chat.test.ts` KC05 grün (siehe unten). |
+
+Rest (Hinweis H5, kein FAIL): Ein Scroll-Ereignis im Fenster, zu dem der Browser nie ein `scrollend` schickt, ließe `scrolling` hängen, bis der nächste Bildlauf endet. Ein Beispiel wäre eine Scroll-Verankerung, falls die Engine dazu kein `scrollend` meldet. Der Zuwachs käme dann erst mit dem Ablauf `HOLD_MS` (5 s). Das galt schon vor dem Branch (`scrolling` hing auch dort nur an `scrollend`) und ließ sich hier nicht auslösen: Der Faden wächst nur unten, die Verankerung greift dort nicht. Eine Rückfallgrenze (etwa `scrolling` nach `USER_SCROLL_MS` ohne Scroll-Ereignis zurücksetzen) würde das schließen. Ein Mangel nach KC78 ist es nicht.
+
+Nebenbefund zur Durchsicht: Nach dem Entprellen ruft der Timer `follow()` auf, ohne `moving()` zu prüfen. Kommt 20 ms nach `scrollend` ein Rad-Ereignis und sein Bildlauf erst nach mehr als 50 ms (Verzögerung von WebKit), folgt die Ansicht kurz vor dem Bildlauf des Nutzers. Vor dem Branch folgte `scrollend` sogar sofort. Das Lastgegenstück zu G2 (150/150) zeigt keine Folge. Kein Befund.
+
+### Mitlauf-Tests je 5×
+
+`E2E_PORT=5193 CI=1 pnpm exec playwright test chat/e2e/chat.spec.ts viewer/e2e/views.spec.ts --grep "KC78|KC79|KC75|Zur Antwort brings" --repeat-each=5`: **220 bestanden, 0 rot**, 30 übersprungen (7,6 min). Übersprungen sind die drei Scrollleisten-Tests nur für Windows, je Projekt × 5. Die Läufe umfassen alle KC78-, KC79a- und KC75-Tests in beiden Projekten, dazu den neuen Test und den Weg „Zur Antwort“ (KC05) in der Dokumentansicht. `Chat.test.ts` „KC05 …“ (Vitest): 5× grün.
+
+### H1: Handbuch macOS (`app/README.md`)
+
+Der neue Abschnitt „Handbuch: macOS“ sagt Folgendes:
+- Ohne „Tastaturnavigation“ führt Tab nur zu Eingabefeldern und Listen.
+- Knöpfe, Menüs, Filter und Zitatmarken erreicht man mit Wahl+Tab (rückwärts Wahl+Umschalt+Tab).
+- Mit „Tastaturnavigation“ unter Systemeinstellungen → „Tastatur“ erreicht Tab jedes Bedienelement.
+
+Das deckt sich mit dem Befund des ersten Durchgangs und mit dem Verhalten von WebKit, das die Tests mit `tab()` nachbilden. **Korrekt, H1 erledigt.**
+
+### Prüfbefehle (Worktree, `ui/`)
+
+| Befehl | Ergebnis |
+|---|---|
+| `pnpm lint` | EXIT 0, ESLint und Prettier sauber |
+| `pnpm check` | 530 Dateien, 0 Fehler, 0 Warnungen |
+| `pnpm test` | 26 Dateien, 466 Tests grün |
+| `pnpm build` | gebaut, keine Warnung |
+| `E2E_PORT=5193 CI=1 pnpm exec playwright test --reporter=line --global-timeout=1800000` | 378 bestanden, 10 übersprungen, 0 rot, 5,8 min (2 Tests mehr als im ersten Durchgang: der neue Test je Projekt) |
+| CI 51374024926 (`029adde`) | beide Jobs grün. UI auf Windows, `pnpm e2e` (Edge): 192 bestanden, 2 übersprungen, darunter der neue Test (`chat.spec.ts:1594`, 3,3 s). |
+
+### Befunde
+
+Keine FAILs. B1 ist behoben (Reproduktion grün, Gegenprobe rot).
+
+### Nicht geprüft
+
+- Wie im ersten Durchgang: die Sichtung in der gebauten Desktop-App (keine App, kein Werkzeug), die CI auf macOS (H2) und echte Eingabegeräte. Alle Ereignisfolgen der Proben sind synthetisch oder kommen von Playwright, ein echter Touchpad-Nachlauf war nicht möglich.
+- Eine Scroll-Verankerung im Eingabefenster (H5) ließ sich nicht auslösen.
