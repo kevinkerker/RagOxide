@@ -198,18 +198,8 @@ async fn one_server_at_a_time() {
         let most = most.clone();
         let model_dir = setup.model_dir.clone();
         std::thread::spawn(move || {
-            let starts = model_dir.join("fake-records").join("starts.jsonl");
             while watching.load(Ordering::SeqCst) {
-                let pids: Vec<u32> = std::fs::read_to_string(&starts)
-                    .unwrap_or_default()
-                    .lines()
-                    .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-                    .filter_map(|v| v["pid"].as_u64())
-                    .map(|p| p as u32)
-                    .collect();
-                let running = running_pids();
-                let alive = pids.iter().filter(|p| running.contains(p)).count();
-                most.fetch_max(alive, Ordering::SeqCst);
+                most.fetch_max(instances_alive(&model_dir), Ordering::SeqCst);
             }
         })
     };
