@@ -23,6 +23,8 @@
 //! environment), `requests.jsonl` (path, body, whether the key matched), `events.jsonl`
 //! (closed connections, crashes) and `overlaps.jsonl` (a second instance started while
 //! another one was alive; checked with a lock file held for the life of the process).
+//! Each instance also holds `alive-<pid>.lock` for its life, so the tests can tell it
+//! from a later process that got the same process id.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -201,6 +203,16 @@ fn main() {
                 }
             }
         }
+    };
+
+    // Taken before the start is recorded, so every recorded instance holds it. A later
+    // instance with a reused id waits until the test has let go of the file.
+    let alive_path = records.join(format!("alive-{}.lock", std::process::id()));
+    let _alive = loop {
+        if let Ok(file) = open_exclusive(&alive_path) {
+            break file;
+        }
+        thread::sleep(Duration::from_millis(5));
     };
 
     let control = read_control(&control_path);
