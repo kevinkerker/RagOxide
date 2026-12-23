@@ -157,3 +157,118 @@ jobs:
       # Browser test against the mock backend in the Edge preinstalled on the runner.
       - name: e2e (playwright)
         run: pnpm e2e
+
+  # ADR 0300: the same checks on macOS (Apple Silicon), so the platforms do not drift
+  # apart. cargo-deny runs only on Windows; the result does not depend on the platform
+  # of the runner (deny.toml). End-to-end tests run in Chromium and WebKit (B16).
+  macos:
+    name: macOS rust and ui
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install protoc
+        uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: cargo clippy for the real app (without mock-backend)
+        run: cargo clippy --package ragoxide-app --all-targets --locked -- -D warnings
+
+      - name: no mock of kb-core and no docling.rs in the real app
+        shell: bash
+        run: |
+          if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
+            echo "kb-core/mock is active in the real app"; exit 1
+          fi
+          # Any other failure of cargo tree is an error, not "not linked" (H11).
+          if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
+            echo "docling-pdf is linked into the app"; exit 1
+          fi
+          if ! grep -q "did not match any packages" <<<"$out"; then
+            echo "cargo tree failed: $out"; exit 1
+          fi
+
+      - name: build kb-llm-fake-server
+        run: cargo build --package kb-llm --bin kb-llm-fake-server --locked
+
+      # --no-fail-fast: every gap of the platform shows in one run.
+      - name: cargo test
+        run: cargo test --workspace --locked --no-fail-fast
+        env:
+          RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server
+          RAGOXIDE_TEST_PARSE_WORKER: ${{ github.workspace }}/target/debug/kb-parse-worker
+
+      - name: app with mock-backend, generated TypeScript bindings up to date
+        run: cargo test --workspace --locked --features ragoxide-app/mock-backend --test backend --test shutdown --test bindings
+        env:
+          RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server
+
+      # The interface steps run even after a red Rust step, so one run shows both.
+      - uses: pnpm/action-setup@v4
+        if: ${{ !cancelled() }}
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: install
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+
+      - name: lint (eslint, prettier)
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm lint
+
+      - name: typecheck (svelte-check)
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm check
+
+      - name: unit and component tests (vitest)
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm test
+
+      - name: build
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm build
+
+      - name: app with embedded interface
+        if: ${{ !cancelled() }}
+        run: cargo build --package ragoxide-app --features tauri/custom-protocol --locked
+
+      # Outside Windows the end-to-end tests use the Chromium of Playwright (ADR 0298),
+      # here also its WebKit, the engine of WKWebView (ADR 0306).
+      - name: install Chromium and WebKit of Playwright
+        if: ${{ !cancelled() }}
+        working-directory: ui
+        run: pnpm exec playwright install chromium webkit
+
+      # Bounded: on macOS the run has hung after its tests (browser or dev server left
+      # open); the global timeout ends Playwright, the step limit ends everything else.
+      - name: e2e (playwright, Chromium and WebKit)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 50
+        working-directory: ui
+        run: pnpm e2e --project=webkit --reporter=line --global-timeout=2700000

@@ -15,27 +15,37 @@ pub(crate) const ERROR_LOCK_VIOLATION: i32 = 33;
 /// Windows: `ERROR_ACCESS_DENIED`, also reported for a file pending deletion.
 pub(crate) const ERROR_ACCESS_DENIED: i32 = 5;
 
-/// Whether `error` means that the disk (or the quota of the user) is full.
+/// Whether `error` means that the disk (or the quota of the user) is full. On unix these
+/// are `ENOSPC` and `EDQUOT`, which the standard library reports as `StorageFull` and
+/// `QuotaExceeded` (F-D7-mac). The raw codes are those of Windows; elsewhere they mean
+/// other errors (39 is `ENOTEMPTY` on Linux, `EDESTADDRREQ` on macOS).
 pub(crate) fn is_disk_full(error: &io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL)
-    ) || matches!(
-        error.kind(),
-        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
-    )
+    (cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ERROR_DISK_FULL | ERROR_HANDLE_DISK_FULL)
+        ))
+        || matches!(
+            error.kind(),
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+        )
 }
 
 /// Whether another handle holds the file (another program, a scanner, a second
-/// process): a sharing or lock violation. Reported as `ResourceBusy` (ADR 0287). The
-/// codes are those of Windows; elsewhere no raw code counts, because the same numbers
-/// mean other errors there (32 is `EPIPE` on unix).
+/// process). Reported as `ResourceBusy` (ADR 0287). On Windows a sharing or lock
+/// violation; no raw code counts elsewhere, because the same numbers mean other errors
+/// there (32 is `EPIPE` on unix). Elsewhere the lock of the partial file held by another
+/// handle (`WouldBlock`, F-D16-mac); writing, renaming or deleting a regular file never
+/// reports it.
 pub(crate) fn is_held(error: &io::Error) -> bool {
-    cfg!(windows)
-        && matches!(
+    if cfg!(windows) {
+        matches!(
             error.raw_os_error(),
             Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
         )
+    } else {
+        error.kind() == io::ErrorKind::WouldBlock
+    }
 }
 
 /// Whether an operation on the file is worth retrying: it is held ([`is_held`]), or
@@ -160,6 +170,51 @@ mod tests {
             assert!(!is_in_use(&error), "{code}");
             assert_eq!(io_error("m: f", error).kind(), ErrorKind::Io, "{code}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_full_disk_on_windows_is_storage_full() {
+        for code in [ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL] {
+            let error = io_error("m: f", io::Error::from_raw_os_error(code));
+            assert_eq!(error.kind(), ErrorKind::StorageFull, "{code}");
+        }
+    }
+
+    /// `ENOSPC` and `EDQUOT` of the platform.
+    #[cfg(target_os = "macos")]
+    const UNIX_FULL: [i32; 2] = [28, 69];
+    #[cfg(all(unix, not(target_os = "macos")))]
+    const UNIX_FULL: [i32; 2] = [28, 122];
+
+    #[cfg(unix)]
+    #[test]
+    fn enospc_and_edquot_are_storage_full_and_windows_codes_are_not() {
+        // F-D7-mac.
+        for code in UNIX_FULL {
+            let error = io_error("m: f", io::Error::from_raw_os_error(code));
+            assert_eq!(error.kind(), ErrorKind::StorageFull, "{code}");
+            assert!(error.to_string().contains("m: f: "), "{error}");
+        }
+        // 112 and 39 of Windows are other errors here (39: ENOTEMPTY on Linux).
+        for code in [ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL] {
+            let error = io_error("m: f", io::Error::from_raw_os_error(code));
+            assert_eq!(error.kind(), ErrorKind::Io, "{code}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_held_lock_is_resource_busy_and_retried_elsewhere() {
+        // F-D16-mac: the lock of another handle, as `open_exclusive` reports it.
+        let held = io::Error::from(io::ErrorKind::WouldBlock);
+        assert!(is_held(&held));
+        assert!(is_in_use(&held));
+        assert_eq!(io_error("m: f", held).kind(), ErrorKind::ResourceBusy);
+        // Missing rights stay `Io` and are not retried (ADR 0287).
+        let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert!(!is_in_use(&denied));
+        assert_eq!(io_error("m: f", denied).kind(), ErrorKind::Io);
     }
 
     #[test]

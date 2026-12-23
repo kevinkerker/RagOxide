@@ -83,17 +83,47 @@ async fn run_for<T>(
     }
 }
 
+/// The limit of H46 for a gap of the ticker: 50 ms on Windows (ADR 0258); elsewhere at
+/// least 50 ms and at most twice the longest gap of the same ticker without work of H
+/// (H46-mac, ADR 0317: on the macOS runners of the CI even that gap is 55 to 109 ms).
+fn h46_limit(idle: Duration) -> Duration {
+    let floor = Duration::from_millis(50);
+    if cfg!(windows) {
+        floor
+    } else {
+        floor.max(idle * 2)
+    }
+}
+
+#[test]
+fn h46_limit_is_relative_to_the_idle_gap_outside_windows() {
+    let ms = Duration::from_millis;
+    assert_eq!(h46_limit(ms(10)), ms(50));
+    if cfg!(windows) {
+        assert_eq!(h46_limit(ms(100)), ms(50));
+    } else {
+        assert_eq!(h46_limit(ms(25)), ms(50));
+        assert_eq!(h46_limit(ms(55)), ms(110));
+        assert_eq!(h46_limit(ms(109)), ms(218));
+    }
+}
+
 /// H46: listing 10,000 files, hashing 512 MB and setting up `watch` leave a runtime with
-/// one thread free: a task ticking every 10 ms never waits more than 50 ms. The limit
-/// holds while other processes load the machine by at most 50 % (ADR 0258).
+/// one thread free: a task ticking every 10 ms never waits more than 50 ms, outside
+/// Windows more than [`h46_limit`] of the gap measured first without work (H46-mac). The
+/// limit holds while other processes load the machine by at most 50 % (ADR 0258).
 #[test]
 fn h46_the_executor_is_never_blocked() {
+    let mut checks = TimeChecks::start("H46");
+    // First the same ticker with nothing else on the runtime, so that a gap caused by
+    // the machine (timer resolution, load) can be told from one of the crate.
+    let idle = longest_tick_gap(|| tokio::time::sleep(Duration::from_millis(1500)));
+    let limit = h46_limit(idle);
     let lib = Lib::new();
     listed_only(&lib, "Viele", 10_000);
     big_file(&lib.p("Gross\\pruefordnung.pdf"), BIG);
     let noop: ProgressCallback = Arc::new(|_| {});
     let scope: ScopeCallback = Arc::new(|_| {});
-    let mut checks = TimeChecks::start("H46");
 
     lib.set_watched(&["Viele"]);
     let ingestor = Arc::clone(&lib.ingestor);
@@ -122,19 +152,16 @@ fn h46_the_executor_is_never_blocked() {
         let watch = ingestor.watch(noop, scope, token.clone());
         run_for(watch, token, Duration::from_millis(1500)).await;
     });
-    // For comparison: the same ticker with nothing else on the runtime, so that a gap
-    // caused by the machine (timer resolution, load) can be told from one of the crate.
-    let idle = longest_tick_gap(|| tokio::time::sleep(Duration::from_millis(1500)));
     println!(
         "H46 longest tick gap: listing {listing:?}, hashing {hashing:?}, watch {watching:?}, \
-         idle runtime {idle:?}"
+         idle runtime {idle:?}, limit {limit:?}"
     );
     for (what, gap) in [
         ("listing", listing),
         ("hashing", hashing),
         ("watch", watching),
     ] {
-        checks.record(what, gap, Duration::from_millis(50));
+        checks.record(what, gap, limit);
     }
     checks.finish();
 }

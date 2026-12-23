@@ -91,7 +91,8 @@ impl fmt::Debug for TestNetwork {
 pub struct WriteFault {
     /// Length of the partial file at which writing fails.
     pub at_byte: u64,
-    /// The Windows error code of the failure.
+    /// The raw error code of the operating system for the failure (Windows 112 or 39,
+    /// unix `ENOSPC` or `EDQUOT` for a full disk).
     pub raw_os_error: i32,
 }
 

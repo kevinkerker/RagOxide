@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { isApiError, isCancelled, PROVIDE_ORDER } from "../backend";
 import type {
   AnswerEvent,
@@ -43,6 +43,66 @@ async function addProjectFolder(backend: MockBackend): Promise<void> {
 }
 
 describe("ask and chats", () => {
+  test("a slow phase lasts its time also where timers fire late", async () => {
+    // Timers that fire after 100 ms instead of 40, as in the browsers of the macOS
+    // runners: mock:slow-start still ends after about 12 s, not after 300 late ticks.
+    vi.useFakeTimers();
+    const original = globalThis.setTimeout;
+    const late = ((handler: () => void, ms?: number) =>
+      original(handler, Math.max(ms ?? 0, 100))) as typeof setTimeout;
+    vi.stubGlobal("setTimeout", late);
+    try {
+      const backend = createMockBackend({ tickMs: 40 });
+      const phases: string[] = [];
+      const done = backend.api.ask(
+        { op: "late", question: `${HITS_QUERY} mock:slow-start`, chat: null, level: "fast" },
+        (e) => {
+          if (e.type === "status") phases.push(e.phase);
+        },
+      );
+      await vi.advanceTimersByTimeAsync(11_500);
+      expect(phases.at(-1)).toBe("starting_model");
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(phases).toContain("writing");
+      await vi.runAllTimersAsync();
+      await done;
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  test("with coarse timers every phase keeps its share of the time", async () => {
+    // Timers of at least 15 ms with tickMs 1, as Node on Windows: the slow phase stays
+    // the longest, the many short waits of writing do not add up past it.
+    vi.useFakeTimers();
+    const original = globalThis.setTimeout;
+    const coarse = ((handler: () => void, ms?: number) =>
+      original(handler, Math.max(ms ?? 0, 15))) as typeof setTimeout;
+    vi.stubGlobal("setTimeout", coarse);
+    try {
+      const backend = createMockBackend({ tickMs: 1 });
+      const seen: { phase: string; at: number }[] = [];
+      const done = backend.api.ask(
+        { op: "coarse", question: `${HITS_QUERY} mock:slow-start`, chat: null, level: "fast" },
+        (e) => seen.push({ phase: e.type === "status" ? e.phase : e.type, at: Date.now() }),
+      );
+      await vi.runAllTimersAsync();
+      await done;
+      const durations = new Map<string, number>();
+      seen.forEach((entry, i) => {
+        const next = seen[i + 1];
+        if (next)
+          durations.set(entry.phase, (durations.get(entry.phase) ?? 0) + next.at - entry.at);
+      });
+      const longest = [...durations].sort((a, b) => b[1] - a[1])[0][0];
+      expect(longest).toBe("starting_model");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   test("streams sources, deltas and done, resolves with the answer and saves the chat", async () => {
     const backend = fast();
     const events: AnswerEvent[] = [];

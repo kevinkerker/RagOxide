@@ -651,3 +651,49 @@ async fn a_path_longer_than_259_characters_is_model_before_anything_is_written()
     assert!(!too_long.exists());
     assert!(server.all_requests().is_empty());
 }
+
+/// F-D15 with F-D16-mac: an orphaned partial file that another handle holds (here the
+/// test itself, as another process would) stays with its expected checksum; once it is
+/// free, the next call removes it. On Windows deleting a held file fails anyway.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_orphaned_partial_file_held_by_another_process_is_not_deleted() {
+    let server = Server::start();
+    let models = standard_models();
+    serve_models(&server, &models);
+    let dir = temp();
+    let orphan = partial(dir.path(), "gone-test", "gone.bin");
+    let mut expected = orphan.clone().into_os_string();
+    expected.push(" sha256");
+    std::fs::create_dir_all(orphan.parent().unwrap()).unwrap();
+    std::fs::write(&orphan, b"half").unwrap();
+    std::fs::write(&expected, "0".repeat(64)).unwrap();
+    let held = std::fs::File::open(&orphan).unwrap();
+    held.try_lock().unwrap();
+
+    let hub = support::hub(manifest(&models), dir.path(), &server);
+    hub.provide(
+        SUPPORTED,
+        AnswerLevel::Fast,
+        None,
+        quiet(),
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(orphan.is_file(), "held: the partial file stays");
+    assert!(std::path::Path::new(&expected).is_file());
+
+    drop(held);
+    hub.provide(
+        SUPPORTED,
+        AnswerLevel::Fast,
+        None,
+        quiet(),
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(!orphan.exists(), "free: removed");
+    assert!(!std::path::Path::new(&expected).exists());
+}
