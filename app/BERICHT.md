@@ -121,8 +121,8 @@ Branch `mac-dmg` auf `main` 54738a1, danach `origin/main` 001b19d (mit B13) geme
 |---|---|
 | Bau `app/bundle/build-macos.sh` | grün; alle Prüfungen des Skripts bestanden |
 | DMG | `RagOxide_0.1.0_aarch64.dmg`, 120.901.595 Byte (115,3 MiB), LZFSE; Inhalt: `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` |
-| Größe der App (O22-mac) | 302 MB entpackt: `ragoxide` 228 MB, `kb-parse-worker` 43 MB, `kb-llm-watchdog` 0,6 MB, `llama-server/` 30 MB, Hinweisdatei 1 MB. **Über dem Zielwert 150 MB**; der größte Teil ist `__text` der App (176 MB: LanceDB/DataFusion, ONNX Runtime statisch, WebKit-Anbindung) |
-| Inhalt (O23-mac) | 19 Dateien, Liste mit SHA-256 in `target/macos-bundle/app-files.sha256` (Artefakt des Workflows); kein `.dSYM`, kein `kb-llm-fake-server`, keine Modelle, keine Testdaten |
+| Größe der App (O22-mac) | 317 MB (302,4 MiB) entpackt: `ragoxide` 239,1 MB, `kb-parse-worker` 44,7 MB, `kb-llm-watchdog` 0,6 MB, `llama-server/` 31,6 MB, Hinweisdatei 1,1 MB. **Über dem Zielwert 150 MB**; der größte Teil ist `__text` der App (176 MB: LanceDB/DataFusion, ONNX Runtime statisch, WebKit-Anbindung) |
+| Inhalt (O23-mac) | 19 Dateien, Liste mit SHA-256 im Abschnitt „Nacharbeit nach der Prüfung“ (Stand des letzten Baus); kein `.dSYM`, kein `kb-llm-fake-server`, keine Modelle, keine Testdaten |
 | Dateien von `llama-server` | alle elf mit SHA-256 gleich `models.toml` (Bibliotheken unter dem Ladenamen, z. B. `libggml.1.dylib` = `libggml.1.0.0.dylib`), dazu `LICENSE` des Archivs; `llama-server --version` aus dem Bundle: build 12359 |
 | Start aus dem gemounteten DMG | eigenes `HOME`/`TMPDIR` im Scratchpad: `start, version 0.1.0`, `ready after 187 ms`; Beenden nur der eigenen PID über `NSRunningApplication.terminate`: `shutdown done after 0 ms`, Ausgangscode 0 |
 | Programme im Bundle (`tests/bundle.rs` mit `RAGOXIDE_TEST_APP_BUNDLE` auf das gemountete DMG) | Worker aus `Contents/MacOS` wandelt eine Markdown-Datei; Wächter aus `Contents/MacOS` startet `llama-server` aus `Contents/Resources/llama-server` (`--version`, Code 0). Pfade aus `Programs::for_os`, wie die App sie nimmt |
@@ -163,7 +163,7 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 | F-O11-mac | gebaut; Workflow nicht gelaufen (O41-mac offen) |
 | F-O12-mac, O33-mac | gebaut; Abgleich gegen `pnpm licenses list --prod` und `cargo about` im Skript, nicht gegen `cargo metadata` von Hand |
 | O21-mac | DMG mit App und Verweis auf `/Applications`, `arm64`; Installation in der Umgebung nach F-O13-mac ist B14 |
-| O22-mac | gemessen, 302 MB entpackt, 115 MiB DMG: über 150 MB |
+| O22-mac | gemessen, 317 MB (302,4 MiB) entpackt, 120,9 MB (115,3 MiB) DMG: über 150 MB |
 | O23-mac, O25-mac, O29-mac, O30-mac | erfüllt nach Probe oben; Start der drei Programme in der Umgebung nach F-O13-mac ist B14 |
 | O31-mac | B14 |
 | O41-mac | Release-Workflow nicht ausgelöst (Auftrag); bestehende CI auf `macos-latest` ist B1 |
@@ -182,11 +182,50 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 | `cargo deny check` | advisories, bans, licenses, sources ok |
 | `ui`: `pnpm lint`, `pnpm check`, `pnpm test` | Exit 0; 0 Fehler, 0 Warnungen; 466 Tests grün (`ui` unverändert) |
 
+### Nacharbeit nach der Prüfung (B12 FAIL, `docs/pruefung/app.md` 54b2873)
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| F-O12-mac, O33-mac: Drittteile in `llama-server` | erledigt | Lizenztexte unter `bundle/licenses/llama.cpp/`, von `notices.mjs` in den Abschnitt „llama.cpp“ aufgenommen; fehlt eine Datei, bricht der Bau ab. Herkunft: Tag `b12359` von llama.cpp (Commit b1b770d90): `vendor/cpp-httplib/LICENSE`, `licenses/LICENSE-jsonhpp`, `vendor/hash/{xxhash,sha256}/LICENSE`, `vendor/hash/rotate-bits/LICENSE.md`; aus den Köpfen bzw. Enden der Quelltexte: `vendor/miniaudio/miniaudio.h` (Public Domain oder MIT-0), `vendor/stb/stb_image.h` (MIT oder Public Domain), `vendor/sheredom/subprocess.h` (Unlicense), `vendor/hash/sha1/sha1.c` (Public Domain). Dazu BoringSSL `0.20261105.0` (Commit 5e7f779, `LICENSE`), das der Bau des Archivs für cpp-httplib holt (`vendor/cpp-httplib/CMakeLists.txt`, `BORINGSSL_VERSION`) |
+| Suche nach weiteren eingebauten Teilen | erledigt | `nm -C` und `strings` über `llama-server` und alle zehn Bibliotheken gegen die Liste in `vendor/`: cpp-httplib (`httplib`: libllama-common, libllama-server-impl), nlohmann/json (libllama-common), miniaudio (`ma_decoder`) und stb_image (`stbi_`) in libmtmd, subprocess.h (`subprocess_*`: libllama-common, libllama-server-impl, libmtmd), SHA-256 aus `vendor/hash` (`hash_sha256_hex`, `_sha256_*`: libmtmd), BoringSSL (`EVP_aead_*`, Pfade `_deps/boringssl-src`: libllama-common, libllama-server-impl). `XXH*` und das SHA-1 aus `vendor/hash` sind nicht als Symbol sichtbar; sie gehören zur selben statischen Bibliothek `vendor-hash` und stehen vorsorglich mit drin. Andere `_deps/` als BoringSSL kommen in den Zeichenketten nicht vor. In `THIRD-PARTY-NOTICES.txt` je mindestens ein Treffer für httplib, BoringSSL, Niels Lohmann, miniaudio, stb_image, sheredom, Igor Pavlov, Steve Reid, xxHash, William Casarin |
+| O23-mac: Dateiliste im Bericht | erledigt | Tabelle unten |
+| H21 Release-Workflow | erledigt (a, b; c teilweise) | (a) Schritt „release notes“ schneidet den Abschnitt „Installation unter macOS“ aus `README.md` (bricht ab ohne „Dennoch öffnen“), der Entwurf nutzt ihn mit `--notes-file`; (b) `GH_TOKEN` nur noch im Schritt des Entwurfs; (c) `cargo-about@0.9.3` festgelegt, die Actions bleiben per Tag gepinnt wie in `ci.yml` |
+| H22 Größen | erledigt | Angaben in MB und MiB getrennt |
+| H23 Name des Verweises | erledigt | README und Handbuch: „auf den Verweis `Applications` ziehen (der Ordner „Programme“ im Finder)“ |
+
+Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
+
+Dateien der `.app` (O23-mac, Bau oben; Größe in Byte):
+
+| Datei | Größe | SHA-256 |
+|---|---|---|
+| `Contents/_CodeSignature/CodeResources` | 6352 | `3fe52d2854b60efb9f5b331204280ef3ff6249f754078cf36a96efe9c7cf4696` |
+| `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
+| `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
+| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
+| `Contents/MacOS/ragoxide` | 239130064 | `8024364b5cfb9f5ca477fb34f2aeac9b1f91565d711d1c03c16bac225409ac77` |
+| `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
+| `Contents/Resources/llama-server/libggml-base.1.dylib` | 770760 | `27921afe159a36c5fdfd293da51beee0ae83587db99a8434241cd92fd4478e6a` |
+| `Contents/Resources/llama-server/libggml-blas.1.dylib` | 58776 | `8bfc2b86400db027c4d85571e838c149bd09e66093d707405f9be37fd51bdccc` |
+| `Contents/Resources/llama-server/libggml-cpu.1.dylib` | 959168 | `d33d9aba808ea37e279cfc696fcaf4ba63a4133f6e7559748148c5b961d2a319` |
+| `Contents/Resources/llama-server/libggml-metal.1.dylib` | 5688296 | `e6cca52435be9682e2473ffa43123549590710c0e8d586e3e12360de80097e7f` |
+| `Contents/Resources/llama-server/libggml-rpc.1.dylib` | 243488 | `565efd05cd9960542218c74b6249db43d18d30c81331ee6ce151e692f0096146` |
+| `Contents/Resources/llama-server/libggml.1.dylib` | 60016 | `7d3702e5e30ba6a7b342bee26496a018bc289d44c90c6c5627b75dd9862b2cde` |
+| `Contents/Resources/llama-server/libllama-common.1.dylib` | 8175368 | `2a944a59202b6577e694b8d0feb7ecb00d0e48d66ebeb38d6df5d793b0e18aa0` |
+| `Contents/Resources/llama-server/libllama-server-impl.dylib` | 10016120 | `1f027d62af4fb070413fe20b6e07e7c95520196592e58fceb2a2d84c6a992449` |
+| `Contents/Resources/llama-server/libllama.1.dylib` | 3806816 | `dfc60f3c5001e4cd75fd09dca393c4f825dcce3856709ff0faed57344aab6215` |
+| `Contents/Resources/llama-server/libmtmd.1.dylib` | 1728064 | `6707bc4f3e7c403b9416a1a1f18a694de4bfab0fbdd81156c91e776aac883c29` |
+| `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
+| `Contents/Resources/llama-server/llama-server` | 49984 | `685941b8df982e4e205fd20492f9aaa9418f2d1224ba3d311a686abd0edb0439` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1082655 | `9baffae78e16731fd706bcf828a832a664ee86d63740c5f96ad64155c1c81f9c` |
+
+Die elf Dateien unter `llama-server/` außer `LICENSE` stimmen mit `models.toml` überein (Ladename statt `….1.0.0.dylib`). `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
+
 ### Offen und Hinweise
 
-- **O22-mac über Zielwert:** 302 MB statt 150 MB. Hebel: Fat-LTO (nicht versucht; Thin-LTO brachte nichts), `opt-level = "s"`, Funktionen von LanceDB/DataFusion abschalten, ONNX Runtime ohne CoreML. Entscheidung des Inhabers nötig (ADR 0253 gilt für Windows mit WebView2).
+- **O22-mac über Zielwert:** 317 MB statt 150 MB. Hebel: Fat-LTO (nicht versucht; Thin-LTO brachte nichts), `opt-level = "s"`, Funktionen von LanceDB/DataFusion abschalten, ONNX Runtime ohne CoreML. Entscheidung des Inhabers nötig (ADR 0253 gilt für Windows mit WebView2).
 - Die Daten der Web-Ansicht liegen unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide` (F-O6-mac; Ordner nach dem Start vorhanden).
-- Die Hinweise zum Release (Text des Entwurfs) legt der Workflow leer an; der Inhaber übernimmt den Abschnitt zu Gatekeeper aus `README.md`.
+- Die Hinweise zum Entwurf des Release schneidet der Workflow aus dem Abschnitt „Installation unter macOS“ des `README.md` (seit der Nacharbeit nach der Prüfung).
 - Lokal braucht das Skript pnpm 12; im Worktree löste `pnpm` auf 9.15.9 auf (mise), deshalb `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh`.
 - `cargo-about` 0.9.3 lokal installiert (`cargo install cargo-about --locked --features cli`).
 

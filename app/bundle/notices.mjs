@@ -149,9 +149,26 @@ const llamaLicenses = readdirSync(llamaDir)
   .filter((n) => /^(LICEN[CS]E|COPYING|NOTICE)/i.test(n))
   .sort();
 if (llamaLicenses.length === 0) throw new Error(`no license file in ${llamaDir}`);
+// Parts built into llama-server and its libraries whose texts the archive does not
+// carry: vendor/ and licenses/ of llama.cpp b12359 (commit b1b770d90) and BoringSSL
+// 0.20261105.0, which the build of the archive fetches for cpp-httplib. Found in the
+// libraries with nm and strings (app/BERICHT.md, Nacharbeit B12).
+const llamaParts = join(repo, "app", "bundle", "licenses", "llama.cpp");
 section(
   "llama.cpp (llama-server and its libraries)",
   ...llamaLicenses.map((n) => `${n}:\n\n${read(join(llamaDir, n))}`),
+  ...[
+    ["cpp-httplib (HTTP server; libllama-common, libllama-server-impl)", "cpp-httplib.LICENSE"],
+    ["BoringSSL 0.20261105.0 (TLS of cpp-httplib; libllama-common, libllama-server-impl)", "boringssl.LICENSE"],
+    ["nlohmann/json (libllama-common)", "nlohmann-json.LICENSE"],
+    ["miniaudio (libmtmd)", "miniaudio.LICENSE"],
+    ["stb_image (libmtmd)", "stb_image.LICENSE"],
+    ["subprocess.h by sheredom (libllama-common, libllama-server-impl, libmtmd)", "subprocess.LICENSE"],
+    ["SHA-256 by Igor Pavlov (vendor/hash; libmtmd)", "sha256.LICENSE"],
+    ["rotate-bits (vendor/hash)", "rotate-bits.LICENSE"],
+    ["SHA-1 by Steve Reid (vendor/hash)", "sha1.LICENSE"],
+    ["xxHash (vendor/hash)", "xxhash.LICENSE"],
+  ].map(([title, file]) => `${title}:\n\n${read(join(llamaParts, file))}`),
 );
 
 const ort = join(repo, "app", "bundle", "licenses", "onnxruntime");

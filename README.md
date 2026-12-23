@@ -4,7 +4,7 @@ Lokale Wissens-App: Dokumente einlesen, durchsuchen und Fragen dazu beantworten,
 
 ## Installation unter macOS
 
-Voraussetzung: macOS 14 oder neuer auf Apple Silicon. Das DMG aus dem Release öffnen und `RagOxide` auf den Verweis `Programme` ziehen.
+Voraussetzung: macOS 14 oder neuer auf Apple Silicon. Das DMG aus dem Release öffnen und `RagOxide` auf den Verweis `Applications` ziehen (der Ordner „Programme“ im Finder).
 
 **Erster Start (Gatekeeper):** Die App ist nur ad hoc signiert und nicht von Apple notarisiert (ADR 0302). macOS blockiert deshalb den ersten Start mit dem Hinweis, dass der Entwickler nicht verifiziert ist bzw. die App nicht geöffnet werden kann. So öffnet man sie trotzdem:
 
