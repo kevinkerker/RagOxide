@@ -1,7 +1,7 @@
 # 0304: macOS-Archiv von llama-server als zweiter Eintrag unter `runtimes`
 
 - **Datum:** 2026-12-22
-- **Status:** vorgeschlagen (Projektmanager in der Nachtsession, empfohlene Option; Bestätigung durch den Inhaber offen)
+- **Status:** angenommen (vom Inhaber bestätigt am 2026-12-23)
 
 ## Kontext
 
