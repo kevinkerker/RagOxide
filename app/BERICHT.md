@@ -96,7 +96,101 @@ Vordergrund nach dem zweiten Start: nicht eindeutig messbar. In 2 von 4 Versuche
 - **Kein Umbau der Einzelinstanz:** Das Plugin nutzt auf macOS einen Socket in `/tmp`; das reicht für O15-mac. Schwäche (nur Hinweis): Der Socket liegt im gemeinsamen `/tmp`; läuft die App bei einem anderen Benutzer zuerst, kann der zweite Benutzer weder verbinden noch den Socket ersetzen und startet ohne Einzelinstanz-Schutz (zweite Sicherung bleibt ADR 0122).
 - **Prüfskript im Repo** statt nur im Bericht, damit die Prüfung es wiederholen kann; es setzt HOME und TMPDIR der App in den Ausgabeordner und braucht keine Bedienungshilfen-Rechte.
 
-### Vorschläge für docs/todo.md (nicht committet)
+### Nacharbeit B12: Paket für macOS (2026-12-23)
+
+Branch `mac-dmg` auf `main` 54738a1, danach `origin/main` 001b19d (mit B13) gemergt. Auftrag nach `docs/mac-release-plan.md`, B12 und B15. Gebaut und geprüft auf dem MacBook Pro M6 (macOS 27.2), parallel zu anderen Agenten. Ablauf und Aufbau: `README.md`, Abschnitte „Paket für macOS“ und „Handbuch: macOS“.
+
+### Was gebaut wurde
+
+| Datei | Inhalt |
+|---|---|
+| `bundle/build-macos.sh` | Bau des DMG: Laufzeit aus `models.toml` laden und prüfen, Worker und Wächter getrennt bauen, Prüfungen des App-Baus (H8, H11), Hinweisdatei, App über die Tauri-CLI, Prüfungen der App, DMG mit `hdiutil` |
+| `bundle/tauri.macos-release.json` | schaltet das Bundle ein: `externalBin` (Worker, Wächter), `resources` (`llama-server/`, Hinweisdatei) |
+| `bundle/notices.mjs`, `bundle/about.toml`, `bundle/licenses/onnxruntime/` | Hinweisdatei (F-O12-mac) |
+| `tauri.conf.json` | `targets` `app`, `macOS.minimumSystemVersion` 14.0, `macOS.signingIdentity` `-`; `active` bleibt `false` |
+| `src/paths.rs` | `Programs::for_os`: macOS `Contents/Resources/llama-server/llama-server`, Worker und Wächter in `Contents/MacOS`; Feld `watchdog` |
+| `src/wiring.rs` | `generator_config` setzt den Wächter (Vorschlag V1 aus `docs/pruefung/kb-llm.md`) |
+| `tests/bundle.rs`, Tests in `src/paths.rs`, `tests/wiring.rs` | siehe Gegenproben |
+| `../.github/workflows/release-macos.yml` | Release-Workflow, nur Tag `v*` und von Hand; nicht ausgelöst |
+| `../.github/workflows/ci.yml` | Prüfung auf `docling-pdf`: ein anderer Fehler von `cargo tree` ist rot (H11); sonst unverändert, keine Mehrzeit |
+| `../README.md` (neu), `README.md` | Gatekeeper-Hinweis (B15, O43-mac), Handbuch macOS |
+
+### Lokale Probe (DMG nach dem Merge von B13)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Bau `app/bundle/build-macos.sh` | grün; alle Prüfungen des Skripts bestanden |
+| DMG | `RagOxide_0.1.0_aarch64.dmg`, 120.901.595 Byte (115,3 MiB), LZFSE; Inhalt: `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` |
+| Größe der App (O22-mac) | 302 MB entpackt: `ragoxide` 228 MB, `kb-parse-worker` 43 MB, `kb-llm-watchdog` 0,6 MB, `llama-server/` 30 MB, Hinweisdatei 1 MB. **Über dem Zielwert 150 MB**; der größte Teil ist `__text` der App (176 MB: LanceDB/DataFusion, ONNX Runtime statisch, WebKit-Anbindung) |
+| Inhalt (O23-mac) | 19 Dateien, Liste mit SHA-256 in `target/macos-bundle/app-files.sha256` (Artefakt des Workflows); kein `.dSYM`, kein `kb-llm-fake-server`, keine Modelle, keine Testdaten |
+| Dateien von `llama-server` | alle elf mit SHA-256 gleich `models.toml` (Bibliotheken unter dem Ladenamen, z. B. `libggml.1.dylib` = `libggml.1.0.0.dylib`), dazu `LICENSE` des Archivs; `llama-server --version` aus dem Bundle: build 12359 |
+| Start aus dem gemounteten DMG | eigenes `HOME`/`TMPDIR` im Scratchpad: `start, version 0.1.0`, `ready after 187 ms`; Beenden nur der eigenen PID über `NSRunningApplication.terminate`: `shutdown done after 0 ms`, Ausgangscode 0 |
+| Programme im Bundle (`tests/bundle.rs` mit `RAGOXIDE_TEST_APP_BUNDLE` auf das gemountete DMG) | Worker aus `Contents/MacOS` wandelt eine Markdown-Datei; Wächter aus `Contents/MacOS` startet `llama-server` aus `Contents/Resources/llama-server` (`--version`, Code 0). Pfade aus `Programs::for_os`, wie die App sie nimmt |
+| Abhängigkeiten (O25-mac) | `otool -L`: App, Worker, Wächter nur `/System/Library/Frameworks` und `/usr/lib`, kein `LC_RPATH`; `llama-server` und Bibliotheken nur `@rpath/…` (im Ordner, `LC_RPATH` `@loader_path`) und System |
+| Architektur, Mindestversion | `lipo -archs` = `arm64` für jede Programmdatei; `minos` 14.0 (App, Worker, Wächter), 13.3 (llama.cpp); `LSMinimumSystemVersion` 14.0; `CFBundleShortVersionString` = `CFBundleVersion` = 0.1.0 = Workspace = Name des DMG (O29-mac) |
+| Signatur (O30-mac) | `codesign -dv`: `Signature=adhoc`, `flags=0x10002(adhoc,runtime)` für App, Worker, Wächter; `llama-server` und Bibliotheken behalten die Linker-Signatur des Archivs (`adhoc,linker-signed`, Bytes unverändert). `codesign --verify --deep --strict --verbose=2`: „valid on disk“, „satisfies its Designated Requirement“. Ohne Developer-ID keine Notarisierung (ADR 0302) |
+| `spctl -a -vv` / `spctl --assess --type execute` | `rejected` (erwartet; ohne Quarantäne-Kennzeichen, das DMG ist lokal gebaut). Die Probe mit Browser-Download ist O31-mac (B14) |
+| Aufräumen | App beendet, DMG ausgehängt, keine eigenen Prozesse (`pgrep` auf `ragoxide`, Worker, Wächter, `llama-server` leer). Den Datenordner `~/Library/Application Support/dev.kerker.ragoxide`, den die erste Probe vor dem Hinweis des Koordinators im echten `HOME` angelegt hatte, habe ich gelöscht (er bestand vorher nicht, enthielt nur die eigenen Einträge) |
+
+Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`, `ready after 309 ms`. Beim Beenden über Apple Event panikte die App (`panic at app/src/lib.rs:203`, Zeitgeber außerhalb der Laufzeit); das behebt B13, nach dem Merge endet sie sauber. In diese Probe griff ein Prüfer von B13 ein (`open`/`terminate` auf dieselbe Kennung, 13:07 bis 13:08); deshalb gilt nur die Probe oben.
+
+### Gegenproben
+
+| Nr. | Mutation | Ergebnis |
+|---|---|---|
+| G1 | `Programs::for_os("macos")` sucht `llama-server` neben der Programmdatei (alter Stand) | rot: `programs_on_macos_lie_in_the_app_bundle`, `the_release_configuration_puts_the_programs_where_the_app_looks`, `the_programs_of_a_built_app_run_from_the_bundle` |
+| G2 | `generator_config` setzt den Wächter nicht | rot: `the_answer_model_runs_under_the_watchdog_of_the_package` |
+| G3 | ein Byte mehr im geladenen Archiv | Bau bricht ab: „… does not match models.toml: 16907812 bytes, SHA-256 4e53…; expected 16907811 bytes, 82b0…“ |
+| G4 | Ordner `llama-server` ohne `libmtmd.1.dylib` (Prüfschleife des Skripts) | Abbruch: „llama-server needs @rpath/libmtmd.1.dylib, which is not in the folder“ |
+| G5 | `kb-llm-watchdog` aus `externalBin` entfernt | rot: `the_release_configuration_puts_the_programs_where_the_app_looks` |
+
+### Entscheidungen im Bau
+
+- **DMG mit `hdiutil`, nicht mit dem DMG-Ziel von Tauri:** Tauris `DmgConfig` kennt keine weiteren Dateien; F-O12-mac verlangt `LICENSE.md` im DMG. Außerdem richtet Tauri das Fenster per AppleScript über Finder ein (Rückfrage zur Automatisierung, Fehlerquelle in der CI). Tauri baut nur die `.app` (`targets` `app`). Folge: kein Hintergrundbild, kein vorgegebenes Fensterlayout.
+- **Bibliotheken unter dem Ladenamen statt symbolischer Links:** `llama-server` lädt `@rpath/libggml.1.dylib` usw.; das Archiv löst das über Links. Im Bundle liegt jede Bibliothek einmal als gewöhnliche Datei unter dem Namen aus `otool -D`. Keine Änderung an den Mach-O-Dateien (`install_name_tool`), damit Bytes und Linker-Signatur gleich `models.toml` bleiben.
+- **Bundle-Einstellungen in einer eigenen Datei:** `tauri.macos.conf.json` würde auch `cargo build` auf dem Mac lesen, und `tauri-build` bräche ohne vorherigen Lauf des Skripts an den fehlenden Ressourcen ab. Deshalb `bundle/tauri.macos-release.json` mit `--config`; `tauri.conf.json` hält nur Ziel, Mindestversion und Signatur (F-O11-mac).
+- **Kein LTO:** Thin-LTO bricht beim Linken der App ab (`___isPlatformVersionAtLeast` aus `host_utils.mm.o`/`model.mm.o` von ONNX Runtime fehlt); mit `libclang_rt.osx.a` von Hand gelinkt baut es, ist aber größer (247,6 MB statt 240,5 MB). `STRIP=symbols` nicht für Build-Skripte und Proc-Macros (`CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false`): gestrippt findet rustc die Proc-Macro-Bibliotheken nicht mehr („can't find crate for `rustversion`“).
+- **Hardened Runtime** (Standard von Tauri) bleibt an; die App lädt keine Bibliotheken außerhalb des Systems, `llama-server` ist ein eigener Prozess mit eigener Signatur.
+- **Hinweisdatei:** eine Textdatei `THIRD-PARTY-NOTICES.txt` (1,06 MB, 685 Crates). Rust über `cargo about` je Bauaufruf (App, Worker, Wächter; Ziel `aarch64-apple-darwin`, ohne Dev- und Build-Abhängigkeiten). Die Texte von ONNX Runtime liegen im Repo (`LICENSE`, `ThirdPartyNotices.txt` vom Tag `v1.31.0`, Commit 402979a wie in `models.toml`), weil `ort` sie nicht mitbringt. CDLA-Permissive-2.0 kommt im Graphen für macOS nicht vor (nur `webpki-roots` außerhalb des Ziels), daher kein solcher Text. Die Lizenzen von `qcms`/`quickjs` aus `pdfjs-dist/wasm` sind nicht aufgenommen: Das Bundle enthält diese Dateien nicht (nur die beiden Ersatzdecoder).
+- **Release-Profil:** Umgebungsvariablen nach F-O11 (`LTO=false`, `STRIP=symbols`, `CODEGEN_UNITS=16`, `OPT_LEVEL=3`), `MACOSX_DEPLOYMENT_TARGET` aus `tauri.conf.json` auch für Worker und Wächter.
+- **Release-Workflow:** Bau auf `macos-latest`, Entwurf eines Release mit `gh` in einem eigenen Job auf `ubuntu-latest` nur bei Tag. Nicht ausgelöst; `workflow_dispatch` erscheint erst, wenn die Datei auf `main` liegt.
+
+### Kriterien (Stand des Baus, Bewertung durch die Prüfung)
+
+| Kriterium | Stand |
+|---|---|
+| F-O7-mac | gebaut; Wächter zusätzlich im Bundle (ADR 0303, V1); `ragoxide-mcp` erst in Stufe 2 |
+| F-O11-mac | gebaut; Workflow nicht gelaufen (O41-mac offen) |
+| F-O12-mac, O33-mac | gebaut; Abgleich gegen `pnpm licenses list --prod` und `cargo about` im Skript, nicht gegen `cargo metadata` von Hand |
+| O21-mac | DMG mit App und Verweis auf `/Applications`, `arm64`; Installation in der Umgebung nach F-O13-mac ist B14 |
+| O22-mac | gemessen, 302 MB entpackt, 115 MiB DMG: über 150 MB |
+| O23-mac, O25-mac, O29-mac, O30-mac | erfüllt nach Probe oben; Start der drei Programme in der Umgebung nach F-O13-mac ist B14 |
+| O31-mac | B14 |
+| O41-mac | Release-Workflow nicht ausgelöst (Auftrag); bestehende CI auf `macos-latest` ist B1 |
+| O43-mac | Gatekeeper, Installation, Aktualisieren, Entfernen, Datenort, FileVault, Bau und Signatur in `README.md`; Smoke-Test fehlt (B14) |
+| O12-mac | `cargo tree -p ragoxide-app -e normal -i docling-pdf` leer, auch im Skript; Programmdatei ohne docling.rs |
+
+### Prüfläufe (lokal, nach dem Merge von B13)
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`, dazu `--all-features` (mit `mock-backend`) und `-p ragoxide-app` allein | Exit 0 |
+| `cargo test --workspace --locked --no-fail-fast` (Ersatzserver und Worker gesetzt) | 1081 grün, 0 rot, 4 ignoriert; vor dem Merge 1075 grün |
+| `cargo test -p ragoxide-app --test bundle` mit `RAGOXIDE_TEST_APP_BUNDLE` auf das gemountete DMG | 4 grün |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories, bans, licenses, sources ok |
+| `ui`: `pnpm lint`, `pnpm check`, `pnpm test` | Exit 0; 0 Fehler, 0 Warnungen; 466 Tests grün (`ui` unverändert) |
+
+### Offen und Hinweise
+
+- **O22-mac über Zielwert:** 302 MB statt 150 MB. Hebel: Fat-LTO (nicht versucht; Thin-LTO brachte nichts), `opt-level = "s"`, Funktionen von LanceDB/DataFusion abschalten, ONNX Runtime ohne CoreML. Entscheidung des Inhabers nötig (ADR 0253 gilt für Windows mit WebView2).
+- Die Daten der Web-Ansicht liegen unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide` (F-O6-mac; Ordner nach dem Start vorhanden).
+- Die Hinweise zum Release (Text des Entwurfs) legt der Workflow leer an; der Inhaber übernimmt den Abschnitt zu Gatekeeper aus `README.md`.
+- Lokal braucht das Skript pnpm 12; im Worktree löste `pnpm` auf 9.15.9 auf (mise), deshalb `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh`.
+- `cargo-about` 0.9.3 lokal installiert (`cargo install cargo-about --locked --features cli`).
+
+## Vorschläge für docs/todo.md (nicht committet)
 
 - F-O9-mac in der Abnahme berichtigen: Unter macOS kommt die Aufforderung zum Beenden als `RunEvent::Exit` ohne `ExitRequested` an.
 - Sichtprüfung durch den Inhaber oder die Prüfung: ⌘C/⌘V/⌘X/⌘A/⌘Z in Eingabefeld und markierter Antwort, ⌘Q und Schließen des letzten Fensters per Klick, Fenster nach zweitem Start vorn, einmal echtes Abmelden (O17-mac).
@@ -263,7 +357,7 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 
 - Briefing gegen `main`: H ist fertig (Briefing: „H hat noch nicht begonnen“); siehe Entscheidungen.
 - `docs/todo.md` und F-O3 sprechen von rund 180 MB für die feste WebView2-Laufzeit; das Archiv der Fassung 159.0.4402.78 (x64, 2026-12-21) hat 437 MB (nur geladen, vor dem Richtungswechsel). Für ADR 0253 relevant, wenn Windows wieder dran ist.
-- F-O7-mac legt `llama-server` nach `Contents/Resources/llama-server/`; die App sucht ihn heute neben der Programmdatei (`paths::Programs`). Anpassen mit dem ADR zur macOS-Paketierung.
+- F-O7-mac legt `llama-server` nach `Contents/Resources/llama-server/`; seit Nacharbeit B12 sucht die App ihn dort (`paths::Programs::for_os`).
 - F-O9-mac und Frage M9: Die App endet beim Schließen des letzten Fensters auch auf macOS (Standard von Tauri, kein `prevent_exit`), entspricht ADR 0310 (vorgeschlagen).
 - F-O9-mac nimmt an, die Aufforderung zum Beenden komme als `RunEvent::ExitRequested`; tatsächlich kommt nur `RunEvent::Exit` (Nacharbeit B13).
 - O53-mac (Menü): mit B13 gebaut (`menu.rs`).
