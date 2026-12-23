@@ -184,40 +184,53 @@ async fn wait_for(embedder: &OnnxEmbedder, condition: impl Fn(&OnnxEmbedder) -> 
 /// of a running `embed_documents`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn c28_a_query_runs_before_the_remaining_chunks() {
-    let embedder = tiny_embedder(1);
-    let documents = {
-        let embedder = embedder.clone();
-        tokio::spawn(async move {
-            embedder
-                .embed_documents(&sample_chunks(50), CancellationToken::new())
-                .await
-        })
-    };
-    wait_for(&embedder, |e| e.runs_started() >= 2).await;
-    let hold = embedder.hold_runs();
-    let before = embedder.runs_started();
-    let query = {
-        let embedder = embedder.clone();
-        tokio::spawn(async move { embedder.embed_query("Würde").await })
-    };
-    wait_for(&embedder, |e| e.waiting_runs() == (1, 1)).await;
-    drop(hold);
-    query.await.unwrap().unwrap();
-    let vectors = documents.await.unwrap().unwrap();
-    assert_eq!(vectors.len(), 50);
-    let log = embedder.run_log();
-    let (number, _) = log
-        .iter()
-        .find(|(_, kind)| *kind == RunKind::Query)
-        .copied()
-        .unwrap();
-    assert_eq!(number, before, "the query is the next run");
-    assert_eq!(
-        log.iter()
-            .filter(|(_, kind)| *kind == RunKind::Document)
-            .count(),
-        50
-    );
+    // The query must come while chunks of the call are still due. Under load this task
+    // may look only after the call has embedded all 50 chunks; such a round shows
+    // nothing about the order and is run again with a new embedder.
+    for round in 1..=20 {
+        let embedder = tiny_embedder(1);
+        let documents = {
+            let embedder = embedder.clone();
+            tokio::spawn(async move {
+                embedder
+                    .embed_documents(&sample_chunks(50), CancellationToken::new())
+                    .await
+            })
+        };
+        wait_for(&embedder, |e| e.runs_started() >= 2).await;
+        let hold = embedder.hold_runs();
+        let before = embedder.runs_started();
+        if before >= 50 {
+            drop(hold);
+            assert_eq!(documents.await.unwrap().unwrap().len(), 50);
+            eprintln!("C28: round {round} ended before the query");
+            continue;
+        }
+        let query = {
+            let embedder = embedder.clone();
+            tokio::spawn(async move { embedder.embed_query("Würde").await })
+        };
+        wait_for(&embedder, |e| e.waiting_runs() == (1, 1)).await;
+        drop(hold);
+        query.await.unwrap().unwrap();
+        let vectors = documents.await.unwrap().unwrap();
+        assert_eq!(vectors.len(), 50);
+        let log = embedder.run_log();
+        let (number, _) = log
+            .iter()
+            .find(|(_, kind)| *kind == RunKind::Query)
+            .copied()
+            .unwrap();
+        assert_eq!(number, before, "the query is the next run");
+        assert_eq!(
+            log.iter()
+                .filter(|(_, kind)| *kind == RunKind::Document)
+                .count(),
+            50
+        );
+        return;
+    }
+    panic!("the call always ended before the query");
 }
 
 /// C28: two `embed_documents` wait, then a query comes: it runs next, before the waiting
