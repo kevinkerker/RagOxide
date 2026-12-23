@@ -1,1 +1,4 @@
 2010-06-11 : Igor Pavlov : Public domain
+
+The code is based on public domain code from Wei Dai's Crypto++ library (comment in
+vendor/hash/sha256/sha256.c).

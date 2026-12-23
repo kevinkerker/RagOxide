@@ -1,0 +1,5 @@
+JPEG decoder in stb_image (vendor/stb/stb_image.h): "quality integer IDCT derived from
+IJG's 'slow'" and "derived from jidctint -- DCT_ISLOW". As asked by the Independent
+JPEG Group for software based on its work:
+
+This software is based in part on the work of the Independent JPEG Group.

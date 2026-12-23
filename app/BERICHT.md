@@ -195,19 +195,19 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, Bau nach dem vierten Durchgang; Größe in Byte):
+Dateien der `.app` (O23-mac, Bau nach dem fünften Durchgang; Größe in Byte):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 3644 | `82eeddd71dbcf96adda440281405f940ee9b96bbe2bdebed030340819ccd2fcb` |
+| `Contents/_CodeSignature/CodeResources` | 3644 | `f7893ade2cbb818db767f359388c969850be10e3056f353c64c3f46d2960e96f` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239146432 | `c15cbcd8b6a6f1761e530f028d3948d061090d9bbf3b4d5c61942c51b0110eef` |
+| `Contents/MacOS/ragoxide` | 239146432 | `e87cb7a980be4a6b49775bb45a43a3d5d5303c912f269eab1291f77ac7f6925a` |
 | `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
 | `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee` |
-| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1088864 | `545ad7eabf16d765dccae9dd2d7f3b8f90cc0fe2146721c74e6c59fc675f7341` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118153 | `677ea1cc8498c1ee72dbb72e6d3e6f169c3e9e7e5648883cebc5cf1a8070e017` |
 
 `llama-server/` enthält seit ADR 0315 nur noch das selbst gebaute `llama-server` und die `LICENSE` von llama.cpp. `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `llama-server`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur, Bau); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
 
@@ -265,6 +265,579 @@ Gegenproben: G7 ein Byte mehr im Quellarchiv → „… does not match models.to
 Prüfbefehle: `cargo fmt --all --check` Exit 0; `cargo clippy` (Workspace, `--all-features`) Exit 0; `cargo doc` mit `-D warnings` Exit 0; `cargo deny check` ok; `cargo test --workspace --locked --no-fail-fast` 1115 grün, 0 rot, 4 ignoriert.
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): DMG 114.631.176 Byte, SHA-256 `e47fc152…59cf9d325`; Hinweisdatei 1.088.864 Byte, `545ad7ea…675f7341`; `llama-server` 20.236.848 Byte. Start aus dem gemounteten DMG `ready after 195 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 5 grün; in der Hinweisdatei je mindestens ein Treffer für „Arm Limited“, „Secret Labs“ (Pillow), „pi6am“, „UNICODE LICENSE V3“, „whisper.cpp“; DMG ausgehängt, PID beendet. Entpackte App 305.803.846 Byte.
+
+### Nacharbeit nach dem fünften Durchgang (B12 FAIL e9272ae)
+
+Abschließende, mechanische Suche statt Stichworten von Hand.
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| Skript | `bundle/scan-llama-notices.sh` | Liest den fertigen Bau in `target/llama-server-build/`: jede Quelle aus `ninja -t commands llama-server`, jeder Header aus den Abhängigkeitsdateien (`ninja -t deps`, ohne SDK und Toolchain, **mit `vendor/`**) und die Metal-Quellen. Sucht (ohne Groß-/Kleinschreibung) `copyright`, `©`, `(c) <Jahr>`, `SPDX-FileCopyrightText`, `SPDX-License-Identifier`, `ref:`, „adapted from/by“, „ported from“, „based on“, „derived from“, „copied from“, „borrowed from“, „inspired by“, „taken from“, `licen[cs]e`. Ausgabe sortiert als TSV (Datei, Zeile, Text), also wiederholbar und vergleichbar |
+| Ergebnis | 549 Treffer | Text im Code, kein Herkunftsvermerk 175; aufgenommen 161; Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code 112; Methode/Referenz 58; nicht gelinkt 20; Bezeichner im Code 18; Methode 4; nicht übersetzt 1 (Einordnung je Zeile unten) |
+| Neu aufgenommen | | **FP16** (`ggml-impl.h` Z. 383 „ref: https://github.com/Maratyszcza/FP16“, Umwandlung FP16/FP32 inline in jeder Rechenroutine): `fp16.LICENSE` (MIT, Facebook, Georgia Tech, Google; LICENSE des Repos, Commit ba1d31f). **Teile in nlohmann/json** (`nlohmann-json-parts.LICENSE`): UTF-8-Decoder von Björn Hoehrmann (MIT), Grisu2 von Florian Loitsch (MIT), Hedley von Evan Nemerson (im Kopf als MIT gekennzeichnet; Text von Hedley CC0-1.0, COPYING Commit 24576ef), `integer_sequence` aus Abseil (Apache-2.0, LICENSE am genannten Commit 10cb35e), `priority_tag`/`static_const` aus range-v3 (BSL-1.0, LICENSE.txt Commit 7ed3da0), `is_complete_type` von Xiang Fan (mit Zustimmung laut Vermerk). **Teile in miniaudio** (`miniaudio-parts.LICENSE`): Pink Noise nach Tonic und MurmurHash3 (beide public domain), die eingebauten dr_libs desselben Autors. **IJG** (`ijg.LICENSE`): IDCT in stb_image „derived from IJG's jidctint“, mit dem von der IJG verlangten Satz. SHA-256: Vermerk zu Crypto++ (public domain) ergänzt |
+| Nicht gelinkt bzw. nicht übersetzt | mit Beleg | xxHash (`vendor/hash/xxhash`, 20 Treffer): in der statischen Bibliothek, aber `nm` 0 × `XXH`. `exp_ps_sve` aus OpenVINO (`vec.h` Z. 1109): nur mit `__ARM_FEATURE_SVE`, keine SVE-Schalter im Bau, `nm` 0 × `exp_ps_sve` |
+| Methode/Referenz | eingeordnet | Verweise auf Spezifikationen (Metal, OCP, RIFF, WebP), Paper (arXiv), Referenzimplementierungen von Modellen (transformers, gemma_pytorch, mamba, segment-anything, mlx, whisper) und Konfigurationen auf Hugging Face, an denen Verhalten oder Formeln nachgebaut sind; kein übernommener Code. Der Verweis auf text-generation-webui (`server-schema.cpp` Z. 243) betrifft nur das Format einer Parameterliste |
+
+Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): `llama-server` unverändert (`37f89f9a…2582dee`); DMG 114.659.251 Byte, SHA-256 `8efdb8ec…e7564e`; Hinweisdatei 1.118.153 Byte, `677ea1cc…8070e017`; entpackte App 305.833.135 Byte. Start aus dem gemounteten DMG `ready after 187 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 5 grün; in der Hinweisdatei je mindestens ein Treffer für FP16 (Georgia Institute), Hoehrmann, Loitsch, Evan Nemerson, Abseil, range-v3, Xiang Fan, Tonic, MurmurHash3, Independent JPEG Group, Crypto++; DMG ausgehängt, PID beendet.
+
+Prüfbefehle: `cargo fmt --all --check` Exit 0; `cargo clippy --workspace --all-targets --all-features` Exit 0; `cargo deny check` ok; `cargo test -p ragoxide-app` 47 grün; Rust-Code seit dem vierten Durchgang unverändert (dort Workspace 1115 grün); `scan-llama-notices.sh` zweimal gelaufen, gleiche 549 Zeilen.
+
+<details>
+<summary>Alle 549 Treffer mit Einordnung (Ausgabe von <code>app/bundle/scan-llama-notices.sh</code>)</summary>
+
+| Datei | Zeile | Text | Einordnung |
+|---|---|---|---|
+| `common/arg.cpp` | 164 | const static int n_char_per_line_help = 70; // TODO: detect this based on current console | Text im Code, kein Herkunftsvermerk |
+| `common/arg.cpp` | 3795 | "set custom jinja chat template (default: template taken from model's metadata)\n" | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/arg.cpp` | 3807 | "set custom jinja chat template file (default: template taken from model's metadata)\n" | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/base64.hpp` | 9 | In jurisdictions that recognize copyright laws, the author or authors | aufgenommen: base64.hpp |
+| `common/base64.hpp` | 10 | of this software dedicate any and all copyright interest in the | aufgenommen: base64.hpp |
+| `common/base64.hpp` | 15 | software under copyright law. | aufgenommen: base64.hpp |
+| `common/base64.hpp` | 25 | For more information, please refer to <http://unlicense.org> | aufgenommen: base64.hpp |
+| `common/chat-auto-parser-generator.cpp` | 83 | // Set grammar triggers based on tool section markers (fall back to per-call markers) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser-generator.cpp` | 298 | // Build call_id parser based on position (if supported) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser-generator.cpp` | 418 | // Build call_id parser based on position (if supported) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser.h` | 84 | // Reasoning handling mode (derived from R1-R3 comparisons) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser.h` | 104 | // Content wrapping mode (derived from C1 comparison) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser.h` | 147 | // Tool call format classification (derived from T1-T5, A1-A3 comparisons) | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser.h` | 318 | // Extract tool calling 'haystack' for further analysis and delegate further analysis based on format | Text im Code, kein Herkunftsvermerk |
+| `common/chat-auto-parser.h` | 321 | // Analyze format based on position of function and argument name in needle | Text im Code, kein Herkunftsvermerk |
+| `common/chat-peg-parser.cpp` | 940 | // Dispatch to the appropriate builder based on the JSON layout mode | Text im Code, kein Herkunftsvermerk |
+| `common/chat.cpp` | 397 | " (ref: https://github.com/ggml-org/llama.cpp/issues/8367)"); | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/chat.cpp` | 432 | "Expected 'content' or 'tool_calls' (ref: https://github.com/ggml-org/llama.cpp/issues/8367 & " | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/chat.cpp` | 948 | // Ref: https://github.com/ggml-org/llama.cpp/pull/15230#issuecomment-3173959633 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/chat.cpp` | 959 | // Ref: https://github.com/ggml-org/llama.cpp/pull/17713#issuecomment-3631342664 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/chat.cpp` | 1526 | // Resolve based on message content | Text im Code, kein Herkunftsvermerk |
+| `common/chat.h` | 346 | // should be derived from common_chat_params | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/common.h` | 183 | COMMON_SPECULATIVE_TYPE_NGRAM_SIMPLE,  // simple self-speculative decoding based on n-grams | Text im Code, kein Herkunftsvermerk |
+| `common/common.h` | 293 | // these are populated by the server/CLI based on chat template params | Text im Code, kein Herkunftsvermerk |
+| `common/common.h` | 962 | // Auto-detect if colors can be enabled based on terminal and environment | Text im Code, kein Herkunftsvermerk |
+| `common/hf-cache.h` | 7 | // Ref: https://huggingface.co/docs/hub/local-cache.md | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `common/jinja/lexer.cpp` | 140 | // options set dynamically based on current/last block | Text im Code, kein Herkunftsvermerk |
+| `common/json-schema-to-grammar.cpp` | 951 | case common_chat_schema::KIND_REF: | Bezeichner im Code |
+| `common/json-schema.cpp` | 417 | case common_chat_schema::KIND_REF: { | Bezeichner im Code |
+| `common/json-schema.cpp` | 465 | case common_chat_schema::KIND_REF: { | Bezeichner im Code |
+| `common/json-schema.cpp` | 510 | case KIND_REF:     return "ref"; | Bezeichner im Code |
+| `common/ngram-cache.h` | 81 | // nc_context:         ngram cache based on current context. | Text im Code, kein Herkunftsvermerk |
+| `common/ngram-cache.h` | 82 | // nc_dynamic:         ngram cache based on previous user generations. | Text im Code, kein Herkunftsvermerk |
+| `common/ngram-map.h` | 12 | // ref: https://github.com/ggml-org/llama.cpp/pull/18471 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/ngram-mod.h` | 9 | // ref: https://github.com/ggml-org/llama.cpp/pull/19164 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/parsers/gemma4.cpp` | 91 | case common_chat_schema::KIND_REF:    return visit_ref(node.as<common_chat_schema_ref>()); | Bezeichner im Code |
+| `common/parsers/gemma4.cpp` | 104 | case common_chat_schema::KIND_REF: | Bezeichner im Code |
+| `common/parsers/kimi-k3.cpp` | 104 | // attribute. the type is taken from the tool schema instead, as it tells | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/peg-parser.cpp` | 1514 | // ref: https://github.com/ggml-org/llama.cpp/pull/24839 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/sampling.h` | 13 | //  - custom sampler logic based on the parameters | Text im Code, kein Herkunftsvermerk |
+| `common/speculative.cpp` | 321 | // ref: https://github.com/ggml-org/llama.cpp/pull/29385#discussion_r4124743243 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/speculative.cpp` | 1778 | // ref: https://github.com/ggml-org/llama.cpp/pull/24340/changes#r3413498544 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/speculative.cpp` | 1966 | // ref: https://github.com/ggml-org/llama.cpp/pull/24340#discussion_r3448031546 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `common/speculative.cpp` | 1978 | // ref: https://github.com/huggingface/transformers/blob/effde20942e3f82a1b97449f60b3a48c5ff96145/docs/source/en/model_doc/gemma4_assistant.md?plain=1#L36-L37 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `common/speculative.cpp` | 2917 | // Compute the implementations to use based on the config and their order of preference | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `common/speculative.h` | 26 | // return the max number of draft tokens based on the speculative parameters | Text im Code, kein Herkunftsvermerk |
+| `common/speculative.h` | 64 | // can be used to constraint the max draft based on the remaining context size | Text im Code, kein Herkunftsvermerk |
+| `ggml/include/ggml-backend.h` | 285 | // The backends are selected based on: | Text im Code, kein Herkunftsvermerk |
+| `ggml/include/ggml-backend.h` | 442 | // create a new meta device from "simple" devices, meta buffer type/buffer/backend is then derived from this: | Text im Code, kein Herkunftsvermerk |
+| `ggml/include/ggml-metal.h` | 51 | // ref: https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/include/ggml.h` | 67 | // ref: https://github.com/ggml-org/llama.cpp/pull/18628 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/include/ggml.h` | 1003 | // some backends may fallback to approximation based on Abramowitz and Stegun formula | Text im Code, kein Herkunftsvermerk |
+| `ggml/include/ggml.h` | 2195 | // Ref: https://github.com/CompVis/stable-diffusion/blob/main/ldm/modules/diffusionmodules/util.py#L151 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/include/ggml.h` | 2411 | // ref: https://github.com/ggml-org/llama.cpp/pull/19468#discussion_r2786394306 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/include/ggml.h` | 2634 | // this is useful for creating graphs that have constant topology but compute different things based on the input | Text im Code, kein Herkunftsvermerk |
+| `ggml/include/ggml.h` | 2635 | // ref: https://github.com/ggml-org/llama.cpp/pull/18550 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-backend-impl.h` | 52 | //       ref: https://github.com/ggml-org/llama.cpp/pull/30881#discussion_r4400299490 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-backend-impl.h` | 261 | // Optional: obtain a score for the backend based on the system configuration | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-backend-meta.cpp` | 1246 | //       ref: https://github.com/ggml-org/llama.cpp/pull/30217 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-backend.cpp` | 1245 | // ref: https://github.com/ggml-org/llama.cpp/pull/17617 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-backend.cpp` | 1337 | // returns the backend that should be used for the node based on the current locations | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-backend.cpp` | 1372 | // skip ROPE since the rope freqs tensor is too small to choose a backend based on it | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-backend.cpp` | 1375 | // skip FLASH_ATTN_EXT since the sinks tensor is too small to choose a based based on it | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-backend.cpp` | 1741 | // check if we should start a new split based on the sources of the current node | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-common.h` | 1125 | // ref: https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/amx/mmq.cpp` | 200 | // ref: https://www.intel.com/content/www/us/en/developer/articles/code-sample/ | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/arch-fallback.h` | 119 | // ref: https://github.com/ggml-org/llama.cpp/pull/14146#issuecomment-2972561679 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-cpu/ggml-cpu-impl.h` | 80 | // ref: https://github.com/ggml-org/llama.cpp/pull/5404 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-cpu/ggml-cpu.c` | 1292 | //       the code needs to be refactored to enable this (src1 is currently converted based on vec_dot_type alone) | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/ggml-cpu.c` | 1436 | // distribute the work across the inner or outer loop based on which one is larger | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/ggml-cpu.c` | 1446 | // distribute the thread work across the inner or outer loop based on which one is larger | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/ggml-cpu.c` | 1587 | //       the code needs to be refactored to enable this (src1 is currently converted based on vec_dot_type alone) | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/ggml-cpu.c` | 3221 | // Perhaps, we can adjust it dynamically based on load and things. | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/llamafile/sgemm.cpp` | 1 | // Copyright 2024 Mozilla Foundation | aufgenommen: tinyBLAS (llamafile) |
+| `ggml/src/ggml-cpu/llamafile/sgemm.cpp` | 7 | // distribute, sublicense, and/or sell copies of the Software, and to | aufgenommen: tinyBLAS (llamafile) |
+| `ggml/src/ggml-cpu/llamafile/sgemm.cpp` | 11 | // The above copyright notice and this permission notice shall be | aufgenommen: tinyBLAS (llamafile) |
+| `ggml/src/ggml-cpu/llamafile/sgemm.cpp` | 17 | // NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS | aufgenommen: tinyBLAS (llamafile) |
+| `ggml/src/ggml-cpu/ops.cpp` | 6081 | // YaRN algorithm based on LlamaYaRNScaledRotaryEmbedding.py from https://github.com/jquesnelle/yarn | aufgenommen: YaRN |
+| `ggml/src/ggml-cpu/ops.cpp` | 6082 | // MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng. | aufgenommen: YaRN |
+| `ggml/src/ggml-cpu/ops.cpp` | 6103 | // ref: https://github.com/jquesnelle/yarn/blob/master/scaled_rope/LlamaYaRNScaledRotaryEmbedding.py | aufgenommen: YaRN |
+| `ggml/src/ggml-cpu/ops.cpp` | 6120 | // ref: https://github.com/jquesnelle/yarn/blob/master/scaled_rope/LlamaYaRNScaledRotaryEmbedding.py | aufgenommen: YaRN |
+| `ggml/src/ggml-cpu/ops.cpp` | 8847 | // ref: https://arxiv.org/pdf/2112.05682.pdf | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/ops.cpp` | 9944 | // ref: https://github.com/state-spaces/mamba/blob/62db608da60f6fc790b8ed9f4b3225e95ca15fde/mamba_ssm/ops/triton/softplus.py#L16 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/ops.cpp` | 10041 | // ref: https://github.com/state-spaces/mamba/blob/62db608da60f6fc790b8ed9f4b3225e95ca15fde/mamba_ssm/ops/triton/softplus.py#L16 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/ops.cpp` | 10400 | // ref: https://github.com/facebookresearch/segment-anything/blob/main/segment_anything/modeling/image_encoder.py#L292-L322 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/ops.cpp` | 10455 | // ref: https://github.com/facebookresearch/segment-anything/blob/main/segment_anything/modeling/image_encoder.py#L357-L359 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-cpu/ops.h` | 10 | // diverged based on include order and undersized the work buffer. | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/ops.h` | 11 | // ref: https://github.com/ggml-org/llama.cpp/pull/28882 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-cpu/repack.cpp` | 1739 | // Calculate base offsets for Q2 unpacking based on SB | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/simd-mappings.h` | 182 | // we define a common set of C macros which map to specific intrinsics based on the current architecture | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/tiled/tiled-kernel.cpp` | 213 | // Different paths based on subblock size as it affects when/where we multiply in scales and apply mins | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/tiled/tiled.cpp` | 1098 | // distribute the work across the inner or outer loop based on which one is larger | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-cpu/vec.cpp` | 632 | // ref: https://github.com/ggml-org/llama.cpp/pull/15953#pullrequestreview-3310928344 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-cpu/vec.h` | 1106 | #error "ref: https://github.com/ggml-org/llama.cpp/pull/7154#issuecomment-2143844461" | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-cpu/vec.h` | 1109 | /* Below function was borrowed from the GitHub repository: | nicht übersetzt: nur mit `__ARM_FEATURE_SVE` (keine SVE-Schalter im Bau), `nm` 0 × `exp_ps_sve` |
+| `ggml/src/ggml-cpu/vec.h` | 1186 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-cpu/vec.h` | 1232 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-cpu/vec.h` | 1282 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-cpu/vec.h` | 1352 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-cpu/vec.h` | 1405 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-cpu/vec.h` | 1452 | // adapted from arm limited optimized routine | aufgenommen: Arm optimized-routines |
+| `ggml/src/ggml-impl.h` | 49 | // ref: https://stackoverflow.com/a/53923785/4039976 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-impl.h` | 383 | // ref: https://github.com/Maratyszcza/FP16 | aufgenommen: FP16 (Maratyszcza) |
+| `ggml/src/ggml-metal/ggml-metal-common.cpp` | 213 | // ref: https://github.com/ggml-org/llama.cpp/pull/15966 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-device.h` | 378 | // Metal buffer based on the host memory pointer | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-metal/ggml-metal-device.m` | 884 | // ref: https://developer.apple.com/documentation/metal/mtlcomputecommandencoder/setthreadgroupmemorylength(_:index:) | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-metal/ggml-metal-device.m` | 907 | // ref: https://github.com/ggml-org/llama.cpp/pull/15906 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-fusion.cpp` | 31 | std::vector<ggml_op> ops;     // non-empty op sequence, derived from ops_all | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 2792 | // TODO: determine the optimal parameters based on grid utilization | Text im Code, kein Herkunftsvermerk |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 2867 | // ref: https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf (Table 2.5) | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 2987 | // ref: https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf (Table 2.5) | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 3210 | // ref: https://github.com/ggml-org/llama.cpp/pull/27390 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 3216 | // ref: https://github.com/ggml-org/llama.cpp/pull/27390#issuecomment-5355152767 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-ops.cpp` | 3348 | // - ref: https://github.com/ggml-org/llama.cpp/pull/13435 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal-tuning.cpp` | 77 | // ref: https://github.com/ggml-org/llama.cpp/pull/27824 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/ggml-metal.cpp` | 1104 | // ref: https://github.com/ggml-org/llama.cpp/issues/20141#issuecomment-4272947703 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/fa_aux.metal` | 6 | // - ref: https://github.com/ggml-org/llama.cpp/pull/27390 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/fa_common.metal` | 17 | // ref: https://arxiv.org/pdf/2307.08691.pdf | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-metal/kernels/fa_tensor.metal` | 10 | // ref: https://arxiv.org/pdf/2307.08691.pdf | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `ggml/src/ggml-metal/kernels/mul_mm.metal` | 69 | // ref: https://github.com/ggml-org/llama.cpp/pull/27064 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/mul_mm.metal` | 138 | // ref: https://github.com/ggml-org/llama.cpp/pull/28748 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/mul_mv.metal` | 3196 | // ref: https://github.com/ggml-org/llama.cpp/pull/26980 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/rope.metal` | 11 | // YaRN algorithm based on LlamaYaRNScaledRotaryEmbedding.py from https://github.com/jquesnelle/yarn | aufgenommen: YaRN |
+| `ggml/src/ggml-metal/kernels/rope.metal` | 12 | // MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng. | aufgenommen: YaRN |
+| `ggml/src/ggml-metal/kernels/softmax.metal` | 76 | // ref: https://github.com/ggml-org/ggml/pull/621#discussion_r1425156335 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/softmax.metal` | 184 | // ref: https://github.com/ggml-org/ggml/pull/621#discussion_r1425156335 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/ssm.metal` | 6 | // ref: ggml.c:ggml_compute_forward_ssm_conv_f32 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `ggml/src/ggml-metal/kernels/ssm.metal` | 163 | // ref: ggml.c:ggml_compute_forward_ssm_scan_f32, Mamba-2 part | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 74 | LLAMA_VOCAB_TYPE_SPM    = 1, // LLaMA tokenizer based on byte-level BPE with byte fallback | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 75 | LLAMA_VOCAB_TYPE_BPE    = 2, // GPT-2 tokenizer based on byte-level BPE | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 76 | LLAMA_VOCAB_TYPE_WPM    = 3, // BERT tokenizer based on WordPiece | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 77 | LLAMA_VOCAB_TYPE_UGM    = 4, // T5 tokenizer based on Unigram | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 78 | LLAMA_VOCAB_TYPE_RWKV   = 5, // RWKV tokenizer based on greedy tokenization | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 79 | LLAMA_VOCAB_TYPE_PLAMO2 = 6, // PLaMo-2 tokenizer based on Aho-Corasick with dynamic programming | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 209 | LLAMA_LOAD_MODE_AUTO       = -1, // auto-detect based on device capabilities | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 384 | // ref: https://github.com/ggml-org/llama.cpp/pull/2054 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 415 | //       ref: https://github.com/ggml-org/llama.cpp/pull/13845#issuecomment-2924800573 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 418 | // ref: https://github.com/ggml-org/llama.cpp/pull/14363 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 565 | //       ref: https://github.com/ggml-org/llama.cpp/pull/17046#discussion_r2503085732 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 1112 | // TODO: deprecate in favor of llama_get_logits_ith() (ref: https://github.com/ggml-org/llama.cpp/pull/14853#issuecomment-3113143522) | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 1127 | // TODO: deprecate in favor of llama_get_embeddings_ith() (ref: https://github.com/ggml-org/llama.cpp/pull/14853#issuecomment-3113143522) | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `include/llama.h` | 1317 | /// Apply chat template. Inspired by hf apply_chat_template() on python. | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 1504 | /// @param eta The learning rate used to update 'mu' based on the error between the target and observed surprisal of the sampled word. A larger learning rate will cause 'mu' to be updated more quickly | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 1506 | /// @param mu Maximum cross-entropy. This value is initialized to be twice the target cross-entropy ('2 * tau') and is updated in the algorithm based on the error between the target and observed surpr | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 1517 | /// @param eta The learning rate used to update 'mu' based on the error between the target and observed surprisal of the sampled word. A larger learning rate will cause 'mu' to be updated more quickly | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 1518 | /// @param mu Maximum cross-entropy. This value is initialized to be twice the target cross-entropy ('2 * tau') and is updated in the algorithm based on the error between the target and observed surpr | Text im Code, kein Herkunftsvermerk |
+| `include/llama.h` | 1588 | /// ref: https://github.com/ggml-org/llama.cpp/pull/17927 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-adapter.cpp` | 301 | //       ref: https://github.com/ggml-org/llama.cpp/pull/12593#pullrequestreview-2718659948 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-adapter.h` | 52 | // get actual scale based on rank and alpha | Text im Code, kein Herkunftsvermerk |
+| `src/llama-arch.cpp` | 208 | { LLM_KV_GENERAL_LICENSE,                        "general.license"                       }, | Bezeichner im Code |
+| `src/llama-arch.cpp` | 1418 | // these models pick weights, routing or input meaning per ubatch based on token vs embd input | Text im Code, kein Herkunftsvermerk |
+| `src/llama-arch.h` | 212 | LLM_KV_GENERAL_LICENSE, | Bezeichner im Code |
+| `src/llama-batch.h` | 206 | // create the next ubatch based on the provided batch indices (idxs) and the number of sequence sets (n_seqs) | Text im Code, kein Herkunftsvermerk |
+| `src/llama-batch.h` | 219 | //       ref: https://github.com/ggml-org/llama.cpp/issues/13694#issuecomment-2983871762 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-chat.cpp` | 191 | // ref: https://huggingface.co/LGAI-EXAONE/EXAONE-3.0-7.8B-Instruct/discussions/8#66bae61b1893d14ee8ed85bb | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/llama-chat.cpp` | 248 | // Taken from the research: https://github.com/ggml-org/llama.cpp/issues/5527 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-chat.cpp` | 569 | // ref: https://huggingface.co/LGAI-EXAONE/EXAONE-3.0-7.8B-Instruct/discussions/8#66bae61b1893d14ee8ed85bb | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/llama-chat.cpp` | 821 | // OpenAI MoE (based on Harmony chat template) | Text im Code, kein Herkunftsvermerk |
+| `src/llama-context.cpp` | 276 | // ref: https://github.com/huggingface/transformers/blob/6d00f6b0a5679c36510f203e4226e36f517c3032/src/transformers/modeling_rope_utils.py#L336-L348 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/llama-context.cpp` | 301 | // ref: https://github.com/ggml-org/llama.cpp/discussions/7416 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-context.cpp` | 408 | // ref: https://github.com/ggml-org/llama.cpp/pull/17046#discussion_r2503085732 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-context.cpp` | 1964 | //       ref: https://github.com/ggml-org/llama.cpp/pull/12181#issuecomment-2730451223 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-context.cpp` | 2747 | // copied from the backend for each output row. | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-context.cpp` | 3209 | // the experts in the MoE cache are copied from device memory, the others are uploaded | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-ext.h` | 73 | // Returns true if this tensor should be quantized (based on name, dims, params). | Text im Code, kein Herkunftsvermerk |
+| `src/llama-grammar.cpp` | 263 | case LLAMA_GRETYPE_RULE_REF:       fprintf(file, "RULE_REF");       break; | Bezeichner im Code |
+| `src/llama-grammar.cpp` | 275 | case LLAMA_GRETYPE_RULE_REF: | Bezeichner im Code |
+| `src/llama-grammar.cpp` | 323 | case LLAMA_GRETYPE_RULE_REF: | Bezeichner im Code |
+| `src/llama-grammar.cpp` | 904 | case LLAMA_GRETYPE_RULE_REF: { | Bezeichner im Code |
+| `src/llama-graph.cpp` | 1737 | // ref: https://github.com/ggml-org/llama.cpp/pull/26223 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.cpp` | 2587 | //       ref: https://github.com/ggml-org/llama.cpp/pull/30656#issuecomment-6269597922 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.cpp` | 2645 | // value is correct). ref: https://github.com/ggml-org/llama.cpp/pull/14753 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.cpp` | 2827 | // select one of the 3 inputs, based on the batch contents | Text im Code, kein Herkunftsvermerk |
+| `src/llama-graph.cpp` | 2828 | // ref: https://github.com/ggml-org/llama.cpp/pull/18550 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.cpp` | 2897 | // ref: https://github.com/ggml-org/llama.cpp/pull/18599 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.cpp` | 2954 | //       ref: https://github.com/ggml-org/llama.cpp/pull/14275#issuecomment-2987424471 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.h` | 89 | //       ref: https://github.com/ggml-org/llama.cpp/pull/11213#discussion_r1969892524 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.h` | 401 | // ref: https://github.com/ggml-org/llama.cpp/pull/19067 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-graph.h` | 782 | //   these are used by the llama_context to extact the relevant data, based on the compute parameters | Text im Code, kein Herkunftsvermerk |
+| `src/llama-hparams.h` | 415 | // ref: https://github.com/ggml-org/llama.cpp/pull/8141 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache-dsa-iswa.cpp` | 57 | LLAMA_LOG_WARN("%s: using full-size SWA cache (ref: %s)\n", | Bezeichner im Code |
+| `src/llama-kv-cache-dsv4.cpp` | 1905 | //TODO: do not clear the kv-cache during 'seq_rm', ref: https://github.com/ggml-org/llama.cpp/pull/26490#discussion_r3798143663 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache-iswa.cpp` | 77 | LLAMA_LOG_WARN("%s: using full-size SWA cache (ref: %s)\n", | Bezeichner im Code |
+| `src/llama-kv-cache.cpp` | 335 | // ref: https://github.com/ggml-org/llama.cpp/pull/21038#issuecomment-4141323088 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache.cpp` | 343 | // ref: https://github.com/ggml-org/llama.cpp/pull/21038#issuecomment-4146397570 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache.cpp` | 1214 | //       ref: https://github.com/ggml-org/llama.cpp/pull/13746#issuecomment-2916057092 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache.cpp` | 1782 | // ref:  https://github.com/ggml-org/llama.cpp/pull/18842 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache.cpp` | 2127 | // ref: https://github.com/ggml-org/llama.cpp/pull/13870 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-kv-cache.h` | 213 | // store k_cur and v_cur in the cache based on the provided head location | Text im Code, kein Herkunftsvermerk |
+| `src/llama-kv-cache.h` | 432 | // store k_cur and v_cur in the cache based on the provided head location | Text im Code, kein Herkunftsvermerk |
+| `src/llama-memory-hybrid-idx.cpp` | 558 | // Derived from mem instead of being cached. | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-memory-recurrent.h` | 91 | int32_t   src  = -1; // used to know where states should be copied from | Text im Code, kein Herkunftsvermerk |
+| `src/llama-model-loader.cpp` | 646 | // ref: https://github.com/ggml-org/llama.cpp/pull/31185 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-model-loader.cpp` | 812 | // determine file type based on the number of tensors for each quantization and print meta data | Text im Code, kein Herkunftsvermerk |
+| `src/llama-model-saver.cpp` | 192 | // add_kv(LLM_KV_GENERAL_LICENSE,                   ???); | Bezeichner im Code |
+| `src/llama-model.cpp` | 2924 | // choose long/short freq factors based on the context size | Text im Code, kein Herkunftsvermerk |
+| `src/llama-moe-cache.cpp` | 374 | stats stats_copy;  // experts copied from the cache for large batches | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-moe-cache.cpp` | 870 | LLAMA_LOG_INFO("llama_moe_cache: large batches: %zu experts copied from the cache, %.2f MiB\n", stats_copy.hits, stats_copy.bytes/1024.0/1024.0); | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-quant.cpp` | 506 | // internal standard logic for selecting the target tensor type based on tensor category, ftype, and model arch | Text im Code, kein Herkunftsvermerk |
+| `src/llama-quant.cpp` | 813 | // get more optimal quantization type based on the tensor shape, layer, etc. | Text im Code, kein Herkunftsvermerk |
+| `src/llama-quant.cpp` | 832 | // if not manual - use the standard logic for choosing the quantization type based on the selected mixture | Text im Code, kein Herkunftsvermerk |
+| `src/llama-sampler.cpp` | 1941 | // Sort tokens based on the shifted_scores and their corresponding indices | Text im Code, kein Herkunftsvermerk |
+| `src/llama-sampler.cpp` | 3302 | // Ported from Koboldcpp, original PR: https://github.com/LostRuins/koboldcpp/pull/982 (Original author: pi6am) | aufgenommen: DRY-Sampler (Vermerk mit MIT-Freigabe) |
+| `src/llama-sampler.cpp` | 3366 | // Ported from Koboldcpp, original PR: https://github.com/LostRuins/koboldcpp/pull/982 (Original author: pi6am) | aufgenommen: DRY-Sampler (Vermerk mit MIT-Freigabe) |
+| `src/llama-sampler.cpp` | 3451 | // The code below is adapted from the public domain implementation by the same author here: | Methode (Z-Algorithmus, Vorlage public domain) |
+| `src/llama-sampler.cpp` | 3535 | // Step 4: Apply logit penalties based on the maximum repeat length for relevant tokens. | Text im Code, kein Herkunftsvermerk |
+| `src/llama-sampler.cpp` | 3721 | // ref: https://github.com/ggml-org/llama.cpp/pull/17927 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-vocab.cpp` | 244 | // adapted from https://github.com/cmp-nct/ggllm.cpp [MIT License] | aufgenommen: ggllm.cpp (BPE) |
+| `src/llama-vocab.cpp` | 523 | // Groups digits with leading 1-2 based on total length modulo 3 | Text im Code, kein Herkunftsvermerk |
+| `src/llama-vocab.cpp` | 721 | // fix for gemma 4, ref: https://github.com/ggml-org/llama.cpp/pull/21343 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-vocab.cpp` | 1055 | /* This implementation is based on SentencePiece optimized Viterbi algorithm for | Text im Code, kein Herkunftsvermerk |
+| `src/llama-vocab.cpp` | 3008 | // ref: https://github.com/ggml-org/llama.cpp/pull/21500 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-vocab.cpp` | 3063 | //       for now, we apply this workaround to find the tokens based on their text | Text im Code, kein Herkunftsvermerk |
+| `src/llama-vocab.cpp` | 3251 | // this is currently determined based on the token text, which is obviously not ideal | Text im Code, kein Herkunftsvermerk |
+| `src/llama-vocab.cpp` | 3252 | // ref: https://github.com/ggml-org/llama.cpp/issues/9606 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama-vocab.cpp` | 3655 | // ref: https://github.com/huggingface/tokenizers/blob/fdd26ba9a3f0c133427aab0423888cbde91362d7/tokenizers/src/tokenizer/mod.rs#L726 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/llama-vocab.cpp` | 4078 | // ref: https://github.com/ggml-org/llama.cpp/pull/7587#discussion_r1620983843 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama.cpp` | 262 | // ref: https://github.com/ggml-org/llama.cpp/pull/23897 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/llama.cpp` | 264 | // ref: https://github.com/ggml-org/llama.cpp/pull/23897#issuecomment-5264222997 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/clef.cpp` | 245 | // the backbone is copied from llama_model_qwen35::graph, without the memory module | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/clef.cpp` | 515 | // ref: JointSchemaHead in joint_schema_model.py of the model repo | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/deepseek4.cpp` | 62 | // ref: get_window_topk_idxs_visible in the reference impl | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/deepseek41.cpp` | 13 | // ref: deepseek-ai/DeepSeek-V4.1-Flash-1017 inference/model.py, engram.py | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/dots3note.cpp` | 6 | // note: code adapted from deepseek32.cpp (DSA indexer + absorbed MLA) and step35.cpp (head-wise output gate) | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/dream.cpp` | 54 | //copied from qwen2 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/gemma-embedding.cpp` | 117 | // ref: https://github.com/google/gemma_pytorch/blob/014acb7ac4563a5f77c76d7ff98f31b568c16508/gemma/model.py#L315 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/gemma2.cpp` | 24 | // ref: https://github.com/google/gemma_pytorch/blob/014acb7ac4563a5f77c76d7ff98f31b568c16508/gemma/config.py#L173 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/gemma3.cpp` | 28 | // ref: https://github.com/google/gemma_pytorch/blob/014acb7ac4563a5f77c76d7ff98f31b568c16508/gemma/config.py#L289 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/gemma3.cpp` | 132 | // ref: https://github.com/google/gemma_pytorch/blob/014acb7ac4563a5f77c76d7ff98f31b568c16508/gemma/model.py#L315 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/gemma4.cpp` | 30 | // ref: use_bidirectional_attention == "vision" in HF config | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/gemma4.cpp` | 167 | // ref: https://github.com/ggml-org/llama.cpp/pull/30160 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/gemma4.cpp` | 218 | //       ref: https://github.com/ggml-org/llama.cpp/pull/31356#discussion_r4455286628 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/glm4-moe.cpp` | 68 | // Check if this layer uses MoE or dense FFN based on n_layer_dense_lead | Text im Code, kein Herkunftsvermerk |
+| `src/models/limite.cpp` | 5 | // ref: https://github.com/paradigma-inc/limite-violetto | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/models/mistral3.cpp` | 58 | // optional ada rms norm (voxtral realtime), the hidden size is taken from the tensor itself | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/models.h` | 13 | // ref: https://github.com/ggml-org/llama.cpp/pull/28068 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `src/models/phi2.cpp` | 85 | // ref: https://github.com/ml-explore/mlx-examples/blob/08e862336ade809bc37d1035f94b359e7d1a5152/phi2/phi2.py#L64-L66 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `src/unicode.cpp` | 1116 | // AFMOE digit handling: splits digits with leading 1-2 based on total length modulo 3 | Text im Code, kein Herkunftsvermerk |
+| `src/unicode.cpp` | 1159 | // Split based on total length modulo 3 | Text im Code, kein Herkunftsvermerk |
+| `src/unicode.cpp` | 1534 | // ref: https://github.com/ggml-org/llama.cpp/pull/6920#issuecomment-2081479935 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/models/deepseek4v.cpp` | 16 | // ref: inference/vision.py and inference/image_processor.py in the HF repo | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/deepseekocr.cpp` | 3 | // Implementation based on approach suggested by Acly | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/deepseekocr.cpp` | 26 | // Implementation based on approach suggested by Acly | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/deepseekocr2.cpp` | 24 | // query based on numbers of image tokens (in SAM output) | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/glm4v.cpp` | 84 | // ref: https://github.com/huggingface/transformers/blob/40dc11cd3eb4126652aa41ef8272525affd4a636/src/transformers/models/glm4v/modeling_glm4v.py#L116-L130 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/granite-speech.cpp` | 16 | // Calculate projector input dimension based on feature layers | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/granite4-vision.cpp` | 274 | // ref: https://github.com/huggingface/transformers/blob/v5.0.0/src/transformers/models/llava_next/modeling_llava_next.py#L266 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/internvl.cpp` | 16 | // ref: https://github.com/ggml-org/llama.cpp/pull/13443#issuecomment-2869786188 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/models/internvl.cpp` | 59 | // ref: https://huggingface.co/OpenGVLab/InternVL3-8B-Instruct/blob/a34d3e4e129a5856abfd6aa6de79776484caa14e/modeling_internvl_chat.py#L79 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/llama4.cpp` | 36 | // ref: https://github.com/huggingface/transformers/blob/40a493c7ed4f19f08eadb0639cf26d49bfa5e180/src/transformers/models/llama4/modeling_llama4.py#L1312 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/llama4.cpp` | 37 | // ref: https://github.com/Blaizzy/mlx-vlm/blob/a57156aa87b33cca6e5ee6cfc14dd4ef8f611be6/mlx_vlm/models/llama4/vision.py#L441 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/models/llama4.cpp` | 53 | // based on Llama4VisionPixelShuffleMLP | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/llama4.cpp` | 79 | // based on Llama4VisionMLP2 (always uses GELU activation, no bias) | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/llava.cpp` | 11 | // Calculate the deepest feature layer based on hparams and projector type | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/models/pixtral.cpp` | 28 | // ref: https://github.com/huggingface/transformers/blob/7a3e208892c06a5e278144eaf38c8599a42f53e7/src/transformers/models/mistral3/modeling_mistral3.py#L67 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-audio.cpp` | 13 | // some of the code here is copied from whisper.cpp | aufgenommen: whisper.cpp |
+| `tools/mtmd/mtmd-audio.cpp` | 338 | // ref: https://github.com/openai/whisper/blob/main/whisper/audio.py#L110-L157 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-audio.cpp` | 1177 | void mtmd_audio_preprocessor_chatterbox_ref::initialize() { | Bezeichner im Code |
+| `tools/mtmd/mtmd-audio.cpp` | 1233 | bool mtmd_audio_preprocessor_chatterbox_ref::process(const float *                 samples, | Bezeichner im Code |
+| `tools/mtmd/mtmd-helper.cpp` | 308 | // RIFF ref: https://en.wikipedia.org/wiki/Resource_Interchange_File_Format | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-helper.cpp` | 309 | // WAV ref: https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/WAVE.html | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-helper.cpp` | 432 | // WEBP ref: https://developers.google.com/speed/webp/docs/riff_container | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-helper.h` | 71 | //   - audio files will be auto-detected based on magic bytes | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd-image.cpp` | 202 | // Adapted from https://github.com/python-pillow/Pillow/blob/main/src/libImaging/Resample.c | aufgenommen: Pillow |
+| `tools/mtmd/mtmd-image.cpp` | 1467 | // ref: grid_tokens() | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd-image.cpp` | 1476 | // ref: solve_resize_ratio() | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd-image.cpp` | 1510 | // ref: safe_resize() | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd-image.cpp` | 1523 | // ref: load_image() | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd-image.h` | 106 | * Selects the best resolution from a list of possible resolutions based on the original size. | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd-image.h` | 184 | // ref: inference/image_processor.py in the HF repo (DeepSeek-V4-Flash-Vision) | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-image.h` | 200 | // ref: inference/image_processor.py in the HF repo (DeepSeek-V4.1-Flash): plan_image_grid / load_image | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-image.h` | 248 | // ref: https://github.com/huggingface/transformers/blob/v5.1.0/src/transformers/models/lfm2_vl/image_processing_lfm2_vl_fast.py | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-image.h` | 278 | // ref: https://github.com/huggingface/transformers/blob/main/src/transformers/models/cohere2_vision/image_processing_cohere2_vision.py | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-image.h` | 311 | // ref: https://huggingface.co/stepfun-ai/Step3-VL-10B/blob/main/processing_step3.py | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-impl.h` | 815 | // MiniCPM-V 4.7: set on the overview entry, the decoder positions of all tiles are derived from it | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd-impl.h` | 910 | // ref: https://github.com/huggingface/transformers/blob/v5.0.0/src/transformers/models/llava_next/modeling_llava_next.py#L109 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-impl.h` | 928 | // deepseek41v: [START] ([IMAGE]*n_llm_w [NEWLINE])*n_llm_h [END], ref: num_image_tokens() in image_processor.py | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-model.cpp` | 452 | // ref: https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B/blob/main/processor_config.json | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-model.cpp` | 474 | // ref: https://huggingface.co/mistral-community/pixtral-12b/blob/main/preprocessor_config.json | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-model.cpp` | 596 | // ref: load_image in inference/image_processor.py (V4.1), PIL ImageOps.pad on gray 127 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-model.cpp` | 670 | // ref: https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct/blob/main/preprocessor_config.json | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/mtmd/mtmd-model.cpp` | 825 | // note: the step3vl preprocessor slices based on a fixed window grid, so it does not support custom min/max image tokens | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd-subcontext.cpp` | 237 | LOG_WRN("%s: ref: https://github.com/ggml-org/llama.cpp/pull/16837#issuecomment-3461676118\n", __func__); | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd-subcontext.cpp` | 1389 | // ref: build_image_block in inference/image_processor.py | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd.cpp` | 1030 | // images with its own tokens, so decide based on the text model vocab | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd.cpp` | 1303 | // get the subcontext based on chunk type | Text im Code, kein Herkunftsvermerk |
+| `tools/mtmd/mtmd.cpp` | 1809 | LOG_ERR("%s: no image tokens produced by preprocessor (ref: https://github.com/ggml-org/llama.cpp/pull/24769)\n", __func__); | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd.cpp` | 2212 | // copied from common_tokenize | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/mtmd/mtmd.h` | 212 | // these getters/setters are dedicated functions, so you can for example calculate the hash of the image based on mtmd_bitmap_get_data() | Text im Code, kein Herkunftsvermerk |
+| `tools/server/server-common.cpp` | 1934 | // ref: https://arxiv.org/pdf/2409.12186 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/server/server-common.h` | 790 | // ref: https://github.com/ggml-org/llama.cpp/issues/17862 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-connect.cpp` | 17 | // ref: https://github.com/ggml-org/llama-connect/blob/master/src/protocol.rs | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 3820 | // ref: https://github.com/ggml-org/llama.cpp/pull/24786 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 3829 | // ref: https://github.com/ggml-org/llama.cpp/pull/16818#discussion_r2473269481 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 4211 | // ref: https://github.com/ggml-org/llama.cpp/pull/24110 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 4540 | // ref: https://github.com/ggml-org/llama.cpp/pull/20288 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 4738 | // TODO: update slot state based on llama_memory_seq_pos_min() and llama_memory_seq_pos_max() | Text im Code, kein Herkunftsvermerk |
+| `tools/server/server-context.cpp` | 4778 | //       ref: https://github.com/ggml-org/llama.cpp/pull/22728#issuecomment-4400925384 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 5476 | // ref: https://github.com/ggml-org/llama.cpp/pull/16486#discussion_r2419657309 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-context.cpp` | 6838 | // dispatch to the appropriate tokenizer based on the shape of the input | Text im Code, kein Herkunftsvermerk |
+| `tools/server/server-http.cpp` | 177 | // Ref: https://docs.cloud.google.com/vertex-ai/docs/predictions/custom-container-requirements#aip-variables | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/server/server-http.cpp` | 643 | // ref: https://github.com/yhirose/cpp-httplib/pull/2368 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-queue.h` | 106 | // ref: https://github.com/ggml-org/llama.cpp/pull/27041 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-schema.cpp` | 243 | // Ref: https://github.com/oobabooga/text-generation-webui/blob/d1af7a41ade7bd3c3a463bfa640725edb818ebaf/extensions/openai/typing.py#L39 | Methode/Referenz (Spezifikation, Paper, Verhalten eines Modells), kein übernommener Code |
+| `tools/server/server-schema.cpp` | 574 | // TODO @ngxson : change the default values based on model | Text im Code, kein Herkunftsvermerk |
+| `tools/server/server-task.cpp` | 1015 | // Pre-compute state updates based on diffs (for next chunk) | Text im Code, kein Herkunftsvermerk |
+| `tools/server/server-task.cpp` | 1371 | // use local copies of streaming state (copied from task_result_state in update()) | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-task.h` | 494 | // ref: https://github.com/ggml-org/llama.cpp/pull/23884 | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `tools/server/server-task.h` | 508 | // Streaming state copied from task_result_state for this chunk | Verweis innerhalb von llama.cpp/ggml oder auf ein enthaltenes Teil, kein fremder Code |
+| `vendor/cpp-httplib/httplib.cpp` | 5366 | // NOTE: The following Range check is based on '14.2. Range' in RFC 9110 | Text im Code, kein Herkunftsvermerk |
+| `vendor/cpp-httplib/httplib.cpp` | 11678 | // New method for robust client setup (based on basic_manual_redirect.cpp | Text im Code, kein Herkunftsvermerk |
+| `vendor/cpp-httplib/httplib.cpp` | 11749 | // Each new client should generate its own headers based on its target host | Text im Code, kein Herkunftsvermerk |
+| `vendor/cpp-httplib/httplib.cpp` | 16201 | // Copied from the owning MbedTlsContext at creation, so a handshake only | Text im Code, kein Herkunftsvermerk |
+| `vendor/cpp-httplib/httplib.h` | 4 | //  Copyright (c) 2026 Yuji Hirose. All rights reserved. | aufgenommen: cpp-httplib |
+| `vendor/cpp-httplib/httplib.h` | 5 | //  MIT License | Text im Code, kein Herkunftsvermerk |
+| `vendor/cpp-httplib/httplib.h` | 732 | // This is based on | Text im Code, kein Herkunftsvermerk |
+| `vendor/hash/sha256/sha256.c` | 3 | This code is based on public domain code from Wei Dai's Crypto++ library. */ | aufgenommen: SHA-256 (mit Crypto++-Vermerk) |
+| `vendor/hash/xxhash/xxhash.c` | 3 | * Copyright (C) 2012-2023 Yann Collet | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.c` | 5 | * BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php) | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.c` | 11 | *    * Redistributions of source code must retain the above copyright | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.c` | 14 | *      copyright notice, this list of conditions and the following disclaimer | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.c` | 18 | * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.c` | 21 | * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 4 | * Copyright (C) 2012-2023 Yann Collet | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 6 | * BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php) | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 12 | *    * Redistributions of source code must retain the above copyright | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 15 | *      copyright notice, this list of conditions and the following disclaimer | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 19 | * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 22 | * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 1158 | * This variant generates a custom secret on the fly based on default secret | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 1199 | * It will generate a proper high entropy secret derived from the blob of bytes. | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 1400 | * This variant generates a custom secret on the fly based on default secret | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 1427 | * It will generate a proper high entropy secret derived from the blob of bytes. | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 4230 | /* Adapted from https://github.com/google/highwayhash/blob/master/highwayhash/hh_vsx.h. */ | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 4517 | * inspired by Pelle Evensen's rrmxmx | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 4522 | /* this mix is inspired by Pelle Evensen's rrmxmx */ | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/hash/xxhash/xxhash.h` | 5960 | * Generate a custom key based on alteration of default XXH3_kSecret with the seed, | nicht gelinkt: `nm` 0 × `XXH` |
+| `vendor/miniaudio/miniaudio.h` | 2 | Audio playback and capture library. Choice of public domain or MIT-0. See license statements at the end of this file. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 395 | The start/stop time needs to be specified based on the absolute timer which is controlled by the | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 1175 | attenuated based on the listener's direction. When a sound is between the inner and outer cones, it | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 1354 | By default sounds will be spatialized based on the closest listener. If a sound should always be | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2373 | only be done based on the global clock because the local clock will not be running while the node | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2376 | advanced based on the output frame count. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2396 | The time is absolute and must be based on the global clock. An example is below: | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2727 | formats. Use 'ma_pcm_convert()' to convert based on a 'ma_format' variable. Use | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2809 | based on a mixing mode which is specified when initializing the 'ma_channel_converter_config' | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2821 | The 'ma_channel_mix_mode_rectangle' mode uses spacial locality based on a rectangle to compute a | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 2839 | \| ma_standard_channel_map_rfc3551   \| RFC 3551. Based on AIFF.                                  \| | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 3570 | offset from each other based on the stride. To manage your sub-buffers you can use | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 4350 | ma_channel_mix_mode_rectangular = 0,   /* Simple averaging based on the plane(s) the channel is sitting on. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 5536 | ma_channel_conversion_path_weights      /* Blended based on weights. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 6100 | The size of the buffer is based on the capture side since that's what'll be written to the buffer. It is based on the capture period size | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 7237 | 4) Data is delivered to and from the device by the backend. This is always done based on the native format returned by the prior call | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 7264 | inspect both of these variables. If 'periodSizeInFrames' is set, it should take priority, otherwise it needs to be derived from the period | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 9609 | 'pDescriptor' object. Since buffer size calculations based on time depends on the sample rate, a | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 9628 | zero, miniaudio will fall back to a buffer size based on the performance profile. The profile | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 9718 | The returned backends are determined based on compile time settings, not the platform it's currently running on. For | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 10072 | Seeks to a PCM frame based on its absolute index. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 10799 | MA_ATOMIC(8, ma_uint64) stateTimes[2];      /* Indexed by ma_node_state. Specifies the time based on the global clock that a node should be considered to be in the relevant state. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 10836 | ma_uint32 processingSizeInFrames;   /* This is the preferred processing size for node processing callbacks unless overridden by a node itself. Can be 0 in which case it will be based on the frame coun | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 11184 | ma_engine* pEngine;                                 /* A pointer to the engine. Set based on the value from the config. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 17539 | /* This is based on the calculation in ma_linear_resampler_get_expected_output_frame_count(). */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 19247 | /* The new counter is taken from the expected value. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 19254 | Lock free queue implementation based on the paper by Michael and Scott: Nonblocking Algorithms and Preemption-Safe Locking on Multiprogrammed Shared Memory Multiprocessors | Methode (Algorithmus aus einem Paper) |
+| `vendor/miniaudio/miniaudio.h` | 20389 | /* The frames processed this iteration for a duplex device will always be based on the capture side. Leave it unmodified. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 23898 | Get the internal channel map based on the channel mask. There is a possibility that GetMixFormat() returns | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 26097 | /* The format is always an integer format and is based on the bits per sample. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 26291 | /* Get the native channel map based on the channel mask. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 26441 | /* Get the internal channel map based on the channel mask. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 27673 | /* The format should be based on the device's actual format. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 27711 | /* The format should be based on the device's actual format. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 30408 | PulseAudio will immediately fire its write or read callback. This is *technically* correct (based on the wording in the documentation) | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 30420 | continuously fire the callback at regular intervals based on the size of the internal buffer. This will only ever be fired when the device | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 33956 | be updated to determine the mapping based on the tag. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 35955 | /* The input/output buses need to be explicitly enabled and disabled. We set the flag based on the output unit first, then we just swap it for input. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 42827 | /* We need a heap allocated cache. We want to size this based on the period size. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 44246 | case, set the session category based on the device type. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 44439 | For safety, make sure the length is based on the truncated output string rather than the | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 51669 | /* The cursor is somewhere inside the fading period. We can figure this out with a simple linear interpolation between volumeBeg and volumeEnd based on our cursor position. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 51892 | Doppler Effect calculation taken from the OpenAL spec, with two main differences: | Methode (Formel aus der OpenAL-Spezifikation) |
+| `vendor/miniaudio/miniaudio.h` | 52039 | /* Swap the forward direction if we're left handed (it was initialized based on right handed). */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 52420 | /* Swap the forward direction if we're left handed (it was initialized based on right handed). */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 52568 | might not have a world or any listeners, in which case we just spatializer based on the | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 52724 | the code below is not based on any specific algorithm. I'm just implementing this off the top of my head and | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 52734 | Calculate our per-channel gains. We do this based on the normalized relative position of the sound and it's | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 53200 | space. This allows calculations to work based on the sound being relative to the | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 53258 | So what's happening here? Basically we need to adjust the fractional component of the time advance based on the new rate. The old time advance will | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 53259 | be based on the old sample rate, but we are needing to adjust it to that it's based on the new sample rate. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 53328 | /* Our timer was based on the old rate. We need to adjust it so that it's based on the new rate. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 54711 | When building the shuffle table we just do a 1:1 mapping based on the first occurrence of a channel. If the | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 56361 | /* We have a channel converter and/or resampler so we'll need channel conversion based on the mid format. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 59861 | assume they've set it based on some higher level knowledge of the structure of the sound bank. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 62239 | ma_dr_wav_metadata_type_list_info_copyright         = 1 << 10, | Text im Code, kein Herkunftsvermerk (auch Bezeichner `ma_dr_wav_metadata_type_list_info_copyright`) |
+| `vendor/miniaudio/miniaudio.h` | 62253 | \| ma_dr_wav_metadata_type_list_info_copyright | Text im Code, kein Herkunftsvermerk (auch Bezeichner `ma_dr_wav_metadata_type_list_info_copyright`) |
+| `vendor/miniaudio/miniaudio.h` | 63656 | If an explicit format was not specified, try picking the closest match based on the internal | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 66521 | /* Getting here means we couldn't load a specific decoding backend based on the encoding format. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 67349 | /* First try loading based on the file extension so we don't waste time opening and closing files. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 67491 | /* First try loading based on the file extension so we don't waste time opening and closing files. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 69314 | Pink noise generation based on Tonic (public domain) with modifications. https://github.com/TonicAudio/Tonic/blob/master/src/Tonic/Noise.h | aufgenommen: Tonic (`miniaudio-parts`) |
+| `vendor/miniaudio/miniaudio.h` | 69582 | /* MurmurHash3. Based on code from https://github.com/PeterScott/murmur3/blob/master/murmur3.c (public domain). */ | aufgenommen: MurmurHash3 (`miniaudio-parts`) |
+| `vendor/miniaudio/miniaudio.h` | 74684 | /* Bus counts are determined by the vtable, unless they're set to 'MA_NODE_BUS_COUNT_UNKNWON', in which case they're taken from the config. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 74797 | /* The capacity of the cache is based on our callback processing size. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 75384 | /* Trim based on the start offset. We need to silence the start of the buffer. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 75396 | /* Trim based on the end offset. We don't need to silence the tail section because we'll just have a reduced value written to pFramesRead. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 76992 | fading based on the output sample rate. | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 77576 | Spatialization comes next. We spatialize based on the node's output channel count. It's up the caller to | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 77789 | /* Not using a fixed sized processing callback. Need to estimate the processing size based on the backend. */ | Text im Code, kein Herkunftsvermerk |
+| `vendor/miniaudio/miniaudio.h` | 81458 | } else if (ma_dr_wav__chunk_matches(allowedMetadataTypes, subchunkId, ma_dr_wav_metadata_type_list_info_copyright, "ICOP")) { | Text im Code, kein Herkunftsvermerk (auch Bezeichner `ma_dr_wav_metadata_type_list_info_copyright`) |
+| `vendor/miniaudio/miniaudio.h` | 81459 | subchunkBytesRead = ma_dr_wav__metadata_process_info_text_chunk(pParser, subchunkDataSize,  ma_dr_wav_metadata_type_list_info_copyright); | Text im Code, kein Herkunftsvermerk (auch Bezeichner `ma_dr_wav_metadata_type_list_info_copyright`) |
+| `vendor/miniaudio/miniaudio.h` | 82410 | case ma_dr_wav_metadata_type_list_info_copyright:    pID = "ICOP"; break; | Text im Code, kein Herkunftsvermerk (auch Bezeichner `ma_dr_wav_metadata_type_list_info_copyright`) |
+| `vendor/miniaudio/miniaudio.h` | 96902 | This software is available as a choice of the following licenses. Choose | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96906 | ALTERNATIVE 1 - Public Domain (www.unlicense.org) | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96914 | In jurisdictions that recognize copyright laws, the author or authors of this | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96915 | software dedicate any and all copyright interest in the software to the public | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96919 | this software under copyright law. | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96928 | For more information, please refer to <http://unlicense.org/> | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96933 | Copyright 2026 David Reid | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96938 | use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies | aufgenommen: miniaudio |
+| `vendor/miniaudio/miniaudio.h` | 96945 | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER | aufgenommen: miniaudio |
+| `vendor/nlohmann/json.hpp` | 6 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 7 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 40 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 41 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 53 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 54 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 166 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 167 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 192 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 193 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 212 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 213 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 228 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 229 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 240 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 241 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 253 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 254 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 340 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 341 | // SPDX-FileCopyrightText: 2016 - 2021 Evan Nemerson <evan@nemerson.com> | aufgenommen: Hedley (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 342 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3081 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3082 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3156 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3157 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3198 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3199 | // SPDX-FileCopyrightText: 2018 The Abseil Authors | aufgenommen: Abseil (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 3200 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3233 | // The following code is taken from https://github.com/abseil/abseil-cpp/blob/10cb35e459f5ecca5b2ff107635da0bfa41011b4/absl/utility/utility.h | aufgenommen: Abseil (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 3234 | // which is part of Google Abseil (https://github.com/abseil/abseil-cpp), licensed under the Apache License 2.0. | aufgenommen: Abseil (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 3341 | // dispatch utility (taken from ranges-v3) | aufgenommen: range-v3 (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 3345 | // taken from ranges-v3 | aufgenommen: range-v3 (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 3372 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3373 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3389 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3390 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3457 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3458 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3477 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3478 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3501 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3502 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 3885 | // The following implementation of is_complete_type is taken from | aufgenommen: Xiang Fan (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 4352 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 4353 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 4772 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 4773 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 4796 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 4797 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5379 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5380 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5405 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5406 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5429 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 5430 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6185 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6186 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6297 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6298 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6430 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6431 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6459 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 6460 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 7014 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 7015 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 7033 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 7034 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 9010 | // The start position will be set below based on the length of the string representation | Text im Code, kein Herkunftsvermerk |
+| `vendor/nlohmann/json.hpp` | 9405 | // The start position will be set below based on the length of the string representation | Text im Code, kein Herkunftsvermerk |
+| `vendor/nlohmann/json.hpp` | 9657 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 9658 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 12865 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 12866 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13394 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13395 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13407 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13408 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13566 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 13567 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14337 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14338 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14472 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14473 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14514 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 14515 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15509 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15510 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15603 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15604 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15629 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 15630 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 17609 | // SPDX-FileCopyrightText: 2008 - 2009 Björn Hoehrmann <bjoern@hoehrmann.de> | aufgenommen: Hoehrmann (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 17610 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 17611 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 17635 | // SPDX-FileCopyrightText: 2009 Florian Loitsch <https://florian.loitsch.com/> | aufgenommen: Grisu2, Loitsch (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 17636 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 17637 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 17663 | The code is distributed under the MIT license, Copyright (c) 2009 Florian Loitsch. | aufgenommen: Grisu2, Loitsch (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 19739 | // Fast int2ascii implementation inspired by "Fastware" talk by Andrei Alexandrescu | Methode (Verfahren aus einem Vortrag, kein Code) |
+| `vendor/nlohmann/json.hpp` | 19869 | @copyright Copyright (c) 2008-2009 Bjoern Hoehrmann <bjoern@hoehrmann.de> | aufgenommen: Hoehrmann (`nlohmann-json-parts`) |
+| `vendor/nlohmann/json.hpp` | 19972 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 19973 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 20520 | result["copyright"] = "(C) 2013-2025 Niels Lohmann"; | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 20583 | /// The data types to store a JSON value. These types are derived from | Text im Code, kein Herkunftsvermerk |
+| `vendor/nlohmann/json.hpp` | 22030 | std::is_same<typename JsonRef::value_type, basic_json>>::value, int> = 0 > | Bezeichner im Code (JsonRef) |
+| `vendor/nlohmann/json.hpp` | 26165 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 26166 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 26211 | // SPDX-FileCopyrightText: 2013 - 2025 Niels Lohmann <https://nlohmann.me> | aufgenommen: nlohmann/json |
+| `vendor/nlohmann/json.hpp` | 26212 | // SPDX-License-Identifier: MIT | aufgenommen: nlohmann/json |
+| `vendor/sheredom/subprocess.h` | 14 | In jurisdictions that recognize copyright laws, the author or authors | aufgenommen: subprocess.h |
+| `vendor/sheredom/subprocess.h` | 15 | of this software dedicate any and all copyright interest in the | aufgenommen: subprocess.h |
+| `vendor/sheredom/subprocess.h` | 20 | software under copyright law. | aufgenommen: subprocess.h |
+| `vendor/sheredom/subprocess.h` | 30 | For more information, please refer to <http://unlicense.org/> | aufgenommen: subprocess.h |
+| `vendor/stb/stb_image.h` | 45 | LICENSE | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 47 | See end of file for license information. | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 267 | // On x86, SSE2 will automatically be used when available based on a run-time | Text im Code, kein Herkunftsvermerk |
+| `vendor/stb/stb_image.h` | 1927 | //      - quality integer IDCT derived from IJG's 'slow' | aufgenommen: Independent JPEG Group (`ijg`) |
+| `vendor/stb/stb_image.h` | 2429 | // derived from jidctint -- DCT_ISLOW | aufgenommen: Independent JPEG Group (`ijg`) |
+| `vendor/stb/stb_image.h` | 3557 | // horizontal filter works the same based on shifted vers of current | Text im Code, kein Herkunftsvermerk |
+| `vendor/stb/stb_image.h` | 3597 | // horizontal filter works the same based on shifted vers of current | Text im Code, kein Herkunftsvermerk |
+| `vendor/stb/stb_image.h` | 7950 | This software is available under 2 licenses -- choose whichever you prefer. | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7952 | ALTERNATIVE A - MIT License | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7953 | Copyright (c) 2017 Sean Barrett | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7957 | use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7960 | The above copyright notice and this permission notice shall be included in all | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7965 | AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7970 | ALTERNATIVE B - Public Domain (www.unlicense.org) | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7975 | In jurisdictions that recognize copyright laws, the author or authors of this | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7976 | software dedicate any and all copyright interest in the software to the public | aufgenommen: stb_image |
+| `vendor/stb/stb_image.h` | 7980 | this software under copyright law. | aufgenommen: stb_image |
+
+</details>
 
 ### Offen und Hinweise
 

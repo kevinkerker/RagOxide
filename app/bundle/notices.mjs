@@ -151,8 +151,9 @@ const llamaLicenses = readdirSync(llamaDir)
   .sort();
 if (llamaLicenses.length === 0) throw new Error(`no license file in ${llamaDir}`);
 // Parts of other authors in the own build of llama-server (ADR 0315; commit b1b770d90 of
-// llama.cpp b12359), found with nm and strings in the program and in the compiled
-// sources (app/BERICHT.md, Nacharbeit B12). Without TLS and without web interface.
+// llama.cpp b12359): every notice in the files of the build, listed by
+// app/bundle/scan-llama-notices.sh and classified in app/BERICHT.md (Nacharbeit B12).
+// Without TLS and without web interface.
 const llamaParts = join(repo, "app", "bundle", "licenses", "llama.cpp");
 section(
   "llama.cpp (llama-server, own build)",
@@ -160,8 +161,11 @@ section(
   ...[
     ["cpp-httplib (HTTP server)", "cpp-httplib.LICENSE"],
     ["nlohmann/json", "nlohmann-json.LICENSE"],
+    ["Parts of other authors in nlohmann/json (Hoehrmann, Loitsch, Hedley, Abseil, range-v3)", "nlohmann-json-parts.LICENSE"],
     ["miniaudio (multimodal input)", "miniaudio.LICENSE"],
+    ["Parts named inside miniaudio (Tonic, MurmurHash3, dr_libs)", "miniaudio-parts.LICENSE"],
     ["stb_image (multimodal input)", "stb_image.LICENSE"],
+    ["Independent JPEG Group (IDCT in stb_image)", "ijg.LICENSE"],
     ["subprocess.h by sheredom", "subprocess.LICENSE"],
     ["SHA-256 by Igor Pavlov (vendor/hash)", "sha256.LICENSE"],
     ["rotate-bits (vendor/hash, used by SHA-256)", "rotate-bits.LICENSE"],
@@ -170,6 +174,7 @@ section(
     ["YaRN (ggml CPU operations and Metal shaders)", "yarn.LICENSE"],
     ["BPE tokenizer adapted from ggllm.cpp", "ggllm.LICENSE"],
     ["expf routines adapted from Arm optimized-routines (ggml-cpu/vec.h)", "arm-optimized-routines.LICENSE"],
+    ["FP16 conversion after Maratyszcza/FP16 (ggml-impl.h)", "fp16.LICENSE"],
     ["Image resampling adapted from Pillow (tools/mtmd/mtmd-image.cpp)", "pillow.LICENSE"],
     ["Audio code copied from whisper.cpp (tools/mtmd/mtmd-audio.cpp)", "whisper.cpp.LICENSE"],
     ["DRY sampler ported from koboldcpp (src/llama-sampler.cpp)", "dry-koboldcpp.LICENSE"],
