@@ -434,6 +434,7 @@ async fn launch(
         files: &files,
         context_tokens: config.context_tokens,
         threads: config.threads,
+        watchdog: config.watchdog.as_deref(),
     };
     let mut last_bind_error = String::new();
     for _ in 0..PORT_ATTEMPTS {

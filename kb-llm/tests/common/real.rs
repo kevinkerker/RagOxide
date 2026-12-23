@@ -14,7 +14,8 @@ use kb_core::{
     AnswerLevel, GenerationRequest, Generator, HardwareTier, Message, ModelManifest, Role,
 };
 
-/// Folder with the unpacked `llama-b12359-bin-win-cpu-x64.zip`.
+/// Folder the archive of `llama-server` for this platform is unpacked into (the runtime
+/// of [`kb_llm::server_runtime_for_target`]; F-F12, F-F12-mac).
 pub const SERVER_VAR: &str = "RAGOXIDE_TEST_LLAMA_SERVER_DIR";
 /// Model folder in the layout `<id>/<path>`.
 pub const MODELS_VAR: &str = "RAGOXIDE_TEST_APP_MODELS_DIR";
@@ -48,8 +49,12 @@ impl RealEnv {
         }
     }
 
+    /// The program `llama-server` of the platform's runtime in the unpacked archive.
     pub fn server(&self) -> PathBuf {
-        self.server_dir.join("llama-server.exe")
+        let manifest = repo_manifest();
+        let runtime = kb_llm::server_runtime_for_target(&manifest).expect("a runtime");
+        let file = kb_llm::server_file(runtime, std::env::consts::OS).expect("the program");
+        relative(&self.server_dir, &file.path)
     }
 }
 
@@ -119,26 +124,113 @@ pub fn verify_file(path: &Path, expected: &str) -> Result<(), String> {
     }
 }
 
-/// Checks the files of the server release that `models.toml` lists inside the archive.
+/// Checks the files of the server release that `models.toml` lists inside the archive of
+/// the platform's runtime (F40, F40-mac).
 pub fn verify_server(manifest: &ModelManifest, env: &RealEnv) -> Result<(), String> {
-    let runtime = manifest
-        .runtimes
-        .iter()
-        .find(|r| r.id == "llama-server")
-        .ok_or("no runtime llama-server in models.toml")?;
+    let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
+    if kb_llm::server_file(runtime, std::env::consts::OS).is_none() {
+        return Err(format!("runtime {} lists no llama-server", runtime.id));
+    }
     let mut checked = 0;
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
             .sha256
             .as_deref()
             .ok_or("runtime file without checksum")?;
-        verify_file(&env.server_dir.join(&file.path), expected)?;
+        verify_file(&relative(&env.server_dir, &file.path), expected)?;
         checked += 1;
     }
     if checked < 3 {
         return Err(format!("only {checked} server files listed in models.toml"));
     }
     Ok(())
+}
+
+/// `folder` joined with a manifest path whose parts are separated by `/`.
+fn relative(folder: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(folder.to_path_buf(), |p, part| p.join(part))
+}
+
+/// The process of the server itself for the id `generator.server_pid()` returns: outside
+/// Windows that is the watchdog, and the server is its only child.
+#[cfg(not(windows))]
+pub fn server_process(pid: u32) -> u32 {
+    let output = Command::new("pgrep")
+        .args(["-P", &pid.to_string()])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .filter_map(|p| p.parse().ok())
+        .next()
+        .unwrap_or(pid)
+}
+
+/// The process of the server itself; on Windows the server runs without watchdog.
+#[cfg(windows)]
+pub fn server_process(pid: u32) -> u32 {
+    pid
+}
+
+/// Process ids of the running `llama-server` processes started from the folder of
+/// [`SERVER_VAR`]; other servers of the same name (another installation) do not count.
+#[cfg(not(windows))]
+pub fn server_pids() -> Vec<u32> {
+    let Some(env) = std::env::var_os(SERVER_VAR) else {
+        return Vec::new();
+    };
+    let server = RealEnv {
+        server_dir: env.into(),
+        models: PathBuf::new(),
+    }
+    .server();
+    let server = server.to_string_lossy().into_owned();
+    let output = Command::new("ps")
+        .args(["-axo", "pid=,stat=,command="])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.trim_start().splitn(3, ' ');
+            let pid = parts.next()?.parse().ok()?;
+            let stat = parts.next()?.trim();
+            let command = parts.next()?.trim_start();
+            (!stat.starts_with('Z') && command.starts_with(server.as_str())).then_some(pid)
+        })
+        .collect()
+}
+
+/// Process ids of all running `llama-server.exe`.
+#[cfg(windows)]
+pub fn server_pids() -> Vec<u32> {
+    let output = Command::new("tasklist")
+        .args(["/FI", "IMAGENAME eq llama-server.exe", "/FO", "CSV", "/NH"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|l| l.split("\",\"").nth(1))
+        .filter_map(|p| p.trim_matches('"').parse().ok())
+        .collect()
+}
+
+/// Kills the server process `pid` hard, like a crash.
+pub fn kill_hard(pid: u32) -> bool {
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("taskkill");
+        command.args(["/F", "/PID"]);
+        command
+    } else {
+        let mut command = Command::new("kill");
+        command.arg("-9");
+        command
+    };
+    command
+        .arg(pid.to_string())
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 /// Whether the files of `level` on `tier` are present (`Ok(false)` if not all are), and
@@ -257,8 +349,9 @@ pub async fn sources_prompt(
     (request, tokens)
 }
 
-/// Port and API key of a running server, from its command line.
-pub fn port_and_key(pid: u32) -> (u16, String) {
+/// The command line of a running process.
+#[cfg(windows)]
+fn command_line(pid: u32) -> String {
     let output = Command::new("powershell")
         .args([
             "-NoProfile",
@@ -267,7 +360,22 @@ pub fn port_and_key(pid: u32) -> (u16, String) {
         ])
         .output()
         .unwrap();
-    let line = String::from_utf8_lossy(&output.stdout).to_string();
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+/// The command line of a running process (the watchdog's holds the server's arguments).
+#[cfg(not(windows))]
+fn command_line(pid: u32) -> String {
+    let output = Command::new("ps")
+        .args(["-o", "command=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+/// Port and API key of a running server, from its command line.
+pub fn port_and_key(pid: u32) -> (u16, String) {
+    let line = command_line(pid);
     let words: Vec<&str> = line.split_whitespace().collect();
     let after = |name: &str| {
         words
@@ -280,7 +388,38 @@ pub fn port_and_key(pid: u32) -> (u16, String) {
     (after("--port").parse().unwrap(), after("--api-key"))
 }
 
+/// TCP rows of `lsof` for `pid` and its children (the server under the watchdog):
+/// (local, remote, state); a listening socket has the remote `0.0.0.0:0`.
+#[cfg(not(windows))]
+pub fn tcp_of(pid: u32) -> Vec<(String, String, String)> {
+    let mut pids = vec![pid];
+    if server_process(pid) != pid {
+        pids.push(server_process(pid));
+    }
+    let mut rows = Vec::new();
+    for pid in pids {
+        let output = Command::new("lsof")
+            .args(["-nP", "-a", "-iTCP", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        for line in String::from_utf8_lossy(&output.stdout).lines().skip(1) {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            let (Some(name), Some(state)) = (parts.get(8), parts.get(9)) else {
+                continue;
+            };
+            let state = state.trim_matches(|c| c == '(' || c == ')').to_owned();
+            let (local, remote) = match name.split_once("->") {
+                Some((local, remote)) => (local.to_owned(), remote.to_owned()),
+                None => (name.to_string(), "0.0.0.0:0".to_owned()),
+            };
+            rows.push((local, remote, state));
+        }
+    }
+    rows
+}
+
 /// TCP rows of `netstat -ano` for `pid`: (local, remote, state).
+#[cfg(windows)]
 pub fn tcp_of(pid: u32) -> Vec<(String, String, String)> {
     let output = Command::new("netstat")
         .args(["-ano", "-p", "TCP"])

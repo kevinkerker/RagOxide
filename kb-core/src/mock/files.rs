@@ -40,6 +40,7 @@ struct Attributes {
     hidden: bool,
     system: bool,
     online_only: bool,
+    package: bool,
 }
 
 #[derive(Default)]
@@ -54,6 +55,9 @@ struct FilesState {
     attributes: BTreeMap<String, Attributes>,
     /// Path keys of directories that cannot be read, with everything below them.
     unreachable: BTreeSet<String>,
+    /// Rule for names that start with `.`, if set; otherwise that of the platform
+    /// ([`MockFiles::dot_names_hidden`]).
+    dot_names_hidden: Option<bool>,
     /// Number of content hashes computed so far.
     hashes: usize,
 }
@@ -82,6 +86,8 @@ pub(crate) struct DirEntry {
     /// Path of the entry (no link resolved).
     pub(crate) path: PathBuf,
     pub(crate) kind: EntryKind,
+    /// Hidden in the sense of the contract: the attribute hidden, a package, or a name
+    /// that starts with `.` while [`MockFiles::dot_names_hidden`] holds.
     pub(crate) hidden: bool,
     pub(crate) system: bool,
 }
@@ -89,6 +95,12 @@ pub(crate) struct DirEntry {
 impl FilesState {
     fn covered(&self, key: &str) -> bool {
         self.unreachable.iter().any(|u| key_within(key, u))
+    }
+
+    /// Whether a name that starts with `.` counts as hidden: the rule of macOS, off on
+    /// Windows unless set.
+    fn dot_names_hidden(&self) -> bool {
+        self.dot_names_hidden.unwrap_or(cfg!(not(windows)))
     }
 
     fn below_link(&self, key: &str) -> bool {
@@ -173,21 +185,30 @@ impl FilesState {
 ///
 /// Like a Windows file system, an entry (file, directory, link or junction) can carry
 /// the attributes hidden and system, and a file the attribute only online (its content
-/// lies with a cloud storage, see [`MockFiles::set_online_only`]). A symbolic link
-/// ([`MockFiles::add_symlink`]) and a junction ([`MockFiles::add_junction`]) point to a
-/// target path; a folder a volume is mounted in ([`MockFiles::add_mount_point`]) is a
-/// junction to the root of that volume. A path without a folder name, such as `E:\`, is
-/// the root of a volume. [`MockFiles::exists`], [`MockFiles::is_dir`] and
-/// [`MockFiles::readable`] follow links and junctions like the file system; a link
-/// whose target is missing counts as missing, and nothing behind it can be read. The
-/// methods that change an entry or its attributes act on the entry at the path itself,
-/// never on a link target: a path through a link or junction (below one) is
-/// `InvalidInput` for [`MockFiles::add_file`], [`MockFiles::add_dir`],
-/// [`MockFiles::modify`] and its variants, [`MockFiles::touch`], [`MockFiles::remove`],
-/// [`MockFiles::set_hidden`], [`MockFiles::set_system`], [`MockFiles::set_online_only`]
-/// and the methods that add links; use the path at the target. [`MockFiles::add_file`]
-/// and [`MockFiles::add_dir`] also refuse the path of a link itself. Attributes are
-/// kept until the entry is removed or replaced.
+/// lies with a cloud storage, see [`MockFiles::set_online_only`]). The marks of macOS
+/// map onto them or come in addition (ADR 0313): the flag `UF_HIDDEN` is the attribute
+/// hidden ([`MockFiles::set_hidden`]), a dataless file (flag `SF_DATALESS`, such as one
+/// in iCloud Drive) is only online, a package is a folder marked with
+/// [`MockFiles::set_package`], and a name that starts with `.` counts as hidden while
+/// [`MockFiles::dot_names_hidden`] holds, which it does by default on every platform
+/// but Windows. The mock honours every mark on every platform, so that the rules of
+/// both platforms can be tested anywhere; a real file system has only those of its
+/// platform (no attribute system on macOS, no packages and no hidden dot names on
+/// Windows). A symbolic link ([`MockFiles::add_symlink`]) and a junction
+/// ([`MockFiles::add_junction`]) point to a target path; a folder a volume is mounted
+/// in ([`MockFiles::add_mount_point`]) is a junction to the root of that volume. A path
+/// without a folder name, such as `E:\`, is the root of a volume.
+/// [`MockFiles::exists`], [`MockFiles::is_dir`] and [`MockFiles::readable`] follow
+/// links and junctions like the file system; a link whose target is missing counts as
+/// missing, and nothing behind it can be read. The methods that change an entry or its
+/// attributes act on the entry at the path itself, never on a link target: a path
+/// through a link or junction (below one) is `InvalidInput` for
+/// [`MockFiles::add_file`], [`MockFiles::add_dir`], [`MockFiles::modify`] and its
+/// variants, [`MockFiles::touch`], [`MockFiles::remove`], [`MockFiles::set_hidden`],
+/// [`MockFiles::set_system`], [`MockFiles::set_online_only`],
+/// [`MockFiles::set_package`] and the methods that add links; use the path at the
+/// target. [`MockFiles::add_file`] and [`MockFiles::add_dir`] also refuse the path of a
+/// link itself. Attributes are kept until the entry is removed or replaced.
 #[derive(Default)]
 pub struct MockFiles {
     state: Mutex<FilesState>,
@@ -393,11 +414,32 @@ impl MockFiles {
     }
 
     /// Marks the content of the file at `path` as only available online (a placeholder
-    /// of a cloud storage) or as local again. Size, modification time and content stay;
-    /// the mock still hashes such a file when it is asked to. A path through a link or
-    /// junction is `InvalidInput`.
+    /// of a cloud storage; on macOS a dataless file) or as local again. Size,
+    /// modification time and content stay; the mock still hashes such a file when it is
+    /// asked to. A path through a link or junction is `InvalidInput`.
     pub fn set_online_only(&self, path: &Path, online_only: bool) -> Result<()> {
         self.set_attribute(path, |a| a.online_only = online_only)
+    }
+
+    /// Marks the folder at `path` as a package of macOS (a folder the Finder shows as one
+    /// file, such as `Fotos.photoslibrary` or `Rechner.app`) or as an ordinary folder
+    /// again. A package below a watched folder is skipped like a hidden folder (ADR
+    /// 0313). A path through a link or junction is `InvalidInput`.
+    pub fn set_package(&self, path: &Path, package: bool) -> Result<()> {
+        self.set_attribute(path, |a| a.package = package)
+    }
+
+    /// Whether a name that starts with `.` (such as `.git` or `.DS_Store`) counts as
+    /// hidden, as on macOS (ADR 0313). The default is `false` on Windows, where only the
+    /// attribute counts, and `true` on every other platform.
+    pub fn dot_names_hidden(&self) -> bool {
+        self.lock().dot_names_hidden()
+    }
+
+    /// Switches the rule of [`MockFiles::dot_names_hidden`], to test the rule of the
+    /// other platform. Takes effect with the next listing.
+    pub fn set_dot_names_hidden(&self, hidden: bool) {
+        self.lock().dot_names_hidden = Some(hidden);
     }
 
     fn add_link(&self, path: &Path, target: &Path, kind: LinkKind) -> Result<()> {
@@ -530,8 +572,11 @@ impl MockFiles {
         }
         for (key, entry) in &mut found {
             if let Some(attributes) = state.attributes.get(key) {
-                entry.hidden = attributes.hidden;
+                entry.hidden = attributes.hidden || attributes.package;
                 entry.system = attributes.system;
+            }
+            if state.dot_names_hidden() && entry.name.as_encoded_bytes().starts_with(b".") {
+                entry.hidden = true;
             }
         }
         found.into_values().collect()

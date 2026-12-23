@@ -814,7 +814,9 @@ async fn j41_no_leaks_over_the_pipe() {
     wait_for(|| (kit.answerer.live_streams() == 0).then_some(())).await;
     wait_for(|| (metrics.num_alive_tasks() == tasks_before).then_some(())).await;
     wait_for(|| (Arc::strong_count(&kit.answerer) == answerer_count).then_some(())).await;
-    assert_eq!(Arc::strong_count(&kit.store), store_count);
+    // The last connection future may still hold its clone of the knowledge base for a
+    // moment (seen in the CI, 6 instead of 5), like over the socket.
+    wait_for(|| (Arc::strong_count(&kit.store) == store_count).then_some(())).await;
     eprintln!(
         "J41 pipe: 50 connections with ask and resources/read in {:?}",
         started.elapsed()

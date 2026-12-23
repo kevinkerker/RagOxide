@@ -13,6 +13,7 @@ use kb_parse::{DoclingParser, ParserConfig};
 
 /// Process ids of running workers whose command line names `work_dir`, i.e. the workers
 /// of one parser of this test.
+#[cfg(windows)]
 fn workers_in(work_dir: &Path) -> Vec<u32> {
     let script = format!(
         "Get-CimInstance Win32_Process -Filter \"Name='kb-parse-worker.exe'\" | \
@@ -27,6 +28,45 @@ fn workers_in(work_dir: &Path) -> Vec<u32> {
         .lines()
         .filter_map(|l| l.trim().parse().ok())
         .collect()
+}
+
+/// Process ids of running workers whose command line names `work_dir` (`ps`; a process
+/// that has ended but is not yet reaped, state `Z`, does not count).
+#[cfg(not(windows))]
+fn workers_in(work_dir: &Path) -> Vec<u32> {
+    let out = std::process::Command::new("ps")
+        .args(["-ax", "-ww", "-o", "pid=,stat=,command="])
+        .output()
+        .expect("ps");
+    let work_dir = work_dir.display().to_string();
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let state = fields.next()?;
+            let command = fields.collect::<Vec<_>>().join(" ");
+            (!state.starts_with('Z')
+                && command.contains("kb-parse-worker")
+                && command.contains(&work_dir))
+            .then_some(pid)
+        })
+        .collect()
+}
+
+/// Ends a process at once (`taskkill /F` on Windows, `SIGKILL` elsewhere).
+fn kill_hard(pid: u32) {
+    let status = if cfg!(windows) {
+        std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .output()
+    } else {
+        std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .output()
+    }
+    .expect("kill");
+    assert!(status.status.success(), "cannot kill {pid}");
 }
 
 fn wait_for_worker(work_dir: &Path) -> u32 {
@@ -69,12 +109,7 @@ fn a06_a_crashed_worker_is_a_parse_error_and_the_next_call_works() {
     let killer = std::thread::spawn({
         let work = work.clone();
         move || {
-            let pid = wait_for_worker(&work);
-            let status = std::process::Command::new("taskkill")
-                .args(["/F", "/PID", &pid.to_string()])
-                .output()
-                .expect("taskkill");
-            assert!(status.status.success());
+            kill_hard(wait_for_worker(&work));
         }
     });
     let result = parse(&parser, &corpus("de-eu-amtsblatt-l-141-2013.pdf"));
@@ -356,9 +391,6 @@ fn a_dropped_call_leaves_no_folder_behind() {
     );
 }
 
-// The sweep runs on Windows only (`sweep` in src/parser.rs); the busy folder relies on
-// a marker file held without sharing.
-#[cfg(windows)]
 #[test]
 fn folders_left_by_earlier_runs_are_removed_if_they_are_ours() {
     let config = config(temp_dir("no-models"));
@@ -369,18 +401,22 @@ fn folders_left_by_earlier_runs_are_removed_if_they_are_ours() {
     std::fs::create_dir_all(left.join("tmp")).unwrap();
     std::fs::write(left.join("kb-parse.lock"), b"").unwrap();
     std::fs::write(left.join("reply.json"), b"{}").unwrap();
-    // A folder of a running call: its marker file is held open.
+    // A folder of a running call: its marker file is held open without sharing (Windows)
+    // or locked (elsewhere).
     let busy = work.join("kb-parse-2-0");
     std::fs::create_dir_all(&busy).unwrap();
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(false);
+    #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(0);
     }
     let held = options.open(busy.join("kb-parse.lock")).unwrap();
-    // Files before and after the marker file in the listing: deleting stops at the held
-    // marker file, so a file before it shows a folder that was emptied.
+    #[cfg(not(windows))]
+    held.try_lock().unwrap();
+    // Files before and after the marker file in the listing: on Windows deleting stops at
+    // the held marker file, so a file before it shows a folder that was emptied.
     std::fs::write(busy.join("eingabe.html"), b"x").unwrap();
     std::fs::write(busy.join("reply.json"), b"{}").unwrap();
     // Not the package's: no marker file, or another name, even with a marker file.
@@ -514,21 +550,36 @@ fn log_lines(log: &Path) -> Vec<String> {
 
 #[test]
 fn a67_one_pdf_or_image_call_at_a_time_in_the_order_they_come() {
-    let (parser, log) = logging_parser(1);
+    // The order of arrival is the order in which the calls reach the wait, after opening
+    // their file. That takes a varying time (on Windows up to hundreds of ms under
+    // load), so the calls come 500 ms apart, `b` only once `a` runs, and the files are
+    // read once before, so that their first opening is not part of the race. `a` runs
+    // 3 s, so `b` and `c` both wait.
+    let (parser, log) = logging_parser(3);
     let pdfs = pdf_copies(&["a", "b", "c"]);
+    for path in &pdfs {
+        std::fs::read(path).unwrap();
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
     runtime.block_on(async {
         let mut calls = Vec::new();
-        for path in &pdfs {
+        for (i, path) in pdfs.iter().enumerate() {
             let parser = parser.clone();
             let source = source(path);
             calls.push(tokio::spawn(async move {
                 parser.parse(&source, CancellationToken::new()).await
             }));
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            if i == 0 {
+                let started = Instant::now();
+                while !log_lines(&log).iter().any(|l| l == "start a") {
+                    assert!(started.elapsed() < Duration::from_secs(60), "a never ran");
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         // A Markdown call needs no models and does not wait for the PDF calls.
         let parser_md = parser.clone();
@@ -619,4 +670,203 @@ fn a67_a_waiting_call_is_cancelled_at_once_and_does_not_block_the_executor() {
         ticker.abort();
     });
     assert!(!log_lines(&log).iter().any(|l| l.ends_with("wartender")));
+}
+
+/// Environment of [`caller_process`]: the file to parse, the parser's `work_dir` and,
+/// for PDF, the model directory.
+const CALLER_FILE: &str = "KB_PARSE_TEST_CALLER_FILE";
+const CALLER_WORK: &str = "KB_PARSE_TEST_CALLER_WORK";
+const CALLER_MODELS: &str = "KB_PARSE_TEST_CALLER_MODELS";
+
+/// The caller of the tests with a killed caller, run in a process of its own: this test
+/// program started again with only this test and [`CALLER_FILE`] set. Parses the file
+/// like the app; without the variable (a normal test run) it does nothing.
+#[test]
+fn caller_process() {
+    let (Some(file), Some(work)) = (std::env::var_os(CALLER_FILE), std::env::var_os(CALLER_WORK))
+    else {
+        return;
+    };
+    let work = PathBuf::from(work);
+    let models = std::env::var_os(CALLER_MODELS)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| work.join("no-models"));
+    // Not `config` and `source`: they would clear the test folders of other processes and
+    // read the file for its hash.
+    let mut config = ParserConfig::new(manifest(), HardwareTier::Supported, models, worker());
+    config.work_dir = work;
+    let parser = DoclingParser::new(config);
+    let source = kb_core::SourceFile::new(
+        kb_core::DocumentId::new("test"),
+        Path::new(&file),
+        "0".repeat(64),
+    )
+    .unwrap();
+    let _ = run(parser.parse(&source, CancellationToken::new()));
+}
+
+/// Starts [`caller_process`] in a process of its own for `file`.
+#[cfg(not(windows))]
+fn spawn_caller(file: &Path, work: &Path, models: Option<&Path>) -> std::process::Child {
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "caller_process",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CALLER_FILE, file)
+        .env(CALLER_WORK, work)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null());
+    if let Some(models) = models {
+        command.env(CALLER_MODELS, models);
+    }
+    command.spawn().unwrap()
+}
+
+/// A Markdown file whose reading never ends: a named pipe held open for reading and
+/// writing (so opening it waits for nobody) that gets no content. A worker reading it
+/// waits until the returned handle is dropped.
+#[cfg(not(windows))]
+fn waiting_file(dir: &Path) -> (PathBuf, std::fs::File) {
+    let fifo = dir.join("wartet.md");
+    let status = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo");
+    assert!(status.success(), "mkfifo {}", fifo.display());
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&fifo)
+        .unwrap();
+    (fifo, held)
+}
+
+/// Starts a caller for `file`, waits for its worker and `pause`, kills the caller with
+/// `SIGKILL` and returns how long its worker lived on; fails after five seconds (A06-mac).
+#[cfg(not(windows))]
+fn kill_caller_during_a_call(file: &Path, models: Option<&Path>, pause: Duration) -> Duration {
+    let work = temp_dir("caller-work");
+    let mut caller = spawn_caller(file, &work, models);
+    let worker = wait_for_worker(&work);
+    std::thread::sleep(pause);
+    assert!(
+        workers_in(&work).contains(&worker),
+        "worker {worker} ended before its caller"
+    );
+    caller.kill().unwrap();
+    caller.wait().unwrap();
+    let killed = Instant::now();
+    while workers_in(&work).contains(&worker) {
+        if killed.elapsed() > Duration::from_secs(5) {
+            kill_hard(worker);
+            panic!("worker {worker} still running 5 s after its caller was killed");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    killed.elapsed()
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a06_mac_the_worker_ends_when_its_caller_is_killed() {
+    let mut times = Vec::new();
+    for _ in 0..10 {
+        let (file, _held) = waiting_file(&temp_dir("killed-caller"));
+        times.push(kill_caller_during_a_call(
+            &file,
+            None,
+            Duration::from_millis(200),
+        ));
+    }
+    let longest = times.iter().max().unwrap();
+    notice(&format!(
+        "a06-mac: Worker nach dem Beenden des Aufrufers längstens {:.3} s weitergelaufen (10 Runden)",
+        longest.as_secs_f64()
+    ));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a06_mac_the_worker_ends_when_its_caller_is_killed_during_a_large_pdf() {
+    let Some(models) = model_dir() else {
+        return skipped("a06-mac (PDF)");
+    };
+    let pdf = corpus("de-eu-amtsblatt-l-141-2013.pdf");
+    let mut times = Vec::new();
+    for _ in 0..10 {
+        times.push(kill_caller_during_a_call(
+            &pdf,
+            Some(&models),
+            Duration::from_secs(3),
+        ));
+    }
+    let longest = times.iter().max().unwrap();
+    notice(&format!(
+        "a06-mac (PDF): Worker nach dem Beenden des Aufrufers längstens {:.3} s weitergelaufen (10 Runden)",
+        longest.as_secs_f64()
+    ));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a70_mac_the_folder_of_a_killed_caller_goes_and_that_of_a_living_one_stays() {
+    let (file, _held) = waiting_file(&temp_dir("sweep-caller"));
+    let work = temp_dir("sweep-work");
+    let mut caller = spawn_caller(&file, &work, None);
+    wait_for_worker(&work);
+    let folder = work.join(format!("kb-parse-{}-0", caller.id()));
+    assert!(
+        folder.join("kb-parse.lock").is_file(),
+        "{}",
+        folder.display()
+    );
+    let next_parser = || {
+        let mut config = config(temp_dir("no-models"));
+        config.work_dir = work.clone();
+        DoclingParser::new(config)
+    };
+    // The caller lives: the first call of a new parser leaves its folder alone.
+    parse(&next_parser(), &testdata("structure.md")).unwrap();
+    assert!(
+        folder.join("kb-parse.lock").is_file() && folder.join("tmp").is_dir(),
+        "folder of a living caller touched"
+    );
+    caller.kill().unwrap();
+    caller.wait().unwrap();
+    // The caller was killed: the first call of the next parser removes its folder.
+    parse(&next_parser(), &testdata("structure.md")).unwrap();
+    assert!(!folder.exists(), "folder of the killed caller left behind");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn the_worker_ends_with_its_own_code_when_its_standard_input_ends() {
+    let dir = temp_dir("lifeline");
+    let (file, _held) = waiting_file(&dir);
+    let mut worker = std::process::Command::new(worker())
+        .arg(&file)
+        .arg(dir.join("reply.json"))
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(worker.try_wait().unwrap().is_none(), "worker ended early");
+    drop(worker.stdin.take());
+    let closed = Instant::now();
+    let status = loop {
+        if let Some(status) = worker.try_wait().unwrap() {
+            break status;
+        }
+        if closed.elapsed() > Duration::from_secs(5) {
+            worker.kill().unwrap();
+            panic!("worker still running 5 s after its standard input ended");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(status.code(), Some(kb_parse::worker::EXIT_CALLER_GONE));
+    assert!(!dir.join("reply.json").exists());
 }

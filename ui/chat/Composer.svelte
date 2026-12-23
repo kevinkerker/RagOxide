@@ -10,7 +10,7 @@
   import ChatIcon from "./ChatIcon.svelte";
   import LevelOption from "./LevelOption.svelte";
   import { levels, percentOf } from "./levels.svelte";
-  import { menu } from "./menu";
+  import { menu, placeMenu } from "./menu";
   import { chatState } from "./state.svelte";
 
   interface Props {
@@ -172,6 +172,38 @@
           ><ChatIcon name="send" />{t("chat.send")}</button
         >
       {/if}
+      {#if open}
+        <div
+          class="menu"
+          role="menu"
+          aria-label={t("chat.levelMenu")}
+          use:menu={{ close: closeMenu, button: levelButton }}
+          use:placeMenu={{ close: closeMenu, button: levelButton }}
+        >
+          {#each ANSWER_LEVELS as level (level)}
+            {@const state = setup.level(level)}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={current === level}
+              aria-disabled={!state?.offered}
+              onclick={() => pick(level)}
+            >
+              <span class="radio" aria-hidden="true"></span><LevelOption {level} />
+            </button>
+            {#if level !== "fast" && state?.downloading}
+              <button type="button" role="menuitem" class="sub" onclick={() => pause(level)}
+                >{t("chat.cancelDownload")}</button
+              >
+            {:else if level !== "fast" && levels.pausedAt(level) !== null}
+              <button type="button" role="menuitem" class="sub" onclick={() => resume(level)}
+                >{t("chat.resumeDownload")}</button
+              >
+            {/if}
+          {/each}
+          <p class="menu-foot">{t("chat.levelMenuFoot")}</p>
+        </div>
+      {/if}
     </div>
   </div>
   <p
@@ -205,38 +237,6 @@
         >
       </div>
       {#if details}<p class="details" lang="en">{error.message}</p>{/if}
-    </div>
-  {/if}
-
-  {#if open}
-    <div
-      class="menu"
-      role="menu"
-      aria-label={t("chat.levelMenu")}
-      use:menu={{ close: closeMenu, button: levelButton }}
-    >
-      {#each ANSWER_LEVELS as level (level)}
-        {@const state = setup.level(level)}
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={current === level}
-          aria-disabled={!state?.offered}
-          onclick={() => pick(level)}
-        >
-          <span class="radio" aria-hidden="true"></span><LevelOption {level} />
-        </button>
-        {#if level !== "fast" && state?.downloading}
-          <button type="button" role="menuitem" class="sub" onclick={() => pause(level)}
-            >{t("chat.cancelDownload")}</button
-          >
-        {:else if level !== "fast" && levels.pausedAt(level) !== null}
-          <button type="button" role="menuitem" class="sub" onclick={() => resume(level)}
-            >{t("chat.resumeDownload")}</button
-          >
-        {/if}
-      {/each}
-      <p class="menu-foot">{t("chat.levelMenuFoot")}</p>
     </div>
   {/if}
 </form>
@@ -413,15 +413,12 @@
     white-space: nowrap;
   }
 
-  /* The stepper's menu opens above the input, inside the column (KC65). */
+  /* The stepper's menu: placeMenu lays it over the window at the buttons, above the input
+     when there is more room there, and keeps it inside the window (KC65). */
   .menu {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% - var(--space-1));
+    position: fixed;
     z-index: 3;
-    width: min(24rem, 100%);
-    max-height: calc(100vh - 2 * var(--space-8));
-    overflow-y: auto;
+    width: min(24rem, calc(100vw - 2 * var(--space-4)));
     display: flex;
     flex-direction: column;
     gap: var(--space-half);
@@ -429,6 +426,11 @@
     border: var(--line-strong) solid var(--color-text-muted);
     border-radius: var(--radius-surface);
     background: var(--color-sheet);
+  }
+
+  /* The menu scrolls when its height is limited (placeMenu), its entries keep their size. */
+  .menu > :global(*) {
+    flex-shrink: 0;
   }
 
   [role^="menuitem"] {

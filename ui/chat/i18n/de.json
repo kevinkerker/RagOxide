@@ -212,6 +212,7 @@
     "model_missing": "Für diese Stufe fehlt das Antwortmodell.",
     "generator": "Das Antwortmodell wurde unerwartet beendet und startet bei der nächsten Frage neu.",
     "store": "Der Chat ließ sich nicht speichern.",
+    "resource_busy": "Eine Datei, die dafür nötig ist, wird gerade von einem anderen Programm verwendet. Versuche es später erneut.",
     "config": "Die Einstellungen ließen sich nicht lesen.",
     "io": "Eine Datei oder ein Ordner ließ sich nicht lesen oder schreiben."
   }

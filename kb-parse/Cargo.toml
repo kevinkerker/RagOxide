@@ -7,26 +7,59 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# The conversion with docling.rs and the worker program (ADR 0312). On by default; the
+# app turns it off, because only the worker converts and the app links no docling.rs.
+default = ["docling"]
+docling = ["dep:docling", "dep:scraper", "dep:encoding_rs", "dep:zip", "dep:roxmltree", "dep:unicode-normalization"]
+
+[[bin]]
+name = "kb-parse-worker"
+path = "src/bin/kb-parse-worker.rs"
+required-features = ["docling"]
+
+[[bin]]
+name = "kb-parse-dump"
+path = "src/bin/kb-parse-dump.rs"
+required-features = ["docling"]
+
+# The tests convert files through the worker.
+[[test]]
+name = "office"
+required-features = ["docling"]
+
+[[test]]
+name = "paged"
+required-features = ["docling"]
+
+[[test]]
+name = "process"
+required-features = ["docling"]
+
+[[test]]
+name = "rules"
+required-features = ["docling"]
+
 [dependencies]
 kb-core = { workspace = true }
 # Parser library (ADR 0011, ADR 0032): the fork pinned in the workspace. `pdf` brings the
 # PDF and image pipeline with ONNX Runtime; the Office, HTML and Markdown backends are
 # always built.
-docling = { workspace = true, features = ["pdf"] }
+docling = { workspace = true, features = ["pdf"], optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-unicode-normalization = { workspace = true }
+unicode-normalization = { workspace = true, optional = true }
 # Worker process: spawn, read its output, kill it on cancel, without blocking the executor;
 # one PDF or image call at a time (ADR 0134).
 tokio = { version = "1.54.1", features = ["fs", "process", "io-util", "rt", "macros", "time", "sync"] }
 # HTML main content (ADR 0096): the HTML parser docling.rs uses as well.
-scraper = "0.27.0"
+scraper = { version = "0.27.0", optional = true }
 # HTML in other encodings than UTF-8: decoded like docling.rs does it (same crate and
 # version as in docling.rs).
-encoding_rs = "0.8.44"
+encoding_rs = { version = "0.8.44", optional = true }
 # XLSX: hidden rows and columns (ADR 0117) are read from the sheet XML.
-zip = { version = "9.6.1", default-features = false, features = ["deflate-flate2"] }
-roxmltree = "0.20.0"
+zip = { version = "9.6.1", default-features = false, features = ["deflate-flate2"], optional = true }
+roxmltree = { version = "0.20.0", optional = true }
 
 [dev-dependencies]
 # Reading `corpus/manifest.toml` and `corpus/questions.toml` in tests.

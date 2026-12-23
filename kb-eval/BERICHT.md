@@ -256,3 +256,17 @@ Nach jedem Lauf lief kein eigener Prozess mehr.
 - **Fremdlast:** zwei weitere Agenten liefen gleichzeitig (Last 20 bis 34 %); Zeitmessungen (N06, N25, N32, N38) streuen deshalb, die Grenzen hielten mit Abstand. Ein Lauf ohne Fremdlast war nicht möglich.
 - **Strg+C in einer echten Konsole:** nur über das Token in den Tests; von Hand durch den Prüfer.
 - **CI auf `windows-latest`:** nicht angestoßen (kein Commit, kein Push).
+
+## macOS (B10, 2026-12-23)
+
+Nacharbeit nach `docs/mac-release-plan.md` (B10), ADR 0298 und 0300; nur Test und Doku, kein Produktcode. Unter Windows prüft der Test unverändert.
+
+| Kriterium | Stand | Beleg |
+| --- | --- | --- |
+| N28-mac | erfüllt | `run_data_is_complete_and_free_of_personal_data` sucht außerhalb von Windows in `run.json` und `summary.md` zusätzlich nach `/Users/`, dem Wert von `HOME`, den absoluten Pfaden des Laufs (Datenordner, Ausgabeordner, Testkatalog im Repo unter `/Users/…`), dem Wert von `USER` (ohne Groß/Klein) und dem Rechnernamen aus `hostname`, ganz und ohne Domäne (ohne Groß/Klein): kein Treffer. |
+| N39-mac | erfüllt | `kb-cli/README.md`: zsh-Beispiele neben jedem PowerShell-Beispiel (Bau, `ingest`, `search`, `ask`), Hinweis auf `/Ablage` als Mock-Ordner unter macOS, Abschnitt „zsh unter macOS“ (Kodierung, `jq`, Muster `?`/`*`/`[…]` und `no matches found`, `$?`/`$pipestatus`, Pipe und Strg+C). Alle Beispiele mit dem Mock-Programm in zsh ausgeführt: Ausgaben wie beschrieben, `head -n 1` ergibt `$pipestatus` `0 0`, `ask` ohne Anführungszeichen scheitert in zsh mit `no matches found: geprüft?`. |
+
+- **Gegenproben N28-mac** (je eine Zeile in `src/system.rs` geändert, sodass das Feld `processor` zusätzlich einen Wert trägt; Test laufen lassen, Datei zurückgeschrieben, SHA-256 danach gleich): Rechnername (`sysinfo::System::host_name`) → rot; Wert von `USER` → rot; Wert von `HOME` → rot.
+- **Läufe auf macOS (M6):** `cargo test -p kb-eval --all-features` 42 bestanden, `cargo test -p kb-cli --all-features` 23 bestanden, je 0 fehlgeschlagen.
+- **Grenze:** Ist `USER` oder der Rechnername ein sehr kurzes Allerweltswort, kann der Test fälschlich anschlagen (gilt unter Windows für `USERNAME` ebenso).
+

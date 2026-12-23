@@ -31,6 +31,26 @@ pub fn fake_server() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_kb-llm-fake-server"))
 }
 
+/// The watchdog built with this package, outside Windows (ADR 0303); every test with
+/// the stand-in runs the server under it there, as the app does.
+pub fn watchdog() -> Option<PathBuf> {
+    (!cfg!(windows)).then(|| PathBuf::from(env!("CARGO_BIN_EXE_kb-llm-watchdog")))
+}
+
+/// [`GeneratorConfig::new`] with the stand-in and, outside Windows, the watchdog.
+pub fn config_for(
+    manifest: ModelManifest,
+    model_dir: &Path,
+    tier: HardwareTier,
+    context: u32,
+    threads: u32,
+) -> GeneratorConfig {
+    GeneratorConfig {
+        watchdog: watchdog(),
+        ..GeneratorConfig::new(manifest, model_dir, tier, context, fake_server(), threads)
+    }
+}
+
 /// Milliseconds since the Unix epoch, the clock of the records.
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -82,7 +102,7 @@ impl Setup {
     }
 
     pub fn config(&self, tier: HardwareTier) -> GeneratorConfig {
-        GeneratorConfig::new(manifest(), &self.model_dir, tier, CONTEXT, fake_server(), 4)
+        config_for(manifest(), &self.model_dir, tier, CONTEXT, 4)
     }
 
     pub fn generator(&self, tier: HardwareTier) -> LlamaGenerator {
@@ -134,10 +154,9 @@ impl Setup {
             .collect()
     }
 
-    /// Number of started stand-ins that still run.
+    /// Number of started stand-ins that still run (see [`instances_alive`]).
     pub fn alive(&self) -> usize {
-        let running = running_pids();
-        self.pids().iter().filter(|p| running.contains(p)).count()
+        instances_alive(&self.model_dir)
     }
 
     /// Waits up to `limit` until no stand-in of this setup runs; the time it took.
@@ -271,6 +290,47 @@ pub fn running_pids() -> Vec<u32> {
             (!zombie).then_some(pid)
         })
         .collect()
+}
+
+/// Number of stand-ins recorded in the folder `model_dir` that still run: the process id
+/// is among the running processes and the instance still holds its `alive-<pid>.lock`.
+/// The lock tells a stand-in from a later process that got the same id; Windows reuses
+/// ids quickly, and a test sees many ids of ended stand-ins.
+pub fn instances_alive(model_dir: &Path) -> usize {
+    let records = model_dir.join("fake-records");
+    let mut pids: Vec<u32> = fs::read_to_string(records.join("starts.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v["pid"].as_u64())
+        .map(|p| p as u32)
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    let running = running_pids();
+    pids.into_iter()
+        .filter(|pid| running.contains(pid))
+        .filter(|pid| lock_held(&records.join(format!("alive-{pid}.lock"))))
+        .count()
+}
+
+/// Whether another process holds the lock file at `path` (opened without sharing on
+/// Windows, an exclusive advisory lock elsewhere, like the stand-in does).
+fn lock_held(path: &Path) -> bool {
+    let mut options = fs::OpenOptions::new();
+    options.write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    match options.open(path) {
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        #[cfg(windows)]
+        Ok(_) => false,
+        #[cfg(not(windows))]
+        Ok(file) => file.try_lock().is_err(),
+    }
 }
 
 /// Whether the process with `pid` runs.

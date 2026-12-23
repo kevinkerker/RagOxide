@@ -22,16 +22,6 @@ fn main() -> ExitCode {
             .unwrap_or_default();
         eprintln!("ragoxide-mcp: internal error at {place}");
     }));
-    let options = match BridgeOptions::for_current_user() {
-        Ok(options) => options,
-        Err(error) => {
-            eprintln!(
-                "ragoxide-mcp: cannot read the current user: {:?}",
-                error.kind()
-            );
-            return ExitCode::FAILURE;
-        }
-    };
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -39,6 +29,17 @@ fn main() -> ExitCode {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("ragoxide-mcp: cannot start: {:?}", error.kind());
+            return ExitCode::FAILURE;
+        }
+    };
+    // On unix the own user id is read over a socket of the runtime.
+    let options = match runtime.block_on(async { BridgeOptions::for_current_user() }) {
+        Ok(options) => options,
+        Err(error) => {
+            eprintln!(
+                "ragoxide-mcp: cannot read the current user: {:?}",
+                error.kind()
+            );
             return ExitCode::FAILURE;
         }
     };

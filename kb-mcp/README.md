@@ -4,16 +4,18 @@
 
 ## Aufbau und Transport (ADR 0206)
 
-Der Server läuft im Prozess der App, weil nur ein Prozess die Datenbank und den Index öffnen kann (ADR 0122). Ein MCP-Client startet das kleine Programm `ragoxide-mcp`; es verbindet stdio des Clients über eine Windows Named Pipe mit der App.
+Der Server läuft im Prozess der App, weil nur ein Prozess die Datenbank und den Index öffnen kann (ADR 0122). Ein MCP-Client startet das kleine Programm `ragoxide-mcp`; es verbindet stdio des Clients über den Kanal der App mit ihr: unter Windows eine Named Pipe, unter macOS ein Unix-Domain-Socket (F-J1-mac, ADR 0305).
 
 ```
 MCP-Client (LM Studio, Jan, Inspector …)
    │ stdio, eine JSON-Zeile je Nachricht
    ▼
-ragoxide-mcp.exe  (Programm, kein Zugriff auf Daten)
-   │ Named Pipe \\.\pipe\ragoxide-mcp-<16 Hex-Ziffern>, nur eigener Benutzer
+ragoxide-mcp(.exe)  (Programm, kein Zugriff auf Daten)
+   │ Windows: Named Pipe \\.\pipe\ragoxide-mcp-<16 Hex-Ziffern>, nur eigener Benutzer
+   │ macOS:   Socket ~/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock,
+   │          Ordner 0700, Socket 0600, UID beider Seiten geprüft
    ▼
-RagOxide-App  ── McpServer::serve_pipe ──► KnowledgeBase ──► Datenbank, Index, Modelle
+RagOxide-App  ── McpServer::serve_pipe / serve_socket ──► KnowledgeBase ──► Datenbank, Index, Modelle
 ```
 
 Bausteine der Bibliothek:
@@ -24,28 +26,41 @@ Bausteine der Bibliothek:
 | `McpServer::serve_connection(reader, writer)` | bedient eine beliebige Byte-Verbindung bis zu deren Ende (Tests, Kanal). |
 | `McpServer::serve_stdio()` | bedient stdin und stdout (Beispielserver). |
 | `McpServer::serve_pipe(token)` | Kanal der App (nur Windows): erste Instanz, nur lokale Clients, Rechte nach F-J17, bis das Token ausgelöst wird. |
-| `pipe_name()`, `pipe_name_for(user)` | Name des Kanals: `ragoxide-mcp-` und die ersten 16 Hex-Ziffern des SHA-256 des Benutzernamens. |
-| `run_bridge(input, output, &BridgeOptions)` | Ablauf des Programms `ragoxide-mcp` (F-J15). |
-| `pipe_security` | einziges Modul mit `unsafe` (siehe unten). |
+| `pipe_name()`, `pipe_name_for(user)` | nur Windows: Name des Kanals, `ragoxide-mcp-` und die ersten 16 Hex-Ziffern des SHA-256 des Benutzernamens. |
+| `McpServer::serve_socket(token)`, `serve_socket_at(path, token)` | Kanal der App unter unix (F-J1-mac): Ordner `0700`, Socket `0600`, erste Instanz, nur Prozesse des eigenen Benutzers, bis das Token ausgelöst wird. |
+| `socket_path()`, `socket_path_in(data_dir)` | nur unix: Pfad des Sockets, `mcp/mcp.sock` im Datenordner der App (`APP_IDENTIFIER` `dev.kerker.ragoxide`); Grenze `MAX_SOCKET_PATH_BYTES`. |
+| `run_bridge(input, output, &BridgeOptions)` | Ablauf des Programms `ragoxide-mcp` (F-J15, F-J15-mac). `BridgeOptions` hat unter Windows `pipe_name` und `expected_owner` (SID), unter unix `socket_path` und `expected_uid`. |
+| `pipe_security` | nur Windows, einziges Modul mit `unsafe` (siehe unten). |
+| `socket_security` | nur unix: `current_uid`, `check_peer_owner` (UID des Gegenübers), ohne `unsafe`. |
 
 Kein HTTP, keine Netzverbindung, keine eigene Laufzeit in der Bibliothek: Alles läuft auf der Laufzeit des Aufrufers (in Phase 2 die `tokio`-Laufzeit von Tauri). Jede Verbindung ist ein Future; ihre Anfragen laufen als Futures in einem `FuturesUnordered`, nicht als eigene Tasks. Große Ergebnisse werden auf dem Blocking-Pool der Laufzeit in eine Zeile übersetzt und große Listen dort freigegeben, damit kein Aufruf den Executor blockiert (J04).
 
 ## Ablauf im Programm `ragoxide-mcp` (F-J15, ADR 0209, ADR 0214)
 
-1. Beim Start und bei jedem `tools/call`, `resources/list` oder `resources/read` ohne Verbindung öffnet es die Pipe und prüft vor dem ersten Byte, dass der Prozess dahinter dem eigenen Benutzer gehört.
+1. Beim Start und bei jedem `tools/call`, `resources/list` oder `resources/read` ohne Verbindung öffnet es den Kanal (Pipe bzw. Socket) und prüft vor dem ersten Byte, dass der Prozess dahinter dem eigenen Benutzer gehört (SID bzw. UID).
 2. Ohne Verbindung beantwortet es selbst: `initialize` (wie der Server derselben Version), `server/discover`, `ping`, `tools/list` (eingebaute Werkzeugliste), `resources/templates/list` (eingebaute Vorlage). `tools/call` ergibt ein Ergebnis mit `isError: true` und `kind` `unavailable`, `resources/list` und `resources/read` den JSON-RPC-Fehler `-32000` mit `data.kind` `unavailable`. Der Satz lautet: „RagOxide is not running, or MCP access is turned off in its settings. Start the app or turn MCP on and try again.“
 3. Beim Verbinden spielt es ein gemerktes `initialize` mit eigener Kennung (`ragoxide-mcp-replay-<n>`) und `notifications/initialized` nach und verschluckt die Antwort. In der Fassung 2026-07-28 gibt es kein `initialize` und nichts nachzuspielen.
 4. Danach reicht es Zeilen byte-gleich in beide Richtungen weiter und führt die offenen Kennungen.
 5. Endet der Kanal, bekommt jede offene Anfrage genau eine Antwort `unavailable` in ihrer Form, und das Programm antwortet wieder selbst.
 6. Endet stdin, schließt es den Kanal (die App bricht die laufenden Anfragen dieser Verbindung ab) und endet mit Code 0.
 
-Das Programm startet die App nie, hat keine Mock-Komponenten und kein `unsafe`. Es ist ein Konsolenprogramm (kein `windows_subsystem = "windows"`).
+Das Programm startet die App nie, hat keine Mock-Komponenten und kein `unsafe`. Es ist ein Konsolenprogramm (kein `windows_subsystem = "windows"`). Unter macOS sucht es den Socket über den Benutzerordner (`HOME`) im Datenordner der App.
 
 ## Sicherheit des Kanals (F-J17, ADR 0207)
 
 Die Pipe hat eine geschützte DACL mit genau zwei Einträgen: der aktuelle Benutzer (SID aus dem Token des Prozesses) und System (`S-1-5-18`); keine geerbten Einträge, keine Administratoren, kein „Jeder“, anonym oder Netzwerk. Verbindungen von anderen Rechnern lehnt sie ab (`reject_remote_clients`). Existiert eine Pipe des Namens schon, endet `serve_pipe` mit einem Fehler der Art `AddrInUse`, statt eine weitere Instanz anzulegen. Das Programm prüft über `GetNamedPipeServerProcessId` und das Token des Serverprozesses, dass der Server dem eigenen Benutzer gehört, sonst verhält es sich wie ohne App und schreibt eine Diagnose ohne Inhalte auf stderr.
 
 Dafür braucht es Aufrufe der Windows-API. Der Workspace verbietet `unsafe` über seine Lints im Wurzel-`Cargo.toml`; einzige Ausnahme ist `src/pipe_security.rs`, nur unter Windows übersetzt: Die erste Attributzeile des Moduls erlaubt dort `unsafe`, die zweite macht die Clippy-Regel für Blöcke ohne `// SAFETY:`-Kommentar zum Fehler. Der Test `tests/source.rs` hält das fest (J48). Das Modul hat genau zwei Aufgaben und gibt nur sichere Funktionen heraus: `create_pipe_instance` (Rechte) und `check_server_owner` (Besitzer), dazu `current_user_sid`. Jeder `unsafe`-Block trägt einen `// SAFETY:`-Kommentar; Handles und Speicher der API geben Wächter mit `Drop` frei, auch auf Fehlerpfaden.
+
+### macOS (F-J1-mac, F-J17-mac, ADR 0300, ADR 0305)
+
+- **Ort:** `~/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock` (`socket_path`; unter anderen unix-Systemen `$XDG_DATA_HOME` bzw. `~/.local/share` statt `Library/Application Support`). Die App kann über `serve_socket_at(&socket_path_in(<Datenordner>), token)` ihren eigenen Datenordner übergeben; das Programm findet den Socket dann nur, wenn dieser Ordner der Standardort ist.
+- **Länge:** Eine Socket-Adresse fasst auf macOS 104 Byte samt abschließendem Nullbyte, der Pfad also höchstens 103 Byte (`MAX_SOCKET_PATH_BYTES`). Mit `/Users/<Name>` reicht das für Benutzernamen bis 35 Byte. Darüber endet `serve_socket` sofort mit `InvalidInput` („the path of the MCP socket is <n> bytes long, a socket address takes at most 103 …“), ohne etwas anzulegen; das Programm findet dann keinen Kanal und meldet `unavailable`.
+- **Rechte:** Den Ordner `mcp` legt die Kanal-Funktion mit genau `0700` an (unabhängig von der umask). Einen vorhandenen Ordner nimmt sie nur, wenn er ein echter Ordner (kein Link) des eigenen Benutzers mit genau `0700` ist; sonst endet sie mit `PermissionDenied` und ändert nichts. Der Socket bekommt direkt nach dem Anlegen `0600`; bis dahin hält der Ordner alle anderen fern.
+- **Erste Instanz:** Liegt unter dem Pfad ein Socket, an dem ein Server antwortet, endet sie mit `AddrInUse`. Lehnt das Betriebssystem das Verbinden ab (`ConnectionRefused`), ist es eine verwaiste Datei eines früheren Laufs; sie wird ersetzt. Etwas anderes als ein Socket unter dem Pfad wird nicht entfernt (`AlreadyExists`).
+- **Gegenüber:** Für jede angenommene Verbindung liest die Kanal-Funktion die UID des Prozesses über `peer_cred` von `tokio::net::UnixStream` und schließt Verbindungen anderer Benutzer, ohne ein Byte zu lesen oder zu senden. Das Programm prüft ebenso die UID des Servers vor dem ersten Byte (`check_peer_owner`, erwartete UID als Parameter für Tests). Die eigene UID liest `current_uid` über ein verbundenes Socket-Paar (`UnixStream::pair` und `peer_cred`), braucht dafür eine laufende `tokio`-Laufzeit und meldet ohne sie einen Fehler.
+- **Ende:** Nach dem Auslösen des Tokens nimmt sie keine Verbindungen mehr an, entfernt die Socket-Datei (nur wenn unter dem Pfad noch genau ihre Datei liegt, verglichen über Gerät und Inode; ebenso, wenn ihr Future fallen gelassen wird) und schließt alle Verbindungen in höchstens 1 s.
+- **Kein `unsafe`:** Unter macOS wird `pipe_security.rs` nicht übersetzt; alle Aufrufe gehen über sichere Schnittstellen von `std` und `tokio` (J48-mac).
 
 ## Werkzeuge
 
@@ -166,6 +181,8 @@ Eintrag in einem Client (Platzhalter statt Pfaden):
 }
 ```
 
+Unter macOS heißt das Beispiel ohne Endung (`target/debug/examples/mock_server`). Für die App trägt man unter macOS das Programm im Bundle ein (J45-mac, Name nach F-O7-mac): `"command": "/Applications/RagOxide.app/Contents/MacOS/ragoxide-mcp"`.
+
 Nur für Tests liest das Beispiel zwei Umgebungsvariablen: `RAGOXIDE_MCP_EXAMPLE_DELAY_MS` verzögert jedes Element des Antwortmodells (für Abbrüche laufender Fragen), `RAGOXIDE_MCP_EXAMPLE_PANIC` nennt einen Suchtext, bei dem das Embedding der Frage einen Panic auslöst (für J32). Das ausgelieferte Programm `ragoxide-mcp` liest keine Testvariablen.
 
 ## Phase 2: Inspector und echter Client (J38, J39)
@@ -177,21 +194,22 @@ Nur für Tests liest das Beispiel zwei Umgebungsvariablen: `RAGOXIDE_MCP_EXAMPLE
 
 - Die App ruft `McpServer::new(kb.clone()).serve_pipe(token)` auf ihrer `tokio`-Laufzeit auf, nur wenn MCP in den Einstellungen eingeschaltet ist, und löst das Token beim Ausschalten und Beenden aus.
 - Ein Schalter in den Einstellungen, standardmäßig aus, mit Hinweis zum Datenschutz (ADR 0212). Die App speichert ihn in einer eigenen Datei in ihrem Datenordner, atomar geschrieben; fehlt die Datei oder ist sie nicht lesbar, ist MCP aus (ADR 0279). Er ist kein Feld von `Settings`, `kb-core` bleibt dafür unverändert. Geschrieben wird er in Phase 2 über den eigenen Befehl `set_mcp_enabled`, der die Datei schreibt, den Kanal öffnet oder schließt und einen Fehler beim Öffnen meldet (ADR 0284, O Stufe 2).
-- Endet `serve_pipe` mit `AddrInUse`, zeigt die App, dass der Kanal belegt ist.
+- Unter macOS ruft sie stattdessen `serve_socket(token)` auf (oder `serve_socket_at` mit `socket_path_in(<Datenordner>)`, solange der Datenordner der Standardort ist, siehe oben).
+- Endet `serve_pipe` bzw. `serve_socket` mit `AddrInUse`, zeigt die App, dass der Kanal belegt ist; unter macOS zeigt sie auch `PermissionDenied` (Rechte des Ordners) und `InvalidInput` (Pfad zu lang) mit der Meldung an.
 - Paket O nimmt `ragoxide-mcp.exe` in den Installer und in den Weg zum Signieren auf (ADR 0248). Programm und App kommen aus demselben Installer, damit Werkzeugliste und Serverangaben übereinstimmen.
 
 ## Testmittel (F-J13)
 
-Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wissensbasis mit und ohne `MockReranker`, aufzeichnender `Answerer` und `Store`, Tore, Generatoren für besondere Phasen und große Antworten, scheiternde Komponenten. Als Client roh JSON-Zeilen und der MCP-Client von `rmcp` (nur unter `[dev-dependencies]`), als Schemaprüfer `jsonschema` ohne Standard-Features. Zeitmessungen laufen über In-Memory-Verbindungen; Kindprozesse (Beispiel, Programm) prüfen Verhalten mit Grenzen von 1 bis 5 s. Pipes haben je Test eindeutige Namen; das Programm sucht in Tests über einen eigenen Benutzernamen (`USERNAME`) eine Pipe des Tests, nie den Kanal einer echten App. Die Rechte der Pipe liest ein PowerShell-Kindprozess über .NET aus.
+Nur Mocks aus `kb-core` und eigene Testdoubles (`tests/common/mod.rs`): Mock-Wissensbasis mit und ohne `MockReranker`, aufzeichnender `Answerer` und `Store`, Tore, Generatoren für besondere Phasen und große Antworten, scheiternde Komponenten. Als Client roh JSON-Zeilen und der MCP-Client von `rmcp` (nur unter `[dev-dependencies]`), als Schemaprüfer `jsonschema` ohne Standard-Features. Zeitmessungen laufen über In-Memory-Verbindungen; Kindprozesse (Beispiel, Programm) prüfen Verhalten mit Grenzen von 1 bis 5 s. Pipes haben je Test eindeutige Namen; das Programm sucht in Tests über einen eigenen Benutzernamen (`USERNAME`) eine Pipe des Tests, nie den Kanal einer echten App. Die Rechte der Pipe liest ein PowerShell-Kindprozess über .NET aus. Sockets liegen je Test in einem eigenen Ordner unter dem temporären Ordner; das Programm bekommt in Tests einen eigenen Benutzerordner (`HOME` unter `/tmp`, weil `/var/folders/…` mit dem Aufbau des Datenordners über 103 Byte käme) und findet so nur den Socket des Tests. Die Rechte liest der Test mit `std::fs::symlink_metadata`.
 
-Unter macOS (ADR 0298) laufen die Tests mit den Testpfaden in der Form der Plattform (`kb_core::mock::fixtures::fixture_path`). Nur unter Windows laufen die Tests, die den Kanal brauchen (`tests/pipe.rs`, in `tests/stdio.rs` J33 und J37 über das Programm und J34), weil es für den Kanal unter unix noch keine Umsetzung gibt (Phase 3). Das Programm ohne App (J25, J56) läuft überall. J40 liest die Spitze des Arbeitsspeichers unter macOS aus `/usr/bin/time -l`.
+Unter macOS (ADR 0298) laufen die Tests mit den Testpfaden in der Form der Plattform (`kb_core::mock::fixtures::fixture_path`). Die Kanaltests gibt es je Plattform: `tests/pipe.rs` und in `tests/stdio.rs` `j33_both_versions_over_the_program` und `j37_end_to_end_over_the_program_and_the_channel` nur unter Windows, `tests/socket.rs` und `j33_both_versions_over_the_program_and_the_socket`, `j37_end_to_end_over_the_program_and_the_socket` (mit J34-mac über `lsof`) nur unter unix, dazu der Unit-Test `socket::tests::j21_mac_channel_refuses_a_process_of_another_user`. Das Programm ohne App (J25, J56) läuft überall. J40 liest die Spitze des Arbeitsspeichers unter macOS aus `/usr/bin/time -l`.
 
 ## Abhängigkeiten (J03)
 
 | Abhängigkeit | Version | Art | Zweck | Lizenz |
 |---|---|---|---|---|
 | `kb-core` | Workspace | normal | Vertrag und Fassade `KnowledgeBase` (ohne Feature `mock`) | Workspace |
-| `tokio` | `=1.54.1` | normal (`io-util`, `io-std`, `macros`, `rt`, `time`; unter Windows `net`) | Ein- und Ausgabe, Zeit, Named Pipe | MIT |
+| `tokio` | `=1.54.1` | normal (`io-util`, `io-std`, `macros`, `rt`, `time`; unter Windows und unix `net`) | Ein- und Ausgabe, Zeit, Named Pipe, Unix-Socket und `peer_cred` | MIT |
 | `futures` | Workspace (0.3.34) | normal | Ströme, `FuturesUnordered`, Abbruch | MIT OR Apache-2.0 |
 | `serde_json` | Workspace (1.0.157) | normal; dev zusätzlich mit `raw_value` und `preserve_order` (J56) | JSON-RPC-Nachrichten | MIT OR Apache-2.0 |
 | `sha2` | Workspace (0.10.9) | normal | Name der Pipe aus dem Benutzernamen | MIT OR Apache-2.0 |
@@ -225,20 +243,22 @@ Gegenprobe (2026-12-12): Mit `serde_json` 1.0.154 im Lock (dafür vorübergehend
 | J13, J16 bis J18 | `tests/documents.rs` |
 | J19, J20, J24, J25, J42 | `tests/queue.rs`; J25 über einen Kindprozess in `tests/stdio.rs` `j25_end_of_stdin_while_a_question_runs`, Schließen beider Richtungen in `j25_example_ends_with_code_0_when_the_client_closes_both` und `j25_program_ends_with_code_0_when_the_client_closes_both` (je 10 Runden) |
 | J21 | `tests/pipe.rs` `j21_…` (Rechte, vier Verbindungen, belegter Name, Besitzer, fremder Server) |
-| J22 | `tests/pipe.rs` `j22_…`; Programm als Kindprozess in `tests/stdio.rs` `j33_both_versions_over_the_program` |
-| J23 | `tests/pipe.rs` `j23_…` |
+| J21-mac | `tests/socket.rs` `j21_mac_…` (Rechte von Ordner und Socket, vier Verbindungen, antwortender Server, verwaiste Datei, Ordner mit anderen Rechten, Länge des Pfads, UID-Prüfung, fremder Server, Pfad des Benutzers); fremde UID an der Kanal-Funktion: Unit-Test `socket::tests::j21_mac_channel_refuses_a_process_of_another_user` |
+| J22 | `tests/pipe.rs` `j22_…`, `tests/socket.rs` `j22_…`; Programm als Kindprozess in `tests/stdio.rs` `j33_both_versions_over_the_program` bzw. `…_and_the_socket` |
+| J23 | `tests/pipe.rs` `j23_…`, `tests/socket.rs` `j23_…` |
 | J26, J27, J29, J30 | `tests/ask.rs` |
 | J28 | `tests/server.rs` `j28_protocol_errors_keep_the_connection`, `tests/errors.rs` `j28_every_kind_from_a_component` |
 | J31 | `tests/errors.rs` `j31_…`; stderr in `tests/stdio.rs` `j32_…` |
 | J32 | `tests/stdio.rs` `j32_stdout_carries_only_messages` |
 | J33 | `tests/server.rs` `j33_…`, `tests/stdio.rs` `j33_both_versions_over_stdio`, `j33_both_versions_over_the_program` |
 | J34 | `tests/stdio.rs` `j37_end_to_end_over_the_program_and_the_channel` (Laufzeitprobe), Codesuche (Prüfer) |
+| J34-mac | `tests/stdio.rs` `j37_end_to_end_over_the_program_and_the_socket` (`lsof -nP -i -a -p <pid>` für Programm, Beispielserver und Testprozess mit dem Kanal) |
 | J35 | Pfadmarke `FOLDER_MARK` in `tests/common/mod.rs`: `Client::next` prüft jedes erfolgreiche Ergebnis (auch Ressourcenlisten, gelesene Ressourcen und Cursor) in allen Tests, dazu gezielt `tests/documents.rs` und `tests/resources.rs` |
 | J36 | `tests/stdio.rs` `j36_example_answers_sensibly` |
 | J37 | `tests/stdio.rs` `j37_end_to_end_with_the_example`, `j37_end_to_end_over_the_program_and_the_channel` |
 | J38, J39 | Phase 2 |
 | J40 | `tests/server.rs` `j40_robust_against_hostile_input`, Speicher in `tests/stdio.rs` `j40_…` |
-| J41 | `tests/queue.rs` `j41_no_leaks_in_memory`, `tests/pipe.rs` `j41_no_leaks_over_the_pipe` |
+| J41 | `tests/queue.rs` `j41_no_leaks_in_memory`, `tests/pipe.rs` `j41_no_leaks_over_the_pipe`, `tests/socket.rs` `j41_no_leaks_over_the_socket` |
 | J43 bis J47 | Bericht, README, Prüfer |
 | J48 | `tests/source.rs` (Codesuche aus J48 a, `// SAFETY:` vor jedem Block, Modul nur unter Windows), dazu Gegenproben und Zeilenprüfung (Prüfer) |
 | J49 bis J51 | `tests/resources.rs` |
@@ -246,7 +266,7 @@ Gegenprobe (2026-12-12): Mit `serde_json` 1.0.154 im Lock (dafür vorübergehend
 
 ## Bekannte Grenzen
 
-- Nur Windows hat den Kanal; auf anderen Systemen gibt es Server und stdio, aber keine Pipe, und das Programm meldet immer `unavailable`.
+- Den Kanal gibt es unter Windows (Pipe) und unix (Socket). Unter macOS hängt er am Standardort des Datenordners; ein Benutzername über 35 Byte macht den Pfad zu lang (klarer Fehler der Kanal-Funktion, das Programm meldet `unavailable`).
 - Weichen Programm und App nach einem Update voneinander ab, passen Werkzeugliste und Serverangaben des Programms ohne App nicht zur App.
 - Ein Client, der Fortschritt nicht zum Verlängern seines Zeitlimits nutzt, bricht lange Antworten ab.
 - Eine Frage in `balanced` oder `thorough` verdrängt das Antwortmodell des Nutzers.

@@ -48,6 +48,32 @@ test("chat-scan: scan with mark and note, Excel as grid (M24, M25)", async ({ pa
   expect(problems).toEqual([]);
 });
 
+test("an Excel binary workbook (.xlsb) shows the grid of a sheet like .xlsx (ADR 0286)", async ({
+  page,
+}) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const name = "de-destatis-grunddaten-krankenhaeuser-2120611257005.xlsx";
+  const content = { ...parsed(name), format: "xlsb" as const };
+  const binary = fixture(name, {
+    id: "fixture-xlsb",
+    content,
+    record: { path: String.raw`C:\Ablage\Prüfgrundlage\grunddaten.xlsb` },
+  });
+  await install(page, [binary]);
+  await page.goto("/");
+  const element = content.elements[6];
+  await answerWith(page, [{ fixture: binary, anchors: element.anchors, text: element.text }]);
+  await openAndAsk(page, "viewer: xlsb", null);
+  await choose(page, 1);
+  await expect(evidence(page).locator("table mark").first()).toBeVisible();
+  await expect(evidence(page)).toContainText("grunddaten.xlsb");
+  await expect(evidence(page)).toContainText("Excel · Blatt „");
+  await expect(evidence(page)).not.toContainText("viewer.format");
+  await shot(page, "xlsb");
+  expect(problems).toEqual([]);
+});
+
 test("notes of a slide: only the notes marked, with the sentence (M32)", async ({ page }) => {
   const problems = watch(page);
   await page.setViewportSize({ width: 1440, height: 900 });

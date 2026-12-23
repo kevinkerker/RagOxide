@@ -51,6 +51,7 @@ Stand 2026-11-20, nach der Nacharbeit zu beiden Durchgängen der unabhängigen P
 | E12–E17, E61, E62 | erfüllt; E12 mit der Einschränkung zum zeitweise leeren Verzeichnis im Temp-Ordner (README); E16 auch für Ordner ohne Metadatei (N1). |
 | E18–E25 | erfüllt. |
 | E26–E32, E60 | erfüllt. |
+| E60-mac | erfüllt (macOS, 2026-12-23): Netzprobe mit `lsof`, Abschnitt „Kein Netz (E60)“. |
 | E33–E35 | erfüllt; E34 bei 100.000 Einträgen im Messprogramm. |
 | E36–E42, E56–E59 | erfüllt; E42: 12 von 21 Fragen. |
 | E43–E47 | erfüllt. |
@@ -87,6 +88,12 @@ Bau (E63, Hinweis für Paket O): erster Bau von `kb-index` in leerem Bauordner m
 
 - URLs (`s3://`, `gs://`, `az://`, `http://`, `https://`, `file://`), Netzwerkfreigaben und `\\?\UNC\…` werden vor jedem Aufruf von LanceDB mit `Error::InvalidInput` abgewiesen (Test). Netzlaufwerke mit Laufwerksbuchstaben erkennt das nicht.
 - Laufzeit: Während des Messprogramms (5.000 und 100.000 Einträge) und während `cargo test -p kb-index` wurden alle Prozesse alle 100 ms mit `Get-NetTCPConnection` und `Get-NetUDPEndpoint` abgefragt: keine Verbindung, kein Endpunkt. Grenze: Verbindungen unter 100 ms können fehlen. Die unabhängige Prüfung bestätigte das auf drei Wegen (geladene Netzmodule im Prozess, Beobachtung von außen, Proxy-Falle).
+- **macOS (E60-mac, B10, 2026-12-23, MacBook Pro M6):** Messung mit `tools/netzprobe.sh` (neu, Testhilfe): startet den Befehl und fragt während des Laufs `lsof -nP -i -a -p <pids>` für den Prozess und alle Nachfahren ab (`pgrep -P` rekursiv), also auch die von `cargo test` gestarteten Testprogramme; Exit 1 bei einem Ende, das weder Loopback noch `*` ist.
+  - `cargo test -p kb-index --locked --offline` (Testprogramme vorher gebaut, `--offline`, damit Cargo selbst nicht ins Netz geht): 199 Abfragen in 42 s (rund alle 210 ms einschließlich Laufzeit von `lsof`), keine Verbindung, kein Endpunkt, Tests grün. Ein erster Lauf: 203 Abfragen, ebenso ohne Verbindung.
+  - Messprogramm `target/release/examples/measure 5000,100000` (E50): 99 Abfragen in 16 s (rund alle 160 ms), keine Verbindung, kein Endpunkt.
+  - Kontrollen, dass die Probe Verbindungen sieht: `sleep 1` → keine Zeile, Exit 0; Python mit Listener auf `127.0.0.1` → eine Zeile `TCP 127.0.0.1:<port> (LISTEN)`, Exit 0 (erlaubt); derselbe Listener in einem Enkelprozess (`sh -c 'python3 …'`) → gesehen; Python mit TCP-Verbindung zu `example.com:80` → Zeile `… -> <adresse>:80 (ESTABLISHED)`, Exit 1; `sh -c 'exit 7'` → Exit 7.
+  - Grenze wie unter Windows: Verbindungen kürzer als ein Abfrageschritt (hier 160 bis 210 ms) können fehlen; UDP ohne Endpunkt zwischen zwei Abfragen ebenso.
+  - Vorschläge für `docs/todo.md`: (1) Das Messprogramm schreibt unter macOS `processor unknown`, weil es nur `PROCESSOR_IDENTIFIER` liest; für B17 `sysctl -n machdep.cpu.brand_string` ergänzen. (2) `tools/netzprobe.sh` taugt auch für die anderen Nachweise ohne Netz unter macOS (etwa C36 in `kb-models`); dafür ggf. an einen gemeinsamen Ort verschieben.
 
 ## Abhängigkeiten
 

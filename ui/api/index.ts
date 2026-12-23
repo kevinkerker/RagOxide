@@ -3,6 +3,8 @@
 //   import { backend, newOperationId, isCancelled, type Answer } from "$api";
 //
 // `backend` is chosen once at start: Tauri inside the desktop app, otherwise the mock.
+// The bundle the Tauri CLI builds for the app leaves the mock out (ADR 0250,
+// `vite.config.ts`); there the app is always Tauri.
 import type { Backend } from "./backend";
 import { createMockBackend, mockOptionsFromUrl, SETUP_SCENARIOS, type MockBackend } from "./mock";
 import { createTauriBackend, isTauri } from "./tauri";
@@ -21,6 +23,9 @@ export {
   type MockScenario,
 } from "./mock";
 
+/** Set by `vite.config.ts`: whether this bundle contains the mock backend. */
+declare const __RAGOXIDE_MOCK_BACKEND__: boolean;
+
 /** The active backend. Set by `initBackend` before the shell is mounted. */
 export let backend: Backend;
 
@@ -28,6 +33,8 @@ export let backend: Backend;
 export function initBackend(): Backend {
   if (isTauri()) {
     backend = createTauriBackend();
+  } else if (!__RAGOXIDE_MOCK_BACKEND__) {
+    throw new Error("RagOxide runs in its desktop app; this build has no mock backend");
   } else {
     const options = mockOptionsFromUrl(location);
     const mock = createMockBackend(options);

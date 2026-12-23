@@ -16,7 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{
-    assert_valid, child_test, collect, count_phase, is_child, run, starts_with_starting_model, text,
+    assert_valid, child_test, collect, count_phase, is_child, run, starts_with_starting_model,
+    text, watchdog,
 };
 use futures::StreamExt;
 use kb_core::{
@@ -76,14 +77,17 @@ impl Ctx {
         tier: HardwareTier,
         context: u32,
     ) -> LlamaGenerator {
-        let config = GeneratorConfig::new(
-            manifest,
-            &self.env.models,
-            tier,
-            context,
-            self.env.server(),
-            THREADS,
-        );
+        let config = GeneratorConfig {
+            watchdog: watchdog(),
+            ..GeneratorConfig::new(
+                manifest,
+                &self.env.models,
+                tier,
+                context,
+                self.env.server(),
+                THREADS,
+            )
+        };
         LlamaGenerator::new(config).unwrap()
     }
 
@@ -148,19 +152,6 @@ impl NetWatch {
     }
 }
 
-/// Process ids of all running `llama-server.exe`.
-fn server_pids() -> Vec<u32> {
-    let output = std::process::Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq llama-server.exe", "/FO", "CSV", "/NH"])
-        .output()
-        .unwrap();
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|l| l.split("\",\"").nth(1))
-        .filter_map(|p| p.trim_matches('"').parse().ok())
-        .collect()
-}
-
 fn assert_no_server_left() {
     let begin = Instant::now();
     while !server_pids().is_empty() {
@@ -221,7 +212,7 @@ async fn real_server_is_closed_to_others() {
         0
     );
     println!("E2B with drafter ready after {:?}", begin.elapsed());
-    let pid = generator.server_pid().unwrap();
+    let pid = server_process(generator.server_pid().unwrap());
     let rows = tcp_of(pid);
     let listening: Vec<_> = rows
         .iter()
@@ -302,14 +293,17 @@ async fn child_real_host_variable() {
     let Some(env) = RealEnv::get("child_real_host_variable") else {
         return;
     };
-    let config = GeneratorConfig::new(
-        repo_manifest(),
-        &env.models,
-        HardwareTier::BelowMinimum,
-        CONTEXT,
-        env.server(),
-        THREADS,
-    );
+    let config = GeneratorConfig {
+        watchdog: watchdog(),
+        ..GeneratorConfig::new(
+            repo_manifest(),
+            &env.models,
+            HardwareTier::BelowMinimum,
+            CONTEXT,
+            env.server(),
+            THREADS,
+        )
+    };
     let generator = LlamaGenerator::new(config).unwrap();
     generator
         .count_tokens(AnswerLevel::Fast, "a")
@@ -626,13 +620,9 @@ async fn real_cancel_and_crash() {
     {
         events.push(stream.next().await.unwrap().unwrap());
     }
-    let pid = generator.server_pid().unwrap();
+    let pid = server_process(generator.server_pid().unwrap());
     let killed = Instant::now();
-    let status = std::process::Command::new("taskkill")
-        .args(["/F", "/PID", &pid.to_string()])
-        .output()
-        .unwrap();
-    assert!(status.status.success());
+    assert!(kill_hard(pid));
     let (rest, error) = collect(stream).await;
     let took = killed.elapsed();
     events.extend(rest);

@@ -1,4 +1,5 @@
-//! One `llama-server` process: arguments, start, pipes, job object, readiness and end.
+//! One `llama-server` process: arguments, start, pipes, job object or watchdog,
+//! readiness and end.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -14,6 +15,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::watch;
 
 use crate::config::ModelFiles;
+use crate::platform::gpu_layers;
 use crate::tail::Tail;
 
 /// Bytes of the error output quoted in an error message (F14).
@@ -26,6 +28,10 @@ const HEALTH_INTERVAL: Duration = Duration::from_millis(50);
 /// loading.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long the watchdog may take to kill the server and end after its standard input
+/// was closed, before it is killed itself.
+const WATCHDOG_GRACE: Duration = Duration::from_secs(5);
+
 /// `CREATE_NO_WINDOW`: the server runs without a console window (F-F4, F31).
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -37,14 +43,19 @@ pub(crate) struct Launch<'a> {
     pub(crate) files: &'a ModelFiles,
     pub(crate) context_tokens: u32,
     pub(crate) threads: u32,
+    /// The watchdog the server runs under (outside Windows, ADR 0303); `None` starts
+    /// the server directly.
+    pub(crate) watchdog: Option<&'a Path>,
 }
 
-/// The command line of the server (F-F2). Without `-b` (ADR 0101), without `--metrics`
-/// and without any option that downloads; `-ngl 0` always (ADR 0160). `--temp`,
+/// The command line of the server (F-F2, F-F2-mac). Without `-b` (ADR 0101), without
+/// `--metrics` and without any option that downloads; `-ngl` and `-ngld` per system
+/// ([`gpu_layers`]: `0` on Windows, ADR 0160; `all` on macOS, ADR 0301). `--temp`,
 /// `--top-p` and `--top-k` only for the values the model's entry sets (ADR 0254, ADR
 /// 0276).
 pub(crate) fn arguments(launch: &Launch<'_>, port: u16, key: &str) -> Vec<OsString> {
     let threads = launch.threads.to_string();
+    let layers = gpu_layers(std::env::consts::OS);
     let mut args: Vec<OsString> = vec![
         "-m".into(),
         launch.files.model.clone().into_os_string(),
@@ -55,7 +66,7 @@ pub(crate) fn arguments(launch: &Launch<'_>, port: u16, key: &str) -> Vec<OsStri
         "-tb".into(),
         threads.into(),
         "-ngl".into(),
-        "0".into(),
+        layers.into(),
         "-np".into(),
         "1".into(),
         "--cache-ram".into(),
@@ -78,7 +89,7 @@ pub(crate) fn arguments(launch: &Launch<'_>, port: u16, key: &str) -> Vec<OsStri
             "--spec-draft-n-max".into(),
             "4".into(),
             "-ngld".into(),
-            "0".into(),
+            layers.into(),
         ]);
     }
     let sampling = &launch.files.sampling;
@@ -129,8 +140,8 @@ impl fmt::Display for Exit {
 }
 
 /// A started server process. Ends when [`ServerProcess::kill`] is called, when the
-/// monitoring task is dropped (the child is killed on drop) and, through the job object,
-/// when the app process ends.
+/// monitoring task is dropped (the child is killed on drop, or the watchdog's standard
+/// input closes) and, through the job object or the watchdog, when the app process ends.
 #[derive(Debug)]
 pub(crate) struct ServerProcess {
     port: u16,
@@ -153,12 +164,14 @@ impl ServerProcess {
         let server = launch.server.to_path_buf();
         let files = launch.files.clone();
         let (context_tokens, threads) = (launch.context_tokens, launch.threads);
+        let watchdog = launch.watchdog.map(Path::to_path_buf);
         let started = tokio::task::spawn_blocking(move || {
             let launch = Launch {
                 server: &server,
                 files: &files,
                 context_tokens,
                 threads,
+                watchdog: watchdog.as_deref(),
             };
             spawn_process(&launch)
         })
@@ -168,6 +181,7 @@ impl ServerProcess {
             mut child,
             #[cfg(windows)]
             job,
+            lifeline,
             port,
             key,
         } = started;
@@ -192,11 +206,25 @@ impl ServerProcess {
         tokio::spawn(async move {
             #[cfg(windows)]
             let _job = job;
+            // Dropped with this task as well, which ends a watchdog and its server.
+            let mut lifeline = lifeline;
             let status = tokio::select! {
                 status = child.wait() => status,
                 () = kill_requested.cancelled() => {
-                    let _ = child.start_kill();
-                    child.wait().await
+                    // Closing the standard input of the watchdog makes it kill the server
+                    // and end; killing the watchdog itself would leave the server running.
+                    if lifeline.take().is_some() {
+                        match tokio::time::timeout(WATCHDOG_GRACE, child.wait()).await {
+                            Ok(status) => status,
+                            Err(_) => {
+                                let _ = child.start_kill();
+                                child.wait().await
+                            }
+                        }
+                    } else {
+                        let _ = child.start_kill();
+                        child.wait().await
+                    }
                 }
             };
             // The end is known at once, so the next call starts a new server instead of
@@ -228,7 +256,8 @@ impl ServerProcess {
         self.port
     }
 
-    /// The process id, `None` if the process ended before it was known.
+    /// The process id (of the watchdog where one is used), `None` if the process ended
+    /// before it was known.
     pub(crate) fn pid(&self) -> Option<u32> {
         self.pid
     }
@@ -350,18 +379,45 @@ struct Started {
     child: tokio::process::Child,
     #[cfg(windows)]
     job: win32job::Job,
+    /// Standard input of the watchdog, never written; closing it ends the watchdog and
+    /// the server.
+    lifeline: Option<tokio::process::ChildStdin>,
     port: u16,
     key: String,
+}
+
+/// The watchdog to start the server under: the configured one outside Windows, none on
+/// Windows (the job object ends the server there, F-F4).
+fn watchdog<'a>(launch: &Launch<'a>) -> Option<&'a Path> {
+    if cfg!(windows) { None } else { launch.watchdog }
 }
 
 /// Port, key, process and job object; blocking, runs on the blocking pool.
 fn spawn_process(launch: &Launch<'_>) -> io::Result<Started> {
     let port = free_port()?;
     let key = new_key()?;
-    let mut command = std::process::Command::new(launch.server);
+    let watchdog = watchdog(launch);
+    let mut command = match watchdog {
+        Some(watchdog) => {
+            // The watchdog would only report a missing server through its exit code.
+            if !launch.server.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "the server program does not exist",
+                ));
+            }
+            let mut command = std::process::Command::new(watchdog);
+            command.arg(launch.server).stdin(Stdio::piped());
+            command
+        }
+        None => {
+            let mut command = std::process::Command::new(launch.server);
+            command.stdin(Stdio::null());
+            command
+        }
+    };
     command
         .args(arguments(launch, port, &key))
-        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     // Settings from LLAMA_* variables (LLAMA_ARG_HOST, LLAMA_API_KEY, ...) would apply
@@ -381,9 +437,11 @@ fn spawn_process(launch: &Launch<'_>) -> io::Result<Started> {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let mut command = tokio::process::Command::from(command);
-    command.kill_on_drop(true);
-    #[cfg_attr(not(windows), allow(unused_mut))]
+    // A killed watchdog would leave its server running; it ends through its standard
+    // input instead, which closes when the child handle is dropped.
+    command.kill_on_drop(watchdog.is_none());
     let mut child = command.spawn()?;
+    let lifeline = child.stdin.take();
     #[cfg(windows)]
     let job = match assign_job(&child) {
         Ok(job) => job,
@@ -396,6 +454,7 @@ fn spawn_process(launch: &Launch<'_>) -> io::Result<Started> {
         child,
         #[cfg(windows)]
         job,
+        lifeline,
         port,
         key,
     })
@@ -467,6 +526,7 @@ mod tests {
             files: &files,
             context_tokens: 5120,
             threads: 6,
+            watchdog: None,
         };
         arguments(&launch, 4711, "secret")
             .into_iter()
@@ -474,8 +534,15 @@ mod tests {
             .collect()
     }
 
+    /// F-F2 on Windows (`-ngl 0`, ADR 0160), F-F2-mac on macOS (`-ngl all`, ADR 0301),
+    /// for the system this test is built for.
     #[test]
     fn arguments_follow_f_f2() {
+        let layers = if cfg!(target_os = "macos") {
+            "all"
+        } else {
+            "0"
+        };
         let args = args_of(false);
         let expected = [
             "-m",
@@ -487,7 +554,7 @@ mod tests {
             "-tb",
             "6",
             "-ngl",
-            "0",
+            layers,
             "-np",
             "1",
             "--cache-ram",
@@ -514,7 +581,7 @@ mod tests {
                 "--spec-draft-n-max",
                 "4",
                 "-ngld",
-                "0"
+                layers
             ]
         );
     }

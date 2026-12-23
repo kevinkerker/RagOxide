@@ -7,18 +7,24 @@ Verbindlich sind der Vertrag in `kb-core` (Rustdoc von `Generator`, `GenerationR
 ## Konstruktion (F-F1)
 
 ```rust
-let config = GeneratorConfig::new(manifest, modellordner, HardwareTier::Supported,
-    pipeline.context_tokens, server_ordner.join("llama-server.exe"), threads);
+let mut config = GeneratorConfig::new(manifest, modellordner, HardwareTier::Supported,
+    pipeline.context_tokens, server_pfad, threads);
+// außerhalb von Windows Pflicht für die App (ADR 0303):
+config.watchdog = Some(programmordner.join(kb_llm::watchdog_file_name()));
 // optional: config.idle_timeout = Duration::from_secs(300);
 let generator: Arc<dyn Generator> = Arc::new(LlamaGenerator::new(config)?);
 ```
 
-- `GeneratorConfig` nimmt `ModelManifest`, Modellordner, `HardwareTier`, `context_tokens`, den Pfad von `llama-server.exe`, die Zahl der Threads und die Leerlaufzeit (`idle_timeout`, Standard `DEFAULT_IDLE_TIMEOUT` = 5 Minuten, ADR 0170).
+- `GeneratorConfig` nimmt `ModelManifest`, Modellordner, `HardwareTier`, `context_tokens`, den Pfad des Servers (`llama-server.exe` unter Windows, `llama-server` ohne Endung unter macOS, F-F1-mac), die Zahl der Threads, die Leerlaufzeit (`idle_timeout`, Standard `DEFAULT_IDLE_TIMEOUT` = 5 Minuten, ADR 0170) und außerhalb von Windows den Wächter (`watchdog`, siehe F-F4-mac).
 - Der Modellordner darf in jeder absoluten Form kommen; ein relativer Pfad ist `Error::InvalidInput`. `context_tokens` 0 und `threads` 0 sind `Error::Config`.
-- Das Paket liest keine Umgebungsvariable und kennt keinen eingebauten Pfad. Server und Threads gibt die App vor (Paket O, Phase 2). Der Server braucht seinen Ordner aus dem Release mit `llama-server-impl.dll` und den Backends.
+- Das Paket liest keine Umgebungsvariable und kennt keinen eingebauten Pfad, auch nicht in das Bundle der App. Server, Wächter und Threads gibt die App vor (Paket O, Phase 2). Der Server braucht seinen Ordner aus dem Release mit `llama-server-impl.dll` und den Backends (Windows) bzw. `libllama-server-impl.dylib` und den Bibliotheken `lib*.1.dylib`, die er über `@rpath` = `@loader_path` lädt (macOS).
+
+### Archiv je Plattform (F-F12-mac, ADR 0304)
+
+`models.toml` führt `llama-server` aus dem Release `b12359` zweimal unter `runtimes`: `llama-server` (Archiv `llama-b12359-bin-win-cpu-x64.zip`, nur CPU) und `llama-server-macos-arm64` (Archiv `llama-b12359-bin-macos-arm64.tar.gz`, Metal eingebaut), je mit Prüfsumme des Archivs und der genutzten Dateien. Welcher Eintrag zur Plattform gehört, sagt eine kleine Tabelle im Paket (`server_runtime_id(os, arch)`: Windows x86_64 und macOS aarch64; andere Plattformen haben keinen Server), nicht ein Namensmuster; `server_runtime(manifest, os, arch)` und `server_runtime_for_target(manifest)` geben den Eintrag, `server_file(runtime, os)` darin das Programm (Pfad im entpackten Archiv; das macOS-Archiv hat den Oberordner `llama-b12359/`). Ein Test belegt die Wahl für beide Plattformen mit dem echten `models.toml`. Der Build für macOS braucht laut `LC_BUILD_VERSION` aller Mach-O-Dateien macOS 13.3 oder neuer.
 - Der Konstruktor startet nichts. Der erste Aufruf, der ein Modell braucht, startet den Server.
 - Der Generator muss in einer tokio-Laufzeit benutzt werden; er startet keine eigene Laufzeit und blockiert den Executor nicht. Warten auf `/health`, Pipes, Strom und Beenden laufen asynchron; Systemaufrufe, die blockieren können (Port wählen, Schlüssel erzeugen, Prozess anlegen und dem Job-Objekt zuordnen, Metadaten der Modelldateien in `count_tokens`, `generate` und beim Start), laufen über `tokio::task::spawn_blocking`. Der Prozessstart allein braucht 15 bis 25 ms, beim ersten Start einer neu gebauten oder neu geladenen Programmdatei (Virenprüfung) bis über 200 ms. Synchron auf dem Executor-Thread bleiben nur das Auslösen eines Tokens und das Beenden des Prozesses (`TerminateProcess`, kehrt sofort zurück). `check_level` ist nach Vertrag synchron und liest nur Metadaten.
-- `loaded_level()` und `server_pid()` geben für Diagnose, Tests und das Messprogramm die geladene Stufe und die Prozess-ID des Servers aus.
+- `loaded_level()` und `server_pid()` geben für Diagnose, Tests und das Messprogramm die geladene Stufe und die Prozess-ID des Servers aus; läuft der Server unter dem Wächter, ist es die Prozess-ID des Wächters (der Server ist dessen einziges Kind).
 - **Freigeben:** `Drop` beendet den Server, ohne zu warten (kein Executor-Thread wird angehalten); der Prozess endet in rund 0,5 bis 0,7 s.
 
 ## Modelle je Stufe
@@ -27,21 +33,24 @@ Modell und Drafter kommen aus `ModelManifest::answer_model(tier, level)`: das Mo
 
 `check_level(level)` ist synchron und sieht nur nach, ob jede Datei des Eintrags als Datei unter `<Modellordner>/<id>/<path>` liegt (Metadaten, kein Inhalt, kein Prozess, keine Verbindung; drei Aufrufe in deutlich unter 10 ms). Fehlt eine Datei oder liegt ein Ordner an ihrer Stelle, ist das `Error::ModelMissing` mit der Stufe im Text; eine Stufe, die die Hardware-Stufe nicht anbietet, ist `Error::InvalidInput`.
 
-## Start des Servers (F-F2)
+## Start des Servers (F-F2, F-F2-mac)
 
 ```
-llama-server.exe -m <Modell> -c <context_tokens> -t <Threads> -tb <Threads> -ngl 0 -np 1
+llama-server -m <Modell> -c <context_tokens> -t <Threads> -tb <Threads> -ngl <L> -np 1
   --cache-ram 0 --host 127.0.0.1 --port <freier Port> --no-webui --api-key <Schlüssel> --no-slots
-  [--model-draft <Drafter> --spec-type draft-mtp --spec-draft-n-max 4 -ngld 0]
+  [--model-draft <Drafter> --spec-type draft-mtp --spec-draft-n-max 4 -ngld <L>]
   [--temp <temperature>] [--top-p <top_p>] [--top-k <top_k>]
 ```
+
+`<L>` ist `0` unter Windows und `all` unter macOS; die Wahl hängt am Betriebssystem, für das gebaut wird, nicht an einer Erkennung der GPU zur Laufzeit. Unter macOS steht vor der Zeile der Wächter: `kb-llm-watchdog <Pfad des Servers> <Schalter wie oben>` (F-F4-mac).
 
 | Schalter | Grund |
 | --- | --- |
 | `-m`, `--model-draft` | Pfade in `canonical_path`-Form ohne `\\?\` |
 | `-c` | `PipelineConfig::context_tokens` (5.120) |
 | `-t`, `-tb` | Threads für Erzeugung und Prompt, von der App |
-| `-ngl 0`, `-ngld 0` | Nur CPU in Phase 1 (ADR 0160): Der Build `win-cpu-x64` kennt kein GPU-Backend, und ohne `-ngl 0` meldet sein Log irreführend ausgelagerte Schichten. Der Schalter steht immer da, auch wenn einmal ein Build mit GPU-Backend vorläge. `b12359` kennt `-ngld` (`--spec-draft-ngl`, `--n-gpu-layers-draft`). |
+| `-ngl 0`, `-ngld 0` (Windows) | Nur CPU in Phase 1 (ADR 0160): Der Build `win-cpu-x64` kennt kein GPU-Backend, und ohne `-ngl 0` meldet sein Log irreführend ausgelagerte Schichten. Der Schalter steht immer da, auch wenn einmal ein Build mit GPU-Backend vorläge. `b12359` kennt `-ngld` (`--spec-draft-ngl`, `--n-gpu-layers-draft`). |
+| `-ngl all`, `-ngld all` (macOS) | Alle Schichten von Modell und Drafter auf die GPU über Metal (ADR 0301); auf Apple Silicon teilen sich CPU und GPU den Speicher, Metal ist dort der Normalfall von llama.cpp. `b12359` kennt den Wert `all` für beide Schalter (`--help`: „an exact number, 'auto', or 'all'“); er ist eindeutiger als eine große Zahl wie 999. Ohne den Schalter gälte `auto`, das die Schichten nach freiem Speicher verteilt. |
 | `-np 1` | ein Slot; Antworten laufen nacheinander (ADR 0062, ADR 0100) |
 | `--cache-ram 0` | kein zusätzlicher Prompt-Cache (sonst bis 8 GiB); beim 12B bleibt auf 16 GB nur 1,2 GB Reserve (ADR 0055), und der Cache bringt bei Folgefragen wenig (ADR 0100) |
 | `--host 127.0.0.1` | nur diese Maschine (ADR 0015) |
@@ -54,11 +63,12 @@ llama-server.exe -m <Modell> -c <context_tokens> -t <Threads> -tb <Threads> -ngl
 
 Nicht gesetzt: `-b` (Standard-Batchgröße, ADR 0101), `--metrics`, keine Option, die etwas herunterlädt. Variablen, deren Name mit `LLAMA_` beginnt (ohne Rücksicht auf Groß- und Kleinschreibung, darunter `LLAMA_ARG_*`, `LLAMA_API_KEY`, `LLAMA_SERVER_SLOTS_DEBUG`), werden aus der Umgebung des Servers entfernt: Eine solche Variable setzt sonst jede Option, die die Kommandozeile nicht nennt.
 
-## Port, Job-Objekt und Pipes (F-F4)
+## Port, Job-Objekt, Wächter und Pipes (F-F4, F-F4-mac)
 
 - **Port:** frei auf `127.0.0.1` gewählt (Bind auf Port 0, dann freigegeben). Der Port gilt als belegt, wenn der Server beim Start mit „couldn't bind HTTP server socket“ endet oder wenn auf ihm ein anderer Prozess antwortet, der den Schlüssel dieses Starts nicht annimmt (siehe Bereitschaft unten). Dann folgen bis zu drei weitere Ports, ohne Fehler für den Aufrufer; ein Server, der nicht bestätigt hat, wird vorher beendet.
 - **Kein Fenster:** Der Server startet mit `CREATE_NO_WINDOW` über `std::os::windows::process::CommandExt::creation_flags`.
-- **Job-Objekt:** Jeder Server kommt gleich nach dem Start in ein eigenes Job-Objekt mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (Crate `win32job`, sichere Schnittstelle). Das Handle hält nur der Prozess der App; endet er, auch hart, schließt Windows das Handle und beendet den Server. Das Paket enthält kein `unsafe`.
+- **Job-Objekt (Windows):** Jeder Server kommt gleich nach dem Start in ein eigenes Job-Objekt mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (Crate `win32job`, sichere Schnittstelle). Das Handle hält nur der Prozess der App; endet er, auch hart, schließt Windows das Handle und beendet den Server. Das Paket enthält kein `unsafe`.
+- **Wächter (macOS, ADR 0303):** macOS kennt kein Job-Objekt und kein Signal beim Tod des Elternprozesses. Das Paket startet daher nicht den Server selbst, sondern sein Programm `kb-llm-watchdog` (`watchdog/main.rs`, nur `std` und `tokio`, kein `unsafe`), das den Server mit denselben Schaltern startet. Die Standardeingabe des Wächters ist eine Pipe, die nur die App hält und nie beschreibt. Endet die App auf irgendeinem Weg, auch mit `kill -9`, schließt das Betriebssystem die Pipe; der Wächter sieht das Ende seiner Standardeingabe, beendet den Server hart, wartet auf sein Ende und endet mit Code 3. Beendet der Server sich selbst, endet der Wächter sofort mit dessen Ausgangscode (bei einem Signal 128 plus Nummer, wie eine Shell), so dass Absturz und Fehlertext wie ohne Wächter ankommen. Das Paket beendet einen Server unter dem Wächter, indem es die Pipe schließt (nicht durch Beenden des Wächters, das den Server zurückließe); endet der Wächter nicht binnen 5 s, wird er hart beendet. Ausgaben des Servers gehen unverändert durch den Wächter zum Paket. Der Wächter liegt in der App neben der Programmdatei (Paket O, B12); ohne `watchdog` startet das Paket den Server direkt, der dann einen harten Abbruch der App überlebt (nur für Tests und Messungen). Unter Windows wird `watchdog` nicht benutzt. Gemessen (Ersatzserver, M6): Server endet rund 13 ms nach `kill -9` der App, zehnmal hintereinander, davon fünfmal während einer laufenden Antwort; mit echtem `llama-server` `b12359` 6 ms.
 - **Pipes:** Standardausgabe und Fehlerausgabe werden laufend gelesen; von jeder bleiben die letzten 64 KiB im Speicher, für Fehlermeldungen beim Start. Auf die Platte schreibt das Paket nichts. Eine nicht gelesene Pipe würde den Server anhalten.
 
 ## Anfragen und Abbildung (F-F3)
@@ -111,7 +121,7 @@ Der HTTP-Client (`reqwest` 0.13.5) ist ohne Standard-Features eingebunden, also 
 
 - **Denken (ADR 0169):** Jede Anfrage trägt `enable_thinking: false`; mit dem echten Server kam kein `reasoning_content`. Kommt doch welches, öffnet es `Writing` und wird nie `Text`, so dass ein späterer Schalter genügt.
 - **Leerlauf (ADR 0170):** Ist `Balanced` oder `Thorough` geladen und läuft während der Leerlaufzeit kein Aufruf dieser Stufe, beendet das Paket den Server; gezählt wird ab dem Ende des letzten Aufrufs. Ein laufender Strom und ein wartendes `count_tokens` zählen nicht als Leerlauf. Danach ist kein Modell geladen, bis ein Aufruf eines lädt (`generate` meldet `StartingModel`). `Fast` bleibt geladen.
-- **Nur CPU (ADR 0160):** immer `-ngl 0` (siehe oben). Über die GPU wird mit Paket O und der Messung auf dem Referenzgerät neu entschieden.
+- **Nur CPU unter Windows (ADR 0160), Metal unter macOS (ADR 0301):** unter Windows immer `-ngl 0`, unter macOS alle Schichten auf die GPU mit `-ngl all` (siehe oben). ADR 0160 gilt nur noch für Windows.
 - **Nachlauf (ADR 0101, ADR 0171):** Nach einem Abbruch beim Lesen rechnet der Server bis zum Ende seines Batches weiter (E2B bis rund 6 s, 12B Minuten). Die nächste Anfrage wartet in dieser Zeit still im Server; ihr Strom steht dann unter `ReadingSources` ohne Fortschritt, weil das erste `ReadingSources` gleich beim Senden kommt.
 
 ## Sicherheit (F33)
@@ -122,7 +132,7 @@ Der Server hört nur auf `127.0.0.1` und hat einen Schlüssel je Start; `/v1/cha
 
 ### Ersatzserver (F-F11)
 
-`fake-server/main.rs` baut das Programm `kb-llm-fake-server`, das die genutzten Endpunkte von `llama-server` nachbildet; alle Tests der CI nutzen es. Die Formate stammen aus `docs/analyse/spike-llama-server-fortschritt.md` (Abschnitte 1, 3 bis 5) und `docs/analyse/tempomessung.md` („Anfragen“) und sind gegen `b12359` geprüft.
+`fake-server/main.rs` baut das Programm `kb-llm-fake-server`, das die genutzten Endpunkte von `llama-server` nachbildet; alle Tests der CI nutzen es, außerhalb von Windows unter dem Wächter wie in der App. Die Formate stammen aus `docs/analyse/spike-llama-server-fortschritt.md` (Abschnitte 1, 3 bis 5) und `docs/analyse/tempomessung.md` („Anfragen“) und sind gegen `b12359` geprüft.
 
 - `/health` mit 503 `Loading model` während der Ladezeit, dann 200; alle anderen Endpunkte 503 während des Ladens.
 - `/tokenize` mit einem Token je Wort (eines mehr mit `add_special: true`), ohne auf den Slot zu warten.
@@ -136,13 +146,23 @@ Die Tests legen ihre Ordner mit `tempfile` an. Vor dem Entfernen wartet die Test
 
 ### Tests mit echtem Server (F-F12)
 
-`tests/real_server.rs` braucht `RAGOXIDE_TEST_LLAMA_SERVER_DIR` (Ordner mit dem entpackten `llama-b12359-bin-win-cpu-x64.zip`) und `RAGOXIDE_TEST_APP_MODELS_DIR` (Modellordner `<id>/<path>`, mindestens `gemma-4-e2b` samt Drafter, `gemma-4-e4b` und `gemma-4-12b` wahlweise). Fehlt eine Variable, meldet jeder Test „übersprungen“ mit ihrem Namen (auf der Fehlerausgabe, sichtbar mit `--nocapture`) und besteht. Sonst prüfen die Tests zuerst die SHA-256 von `llama-server.exe`, `llama-server-impl.dll`, `ggml-cpu-alderlake.dll` und den Modelldateien gegen `models.toml` (mit `certutil` von Windows, je Datei einmal je Testprozess); eine falsche Datei lässt den Test mit klarer Meldung scheitern. Fehlt nur ein optionales Modell, wird nur dessen Stufe übersprungen. Die Tests nehmen eine Sperre, damit nur ein echter Server zur Zeit läuft.
+`tests/real_server.rs` braucht `RAGOXIDE_TEST_LLAMA_SERVER_DIR` (Ordner, in den das Archiv der Plattform entpackt ist: `llama-b12359-bin-win-cpu-x64.zip` bzw. `llama-b12359-bin-macos-arm64.tar.gz`; unter macOS liegt der Server dann in `llama-b12359/`) und `RAGOXIDE_TEST_APP_MODELS_DIR` (Modellordner `<id>/<path>`, mindestens `gemma-4-e2b` samt Drafter, `gemma-4-e4b` und `gemma-4-12b` wahlweise). Fehlt eine Variable, meldet jeder Test „übersprungen“ mit ihrem Namen (auf der Fehlerausgabe, sichtbar mit `--nocapture`) und besteht. Sonst prüfen die Tests zuerst die SHA-256 der Dateien, die `models.toml` im Archiv der Plattform führt (Windows: `llama-server.exe`, `llama-server-impl.dll`, `ggml-cpu-alderlake.dll`; macOS: `llama-server`, `libllama-server-impl.dylib` und die neun Bibliotheken `lib*.1.0.0.dylib`), und der Modelldateien gegen `models.toml` (mit `certutil` unter Windows, `shasum` unter macOS, je Datei einmal je Testprozess); eine falsche Datei lässt den Test mit klarer Meldung scheitern. Fehlt nur ein optionales Modell, wird nur dessen Stufe übersprungen. Die Tests nehmen eine Sperre, damit nur ein echter Server zur Zeit läuft.
 
 ```
 set RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>\llama-bin
 set RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>\app-models
 cargo test -p kb-llm --test real_server -- --nocapture
 ```
+
+Unter macOS (zsh) laufen die Tests mit echtem Server unter dem Wächter wie in der App; Prozesse, Ports und Verbindungen liest die Testhilfe mit `ps`, `pgrep` und `lsof`, und als Server zählt nur ein Prozess, dessen Programm im Ordner der Variable liegt (ein anderer `llama-server` auf dem Rechner, etwa aus Homebrew, stört nicht):
+
+```
+export RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>/llama-mac
+export RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>/app-models
+cargo test -p kb-llm --test real_server -- --nocapture
+```
+
+Der Wächter selbst hat eigene Tests (`tests/watchdog.rs`, nur außerhalb von Windows): Ende der Standardeingabe beendet den Server, offene Standardeingabe hält ihn (Gegenprobe), Ausgangscode und Signal werden weitergegeben, fehlende Argumente und fehlender Server werden gemeldet. `tests/lifecycle.rs` prüft den harten Abbruch der App (F30-mac) und als Gegenprobe, dass der Server ohne Wächter einen harten Abbruch überlebt.
 
 ## Abweichungen vom Mock (F37)
 
@@ -159,7 +179,7 @@ Gleich sind: wann `StartingModel` kommt, die Fehlerkategorien, dass jede vollst�
 
 ## Messprotokoll (F38)
 
-Erzeugt mit dem Messprogramm `examples/measure.rs`, das die Variablen aus F-F12 liest, die Dateien gegen `models.toml` prüft und die Werte unten ausgibt; damit ist das Protokoll wiederholbar:
+Erzeugt mit dem Messprogramm `examples/measure.rs`, das die Variablen aus F-F12 liest, die Dateien gegen `models.toml` prüft und die Werte unten ausgibt; damit ist das Protokoll wiederholbar. Das Messprogramm misst Speicher und Last noch mit Werkzeugen von Windows; das Protokoll mit Metal auf dem Referenzgerät (F38-mac) kommt mit B17 (`docs/mac-release-plan.md`).
 
 ```
 cargo run --release -p kb-llm --example measure-llm -- 8 fast,balanced,thorough
@@ -197,6 +217,8 @@ Die Wartezeit nach einem Abbruch beim Lesen ist der Nachlauf aus ADR 0101: Der S
 - **Port geteilt:** `b12359` bindet seinen Port so, dass ein zweiter `llama-server` auf demselben Port ohne Fehler startet (beobachtet beim Bau). Das Paket erkennt einen fremden Prozess auf dem Port beim Start an der fehlenden Bestätigung des Schlüssels und nimmt den nächsten Port. Nimmt ein fremder Prozess den Port erst nach dem Start, antwortet er auf Anfragen mit dem Schlüssel nicht mit 200 (dann `Err(Generator)`).
 - **Schlüssel in der Kommandozeile:** Prozesse desselben Benutzers können die Kommandozeile des Servers lesen und damit den Schlüssel. Gegen andere Benutzer und Webseiten schützt er.
 - **Zeitfenster beim Job-Objekt:** Der Server kommt gleich nach `CreateProcess` in das Job-Objekt. Endet die App genau zwischen beiden Aufrufen (Mikrosekunden), bliebe der Server liegen.
+- **Wächter hart beendet (macOS):** Beendet jemand nur den Wächter mit `kill -9` (nicht die App), bleibt der Server liegen, bis die App endet; das Paket selbst beendet den Wächter nur über seine Standardeingabe. Ein Signal an die ganze Prozessgruppe (etwa Strg-C im Terminal) trifft Wächter und Server.
+- **Ohne Wächter (macOS):** Setzt die App `watchdog` nicht, überlebt der Server einen harten Abbruch der App (Gegenprobe in den Tests).
 - **CPU-Backend:** Der Server wählt sein Backend aus den DLLs im eigenen Ordner; auf einem älteren Prozessor braucht er eine andere Variante aus demselben Archiv (Paket O).
 
 ## Abhängigkeiten
@@ -207,7 +229,7 @@ Die Wartezeit nach einem Abbruch beim Lesen ist der Nachlauf aus ADR 0101: Der S
 | `futures` | 0.3 (Workspace) | Trait `Stream` des Stroms | MIT OR Apache-2.0 |
 | `serde`, `serde_json` | Workspace | Bodies der Anfragen, Antworten des Servers | MIT OR Apache-2.0 |
 | `tokio-util` | 0.7 (Workspace) | Future für das Abbruch-Token im Strom | MIT |
-| `tokio` | =1.54.1 | Kindprozess, Pipes, Timer, Tasks, Kanäle | MIT |
+| `tokio` | =1.54.1 | Kindprozess, Pipes, Timer, Tasks, Kanäle; im Wächter Warten auf das Ende des Servers | MIT |
 | `reqwest` | =0.13.5, ohne Standard-Features | HTTP/1.1-Client zu `127.0.0.1`, ohne TLS und Proxy | MIT OR Apache-2.0 |
 | `getrandom` | =0.3.4 | Schlüssel je Start aus dem Zufall des Systems | MIT OR Apache-2.0 |
 | `win32job` | =2.1.0 (nur Windows) | Job-Objekt mit Beenden beim Schließen, sichere Schnittstelle | MIT OR Apache-2.0 |

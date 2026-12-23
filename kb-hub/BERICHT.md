@@ -111,7 +111,7 @@ Läufe nach der Nacharbeit (2026-12-05, `CARGO_BUILD_JOBS=6`): `cargo fmt --all 
 | D15 | erfüllt | `provide.rs::a_damaged_file_is_deleted_and_fetched_again`, `…_without_a_source_ends_with_model_…`. |
 | D16 | erfüllt | Testmanifest: `a_file_without_checksum_is_model_…`; echtes `models.toml`: `the_real_manifest_ends_at_its_first_open_file_without_a_request` (heute Treffer an der ersten Parser-Datei; meldet „skipped“, sobald keine offene Datei mehr da ist). |
 | D17 | erfüllt | `provide.rs::a_missing_file_without_a_source_is_model_and_earlier_files_stay_ready`. |
-| D18 | erfüllt | `provide.rs::the_checksum_cache_avoids_hashing_again_and_survives_a_restart` (1,1 GB, 0 gelesene Bytes, < 100 ms, auch neue Instanz; Änderung erkannt; beschädigter Zwischenspeicher ohne Fehler). |
+| D18 | erfüllt | `cache.rs::the_checksum_cache_avoids_hashing_again_and_survives_a_restart` (eigenes Testprogramm) (1,1 GB, 0 gelesene Bytes, < 100 ms, auch neue Instanz; Änderung erkannt; beschädigter Zwischenspeicher ohne Fehler). |
 | D19 | erfüllt | `offline.rs::files_of_the_package_are_copied_…` (schreibgeschützte Quelle, vier Schreibweisen, Inhalt, Zeiten, Schreibschutz unverändert, keine Anfrage). |
 | D20 | erfüllt | `offline.rs::a_file_missing_in_the_package_is_downloaded`; README nennt ADR 0076/0184. |
 | D21 | erfüllt | `offline.rs::a_damaged_file_in_the_package_is_checksum_mismatch_…` (zweimal mit Quelle, keine Anfrage, danach ohne Quelle geladen). |

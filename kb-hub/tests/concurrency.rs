@@ -21,7 +21,8 @@ fn len(path: &Path) -> Option<u64> {
 }
 
 /// Waits until the length of `path` stays the same for `still`, at most `limit`;
-/// returns the time it took until the last change.
+/// returns the time it took until the last change. Every change goes to the output of
+/// the test, so a failure shows how the file grew.
 async fn settles(path: &Path, still: Duration, limit: Duration) -> Option<Duration> {
     let started = Instant::now();
     let mut last = len(path);
@@ -30,6 +31,11 @@ async fn settles(path: &Path, still: Duration, limit: Duration) -> Option<Durati
         tokio::time::sleep(Duration::from_millis(20)).await;
         let now = len(path);
         if now != last {
+            println!(
+                "settles: {} from {last:?} to {now:?} bytes after {:?}",
+                path.display(),
+                started.elapsed()
+            );
             last = now;
             changed = Instant::now();
         } else if changed.elapsed() >= still {
@@ -378,7 +384,9 @@ async fn overlapping_calls_share_every_file_and_a_cancel_ends_only_its_own_call(
             wait_for(Duration::from_secs(20), || downloading(&fast_events)
                 && downloading(&balanced_events))
             .await,
-            "both report the shared file"
+            "both report the shared file: fast {:?}, balanced {:?}",
+            fast_events.of("layout-test", "layout.onnx"),
+            balanced_events.of("layout-test", "layout.onnx")
         );
         if cancel_fast {
             fast_cancel.cancel();

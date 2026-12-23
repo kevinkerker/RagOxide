@@ -4765,7 +4765,12 @@ dependencies = [
 name = "kb-rag"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "kb-core",
+ "kb-llm",
+ "kb-models",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -7458,13 +7463,28 @@ name = "ragoxide-app"
 version = "0.1.0"
 dependencies = [
  "futures",
+ "kb-chunk",
  "kb-core",
+ "kb-hub",
+ "kb-index",
+ "kb-ingest",
+ "kb-llm",
+ "kb-models",
+ "kb-parse",
+ "kb-rag",
+ "kb-store",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "sys-locale",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tempfile",
+ "tokio",
  "ts-rs",
 ]
 
@@ -9042,6 +9062,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "sysinfo"
 version = "0.40.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9361,6 +9390,22 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "windows",
+ "zbus",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 
