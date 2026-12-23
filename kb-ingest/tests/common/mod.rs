@@ -440,6 +440,30 @@ impl Lib {
         assert!(status.success(), "attrib {flags:?} {rel}");
     }
 
+    /// Sets or clears flags with `chflags` (`hidden`, `nohidden`), on the entry itself
+    /// (`-h`: a link, not its target).
+    #[cfg(target_os = "macos")]
+    pub fn chflags(&self, rel: &str, flags: &str) {
+        let status = std::process::Command::new("chflags")
+            .arg("-h")
+            .arg(flags)
+            .arg(self.p(rel))
+            .status()
+            .unwrap();
+        assert!(status.success(), "chflags {flags} {rel}");
+    }
+
+    /// Lets the file `rel` be only available online (`on`) or not: on Windows the
+    /// attribute offline (`attrib +O`), elsewhere the test hook for dataless files
+    /// (`kb_ingest::mark_dataless`), because the flag `SF_DATALESS` can be set only by
+    /// a File Provider such as iCloud Drive.
+    pub fn set_online(&self, rel: &str, on: bool) {
+        #[cfg(windows)]
+        self.attrib(rel, &[if on { "+O" } else { "-O" }]);
+        #[cfg(not(windows))]
+        kb_ingest::mark_dataless(&self.p(rel), on);
+    }
+
     /// Takes away the right to list (folder) or read (file) for the own user.
     #[cfg(windows)]
     pub fn deny(&self, rel: &str) {

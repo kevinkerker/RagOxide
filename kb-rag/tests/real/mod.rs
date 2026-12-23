@@ -1,8 +1,9 @@
 //! Helpers for runs with real models and the real `llama-server` (F-I12, ADR 0202),
 //! shared by `tests/real_models.rs` and the measurement program `examples/measure.rs`:
 //! the two variables, the checksums against `models.toml`, the 52 questions of the
-//! embedding test with a `MockIndex` over their 357 passages and stored vectors, and
-//! components that record their calls and times.
+//! embedding test with a `MockIndex` over their 357 passages and stored vectors,
+//! components that record their calls and times, the servers of this run among the
+//! running processes, and what the measurement report says about the machine.
 
 #![allow(dead_code)]
 
@@ -32,7 +33,9 @@ use kb_core::{
 use kb_llm::{GeneratorConfig, LlamaGenerator};
 use kb_models::{OnnxEmbedder, OnnxReranker};
 
-/// Folder with the unpacked `llama-b12359-bin-win-cpu-x64.zip`.
+/// Folder the archive of `llama-server` for this platform is unpacked into: the runtime
+/// that [`kb_llm::server_runtime_for_target`] picks from `models.toml` (F-I12,
+/// F-I12-mac; ADR 0304).
 pub const SERVER_VAR: &str = "RAGOXIDE_TEST_LLAMA_SERVER_DIR";
 /// Model folder in the layout `<id>/<path>`.
 pub const MODELS_VAR: &str = "RAGOXIDE_TEST_APP_MODELS_DIR";
@@ -55,6 +58,9 @@ pub struct RealEnv {
     pub levels: Vec<AnswerLevel>,
     /// Whether the optional second reranker is present.
     pub has_fallback_reranker: bool,
+    /// The watchdog of `kb-llm` the server runs under outside Windows, as in the app
+    /// (ADR 0303); `None` on Windows.
+    pub watchdog: Option<PathBuf>,
 }
 
 impl RealEnv {
@@ -78,7 +84,11 @@ impl RealEnv {
             manifest: repo_manifest(),
             levels: Vec::new(),
             has_fallback_reranker: false,
+            watchdog: None,
         };
+        if !cfg!(windows) {
+            env.watchdog = Some(watchdog().unwrap_or_else(|e| panic!("{test}: {e}")));
+        }
         env.verify().unwrap_or_else(|e| panic!("{test}: {e}"));
         Some(env)
     }
@@ -108,13 +118,10 @@ impl RealEnv {
         Ok(())
     }
 
-    /// Path of the server executable in its release folder.
+    /// Path of the program `llama-server` of this platform's runtime in the unpacked
+    /// archive (`llama-server.exe` on Windows, `llama-b12359/llama-server` on macOS).
     pub fn server(&self) -> PathBuf {
-        if cfg!(windows) {
-            self.server_dir.join("llama-server.exe")
-        } else {
-            self.server_dir.join("llama-server")
-        }
+        server_program(&self.manifest, &self.server_dir).expect("checked in verify")
     }
 
     /// The entry of `id` with its folder.
@@ -140,9 +147,10 @@ impl RealEnv {
         OnnxReranker::new(&self.model(id), threads).expect("real reranker")
     }
 
-    /// The generator of package F on `Supported` with `context` tokens.
+    /// The generator of package F on `Supported` with `context` tokens, outside Windows
+    /// with the watchdog as in the app.
     pub fn generator(&self, context: u32, threads: u32) -> LlamaGenerator {
-        let config = GeneratorConfig::new(
+        let mut config = GeneratorConfig::new(
             self.manifest.clone(),
             &self.models,
             HardwareTier::Supported,
@@ -150,6 +158,7 @@ impl RealEnv {
             self.server(),
             threads,
         );
+        config.watchdog = self.watchdog.clone();
         LlamaGenerator::new(config).expect("real generator")
     }
 }
@@ -223,21 +232,52 @@ fn verify_file(path: &Path, expected: &str) -> std::result::Result<(), String> {
     }
 }
 
-/// Checks the server files that `models.toml` lists inside the release archive.
+/// The program `llama-server` of this platform's runtime (ADR 0304) below `dir`.
+fn server_program(manifest: &ModelManifest, dir: &Path) -> std::result::Result<PathBuf, String> {
+    let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
+    let file = kb_llm::server_file(runtime, std::env::consts::OS)
+        .ok_or_else(|| format!("runtime {} lists no llama-server", runtime.id))?;
+    Ok(file_path(dir, &file.path))
+}
+
+/// Checks the server files that `models.toml` lists inside the archive of this
+/// platform's runtime (`kb_llm::server_runtime_for_target`).
 fn verify_server(manifest: &ModelManifest, dir: &Path) -> std::result::Result<(), String> {
-    let runtime = manifest
-        .runtimes
-        .iter()
-        .find(|r| r.id == "llama-server")
-        .ok_or("no runtime llama-server in models.toml")?;
+    let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
+    server_program(manifest, dir)?;
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
             .sha256
             .as_deref()
             .ok_or("runtime file without checksum")?;
-        verify_file(&dir.join(&file.path), expected)?;
+        verify_file(&file_path(dir, &file.path), expected).map_err(|e| {
+            format!(
+                "{e} ({SERVER_VAR} must name the folder the archive {} is unpacked into)",
+                file.archive.as_deref().unwrap_or_default()
+            )
+        })?;
     }
     Ok(())
+}
+
+/// The watchdog `kb-llm-watchdog` that cargo builds next to the test or example
+/// program (in its folder or the folder above, `deps/` and `examples/`).
+pub fn watchdog() -> std::result::Result<PathBuf, String> {
+    let name = kb_llm::watchdog_file_name();
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    exe.ancestors()
+        .skip(1)
+        .take(2)
+        .map(|dir| dir.join(&name))
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            format!(
+                "{name} not found next to {}; build it first with \
+                 `cargo build -p kb-llm --bin kb-llm-watchdog` (add --release for the \
+                 measurement program)",
+                exe.display()
+            )
+        })
 }
 
 fn file_path(dir: &Path, relative: &str) -> PathBuf {
@@ -290,43 +330,210 @@ fn verify_level(
     Ok(true)
 }
 
-/// Process ids of running `llama-server` processes.
-pub fn server_pids() -> Vec<u32> {
-    #[cfg(windows)]
-    {
-        let output = Command::new("tasklist")
-            .args(["/FI", "IMAGENAME eq llama-server.exe", "/FO", "CSV", "/NH"])
-            .output()
-            .expect("tasklist");
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|l| l.split("\",\"").nth(1))
-            .filter_map(|p| p.trim_matches('"').parse().ok())
-            .collect()
-    }
-    #[cfg(not(windows))]
-    {
-        let output = Command::new("pgrep")
-            .args(["-x", "llama-server"])
-            .output()
-            .expect("pgrep");
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|p| p.trim().parse().ok())
-            .collect()
+// ------------------------------------------------------------ own servers
+
+/// One running process: id, id of its parent and its program (path as started, or the
+/// name where the system gives no path).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Process {
+    pub pid: u32,
+    pub parent: u32,
+    pub program: String,
+}
+
+/// The file name of `program` without `.exe`.
+fn program_name(program: &str) -> &str {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    name.strip_suffix(".exe").unwrap_or(name)
+}
+
+/// Whether `program` is `llama-server` or the watchdog that runs it.
+fn is_server_name(program: &str) -> bool {
+    matches!(program_name(program), "llama-server" | "kb-llm-watchdog")
+}
+
+fn same_program(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
     }
 }
 
-/// Waits up to 10 s until no `llama-server` runs; panics otherwise.
+/// Whether `pid` descends from `root` in `processes` (not `root` itself); stops after 64
+/// steps, so a reused id that closes a loop ends the walk.
+fn descends_from(processes: &[Process], pid: u32, root: u32) -> bool {
+    let parent_of: HashMap<u32, u32> = processes.iter().map(|p| (p.pid, p.parent)).collect();
+    let mut current = pid;
+    for _ in 0..64 {
+        match parent_of.get(&current) {
+            Some(&parent) if parent == root => return true,
+            Some(&parent) if parent != 0 && parent != current => current = parent,
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// The servers of this run among `processes`: `llama-server` or `kb-llm-watchdog`
+/// below the process `root` (child, or server under the watchdog), and any process
+/// whose program is one of `servers` (the server of [`SERVER_VAR`], also when its
+/// watchdog died and it lost its parent). A `llama-server` of another installation,
+/// such as one from Homebrew or a service of the user, does not count.
+pub fn own_servers(processes: &[Process], root: u32, servers: &[String]) -> Vec<u32> {
+    processes
+        .iter()
+        .filter(|p| p.pid != root)
+        .filter(|p| {
+            servers.iter().any(|s| same_program(&p.program, s))
+                || (is_server_name(&p.program) && descends_from(processes, p.pid, root))
+        })
+        .map(|p| p.pid)
+        .collect()
+}
+
+/// The first word of `text` and the text after it.
+fn next_word(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    let end = text.find(char::is_whitespace)?;
+    Some((&text[..end], &text[end..]))
+}
+
+/// The running processes, without zombies.
+#[cfg(not(windows))]
+pub fn processes() -> Vec<Process> {
+    let output = Command::new("ps")
+        .args(["-axo", "pid=,ppid=,stat=,comm="])
+        .output()
+        .expect("ps");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            // Three columns, then the program, whose path may hold spaces.
+            let (pid, rest) = next_word(line)?;
+            let (parent, rest) = next_word(rest)?;
+            let (stat, rest) = next_word(rest)?;
+            let pid = pid.parse().ok()?;
+            let parent = parent.parse().ok()?;
+            let program = rest.trim().to_owned();
+            (!stat.starts_with('Z')).then_some(Process {
+                pid,
+                parent,
+                program,
+            })
+        })
+        .collect()
+}
+
+/// The running processes.
+#[cfg(windows)]
+pub fn processes() -> Vec<Process> {
+    let output = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId)`t$($_.ParentProcessId)`t$(if ($_.ExecutablePath) { $_.ExecutablePath } else { $_.Name })\" }",
+        ])
+        .output()
+        .expect("powershell");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.trim_end().splitn(3, '\t');
+            Some(Process {
+                pid: parts.next()?.trim().parse().ok()?,
+                parent: parts.next()?.trim().parse().ok()?,
+                program: parts.next()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The spellings under which the process list may show `program`: as given and as
+/// canonical path (on Windows without the prefix `\\?\`).
+pub fn program_spellings(program: &Path) -> Vec<String> {
+    let mut spellings = vec![program.to_string_lossy().into_owned()];
+    if let Ok(canonical) = std::fs::canonicalize(program) {
+        let canonical = canonical.to_string_lossy().into_owned();
+        let canonical = canonical
+            .strip_prefix(r"\\?\")
+            .map(str::to_owned)
+            .unwrap_or(canonical);
+        if !spellings.contains(&canonical) {
+            spellings.push(canonical);
+        }
+    }
+    spellings
+}
+
+/// The program of [`SERVER_VAR`] for this platform in its spellings, or nothing without
+/// the variable.
+fn configured_servers() -> Vec<String> {
+    let Some(dir) = std::env::var_os(SERVER_VAR) else {
+        return Vec::new();
+    };
+    server_program(&repo_manifest(), Path::new(&dir))
+        .map(|server| program_spellings(&server))
+        .unwrap_or_default()
+}
+
+/// Process ids of the servers of this run ([`own_servers`] below this process).
+pub fn server_pids() -> Vec<u32> {
+    own_servers(&processes(), std::process::id(), &configured_servers())
+}
+
+/// Number of running `llama-server` processes that are not of this run.
+pub fn foreign_servers() -> usize {
+    let processes = processes();
+    let own = own_servers(&processes, std::process::id(), &configured_servers());
+    processes
+        .iter()
+        .filter(|p| program_name(&p.program) == "llama-server" && !own.contains(&p.pid))
+        .count()
+}
+
+/// Waits up to 10 s until no server of this run is left; panics otherwise. Servers of
+/// other installations are not waited for.
 pub fn assert_no_server_left() {
     let begin = Instant::now();
-    while !server_pids().is_empty() {
+    loop {
+        let left = server_pids();
+        if left.is_empty() {
+            return;
+        }
         assert!(
             begin.elapsed() < Duration::from_secs(10),
-            "a llama-server is still running"
+            "a llama-server of this run is still running: {left:?}"
         );
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// The command line of the process `pid` (for the watchdog it holds the server's
+/// switches).
+pub fn command_line(pid: u32) -> String {
+    #[cfg(windows)]
+    let output = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!("(Get-CimInstance Win32_Process -Filter \"ProcessId={pid}\").CommandLine"),
+        ])
+        .output();
+    #[cfg(not(windows))]
+    let output = Command::new("ps")
+        .args(["-o", "command=", "-p", &pid.to_string()])
+        .output();
+    output
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// The value after the switch `name` in a command line.
+pub fn switch_value<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let mut words = line.split_whitespace();
+    words.find(|w| *w == name)?;
+    words.next()
 }
 
 // ------------------------------------------------------------ the 52 questions
@@ -675,6 +882,63 @@ pub fn processor() -> String {
     output
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
         .unwrap_or_else(|_| "unbekannt".into())
+}
+
+/// Model of the machine and its memory, e.g. `Mac18,1, 32 GB RAM`.
+pub fn machine() -> String {
+    #[cfg(windows)]
+    let (model, bytes) = (
+        command_output(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_ComputerSystem).Model",
+            ],
+        ),
+        command_output(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+            ],
+        ),
+    );
+    #[cfg(target_os = "macos")]
+    let (model, bytes) = (
+        command_output("sysctl", &["-n", "hw.model"]),
+        command_output("sysctl", &["-n", "hw.memsize"]),
+    );
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let (model, bytes) = (
+        String::new(),
+        command_output(
+            "sh",
+            &["-c", "awk '/MemTotal/ {print $2 * 1024}' /proc/meminfo"],
+        ),
+    );
+    let model = if model.is_empty() {
+        "unbekannt".into()
+    } else {
+        model
+    };
+    match bytes.parse::<u64>() {
+        Ok(bytes) => format!(
+            "{model}, {} GB RAM",
+            (bytes as f64 / (1u64 << 30) as f64).round()
+        ),
+        Err(_) => format!("{model}, RAM unbekannt"),
+    }
+}
+
+/// The trimmed standard output of `program` with `args`, empty on failure.
+fn command_output(program: &str, args: &[&str]) -> String {
+    Command::new(program)
+        .args(args)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Load of the machine before a run: CPU load in percent (Windows) or the load average

@@ -1,7 +1,7 @@
 # 0312: `kb-parse` ohne docling.rs für die App
 
 - **Datum:** 2026-12-22
-- **Status:** vorgeschlagen (Projektmanager in der Nachtsession; Bestätigung durch den Inhaber offen)
+- **Status:** angenommen (vom Inhaber bestätigt am 2026-12-23)
 
 ## Kontext
 

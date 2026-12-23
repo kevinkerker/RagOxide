@@ -15,7 +15,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use common::*;
-#[cfg(windows)]
 use kb_core::*;
 
 fn lib() -> Lib {
@@ -165,21 +164,200 @@ fn h43_the_exclusion_of_an_existing_hidden_file_stays() {
     );
 }
 
+// ---------------------------------------------------------------- H43-mac (ADR 0313, 0314)
+
+/// Extensions of the packages (ADR 0314), as listed in the README.
+#[cfg(target_os = "macos")]
+const PACKAGES: [&str; 16] = [
+    "app",
+    "bundle",
+    "framework",
+    "plugin",
+    "kext",
+    "photoslibrary",
+    "musiclibrary",
+    "tvlibrary",
+    "fcpbundle",
+    "logicx",
+    "pages",
+    "numbers",
+    "key",
+    "rtfd",
+    "xcodeproj",
+    "xcworkspace",
+];
+
+/// H43-mac (1), K49-mac (1): names with a leading dot, entries with `UF_HIDDEN`, a
+/// package of every listed extension and a lock file are passed over; folders with
+/// similar names and a file in a folder with a package extension as part of a longer
+/// name are read.
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_1_dot_names_hidden_flags_and_packages_are_passed_over() {
+    let lib = lib();
+    let mut skipped: Vec<String> = [
+        "W\\.notizen.md",
+        "W\\.git\\faq.html",
+        "W\\.DS_Store",
+        "W\\Versteckt\\schulung.pptx",
+        "W\\Sub\\budget.xlsx",
+        "W\\~$budget.xlsx",
+        "W\\Fotos.PHOTOSLIBRARY\\originals\\wartung-scan.png",
+        "W\\Vortrag.Key\\onboarding.docx",
+    ]
+    .map(String::from)
+    .to_vec();
+    for ext in PACKAGES {
+        skipped.push(format!("W\\Paket.{ext}\\Contents\\faq.html"));
+    }
+    // Counter-checks: not a listed extension, the extension not at the end, the
+    // extension alone as a name.
+    let others = [
+        "W\\budget.xlsx",
+        "W\\pruefordnung.pdf",
+        "W\\Projekt.apps\\notizen.md",
+        "W\\Projekt.app.alt\\onboarding.docx",
+        "W\\app\\schulung.pptx",
+        "W\\Sub\\faq.html",
+    ];
+    for rel in skipped.iter().map(String::as_str).chain(others) {
+        lib.file(rel);
+    }
+    lib.chflags("W\\Versteckt", "hidden");
+    lib.chflags("W\\Sub\\budget.xlsx", "hidden");
+    lib.set_watched(&["W"]);
+    let run = lib.sync();
+    let mentioned = run.mentioned();
+    for rel in &skipped {
+        assert!(!lib.library().contains(&lib.key(rel)), "{rel}");
+        assert!(!mentioned.contains(&lib.key(rel)), "{rel}");
+    }
+    for rel in others {
+        assert!(indexed(run.status(&lib.p(rel))), "{rel}: {:?}", run.results);
+    }
+    assert_eq!(run.results.len(), others.len(), "{:?}", run.results);
+    assert_eq!(lib.library(), lib.keys(&others));
+}
+
+/// H43-mac (2), K49-mac (2): watched folders that begin with a dot, carry `UF_HIDDEN`,
+/// are a package or lie below a dot folder are read normally.
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_2_hidden_dot_and_package_watched_folders_are_read() {
+    let lib = lib();
+    lib.files(&[
+        ".versteckt\\notizen.md",
+        "Markiert\\faq.html",
+        "Fotos.photoslibrary\\budget.xlsx",
+        ".git\\Ablage\\schulung.pptx",
+    ]);
+    lib.chflags("Markiert", "hidden");
+    lib.set_watched(&[
+        ".versteckt",
+        "Markiert",
+        "Fotos.photoslibrary",
+        ".git\\Ablage",
+    ]);
+    let run = lib.sync();
+    assert_eq!(run.available().len(), 4, "{:?}", run.scope);
+    assert!(run.unavailable().is_empty(), "{:?}", run.scope);
+    assert_eq!(run.results.len(), 4, "{:?}", run.results);
+    assert!(run.all_indexed(), "{:?}", run.results);
+}
+
+/// H43-mac (3), K53 (1), K49-mac (3, 4): a file and a folder that get `UF_HIDDEN` lose
+/// their documents; without the flag they come back.
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_3_entries_made_hidden_are_removed_and_come_back_when_visible() {
+    let lib = lib();
+    lib.files(&[
+        "W\\pruefordnung.pdf",
+        "W\\Sub\\notizen.md",
+        "W\\Sub\\Tief\\faq.html",
+        "W\\budget.xlsx",
+    ]);
+    lib.set_watched(&["W"]);
+    assert!(lib.sync().all_indexed());
+    let id = lib.record("W\\pruefordnung.pdf").unwrap().id;
+    assert!(!lib.hits_of(&id).is_empty());
+    lib.chflags("W\\pruefordnung.pdf", "hidden");
+    lib.chflags("W\\Sub", "hidden");
+    let run = lib.sync();
+    assert_eq!(
+        run.removed(),
+        lib.keys(&[
+            "W\\pruefordnung.pdf",
+            "W\\Sub\\notizen.md",
+            "W\\Sub\\Tief\\faq.html"
+        ])
+    );
+    assert_eq!(lib.library(), lib.keys(&["W\\budget.xlsx"]));
+    assert!(lib.content(&id).is_none());
+    assert!(lib.hits_of(&id).is_empty());
+    assert!(lib.p("W\\pruefordnung.pdf").exists());
+
+    lib.chflags("W\\pruefordnung.pdf", "nohidden");
+    lib.chflags("W\\Sub", "nohidden");
+    let run = lib.sync();
+    assert_eq!(run.results.len(), 4, "{:?}", run.results);
+    assert!(indexed(run.status(&lib.p("W\\pruefordnung.pdf"))));
+    assert!(indexed(run.status(&lib.p("W\\Sub\\Tief\\faq.html"))));
+}
+
+/// K49-mac (3, 4): a folder renamed to a package loses its documents, renamed back it
+/// is read again.
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_a_folder_renamed_to_a_package_and_back() {
+    let lib = lib();
+    lib.files(&["W\\Bericht\\notizen.md", "W\\budget.xlsx"]);
+    lib.set_watched(&["W"]);
+    assert!(lib.sync().all_indexed());
+    std::fs::rename(lib.p("W\\Bericht"), lib.p("W\\Bericht.rtfd")).unwrap();
+    let run = lib.sync();
+    assert_eq!(run.removed(), lib.keys(&["W\\Bericht\\notizen.md"]));
+    assert!(
+        run.results
+            .iter()
+            .all(|r| !r.path.starts_with(lib.p("W\\Bericht.rtfd")))
+    );
+    assert_eq!(lib.library(), lib.keys(&["W\\budget.xlsx"]));
+    std::fs::rename(lib.p("W\\Bericht.rtfd"), lib.p("W\\Bericht")).unwrap();
+    let run = lib.sync();
+    assert!(indexed(run.status(&lib.p("W\\Bericht\\notizen.md"))));
+}
+
+/// K53 (9) on macOS: the exclusion of an existing dot file stays.
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_the_exclusion_of_an_existing_dot_file_stays() {
+    let lib = lib();
+    lib.files(&["W\\.notizen.md", "W\\budget.xlsx"]);
+    lib.set_watched(&["W"]);
+    lib.exclude("W\\.notizen.md");
+    let run = lib.sync();
+    assert_eq!(lib.excluded(), vec![lib.p("W\\.notizen.md")]);
+    assert!(
+        !run.scope
+            .iter()
+            .any(|e| matches!(e, ScopeEvent::ExclusionRemoved { .. }))
+    );
+}
+
 // ---------------------------------------------------------------- H44 (ADR 0174, 0191)
 
-#[cfg(windows)]
 fn online_failure(status: Option<&FileStatus>) -> bool {
     matches!(status, Some(FileStatus::Failed { kind: ErrorKind::Io, message })
         if message.contains("file content is only available online"))
 }
 
-/// H44: a new file only available online is not read and fails with `Io`, in every run.
-#[cfg(windows)]
+/// H44, H44-mac: a new file only available online is not read and fails with `Io`, in every run.
 #[test]
 fn h44_a_new_file_only_available_online_is_not_read() {
     let lib = lib();
     lib.files(&["W\\pruefordnung.pdf", "W\\faq.html"]);
-    lib.attrib("W\\pruefordnung.pdf", &["+O"]);
+    lib.set_online("W\\pruefordnung.pdf", true);
     lib.set_watched(&["W"]);
     for _ in 0..2 {
         let hashed = lib.ingestor.hashed_files();
@@ -195,9 +373,8 @@ fn h44_a_new_file_only_available_online_is_not_read() {
     assert_eq!(lib.ingestor.hashed_files(), 1);
 }
 
-/// H44, K54: an indexed file that is now only online stays `Unchanged` without hashing,
+/// H44, H44-mac, K54: an indexed file that is now only online stays `Unchanged` without hashing,
 /// in a normal and a full run; changed, it fails with `Io` also in a full run.
-#[cfg(windows)]
 #[test]
 fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
     let lib = lib();
@@ -207,7 +384,7 @@ fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
     lib.set_watched(&["W"]);
     assert!(lib.sync().all_indexed());
     let online = lib.p("W\\pruefordnung.pdf");
-    lib.attrib("W\\pruefordnung.pdf", &["+O"]);
+    lib.set_online("W\\pruefordnung.pdf", true);
 
     let hashed = lib.ingestor.hashed_files();
     let run = lib.sync();
@@ -222,9 +399,9 @@ fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
         "all but the online file"
     );
 
-    lib.attrib("W\\pruefordnung.pdf", &["-O"]);
+    lib.set_online("W\\pruefordnung.pdf", false);
     lib.modify("W\\pruefordnung.pdf");
-    lib.attrib("W\\pruefordnung.pdf", &["+O"]);
+    lib.set_online("W\\pruefordnung.pdf", true);
     let hashed = lib.ingestor.hashed_files();
     let run = lib.sync_with(SyncMode::Full);
     assert!(online_failure(run.status(&online)), "{:?}", run.results);
@@ -233,8 +410,7 @@ fn h44_an_indexed_file_now_only_online_is_unchanged_until_it_changes() {
     assert!(lib.hits_of(&id).is_empty());
 }
 
-/// H44, K54 (4): a failed or queued file only available online is no exception.
-#[cfg(windows)]
+/// H44, H44-mac, K54 (4): a failed or queued file only available online is no exception.
 #[test]
 fn h44_a_failed_or_queued_file_only_available_online_fails_with_io() {
     for status in [
@@ -252,7 +428,7 @@ fn h44_a_failed_or_queued_file_only_available_online_fails_with_io() {
         record.status = status.clone();
         record.content_hash = None;
         lib.rt.block_on(lib.store.upsert_document(&record)).unwrap();
-        lib.attrib("W\\pruefordnung.pdf", &["+O"]);
+        lib.set_online("W\\pruefordnung.pdf", true);
         let hashed = lib.ingestor.hashed_files();
         let run = lib.sync_with(SyncMode::Full);
         assert!(

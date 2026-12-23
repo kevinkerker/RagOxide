@@ -849,6 +849,50 @@ Am 2026-12-20 auf dem MacBook (macOS, Apple Silicon): `main` (4ab807f, ADR 0298)
 
 Unter Windows sind es jetzt 126 Tests in `kb-ingest` (der Einheitentest zu `is_volume_root` ist geteilt). Der Windows-Lauf selbst ist auf dem Mac nicht möglich; geprüft ist dort nur, dass alles für `x86_64-pc-windows-msvc` übersetzt und clippy sauber ist.
 
+## Nacharbeit B8: macOS (2026-12-23)
+
+Bau-Nacharbeit B8 aus `docs/mac-release-plan.md` auf Branch `mac-ingest` (Basis `main` a78b68d mit `kb-core` Fassung 14). Grundlage: ADR 0313 (versteckt = Punkt oder `UF_HIDDEN`, Pakete übergehen, dataless nicht laden), ADR 0314 (Pakete über feste Endungsliste, vorgeschlagen), `docs/abnahme-kb-core.md` Fassung 14 (Tabelle der Folgen), `docs/abnahme-kb-ingest.md` (F9-mac, F13-mac, H06-mac, H42-mac, H43-mac, H44-mac; vom Projektmanager im ersten Commit angepasst).
+
+- **Versteckt (H43-mac, `fs::hidden_and_system`):** außerhalb Windows Name mit Punkt am Anfang oder auf macOS `st_flags & UF_HIDDEN`, gelesen über `std::os::macos::fs::MetadataExt` am Eintrag selbst (`DirEntry::metadata` folgt unter unix keinem Link), ohne `unsafe`. `system` ist dort immer `false`. Windows unverändert (Attribute).
+- **Pakete (ADR 0314):** Ordner mit einer der 16 Endungen aus `fs::PACKAGE_EXTENSIONS`, ohne Rücksicht auf Groß- und Kleinschreibung, gelten als versteckt und werden nicht betreten; Dateien mit diesen Endungen nicht. Der überwachte Ordner selbst fällt wie bisher nie darunter (die Regeln greifen nur an Einträgen unterhalb).
+- **dataless (H44-mac):** `FileMeta::online_only` = `st_flags & SF_DATALESS` (`fs::dataless`), beim Auflisten und in `fs::stat`; danach gilt der bestehende Weg von H44 (nicht öffnen, nicht hashen, `Failed { Io }`). Testhilfe `kb_ingest::mark_dataless` (nur Feature `test-support`, ohne das Feature gibt es keinen Prüfpunkt im Code).
+- **Werte gegen das SDK:** `MacOSX.sdk/usr/include/sys/stat.h` (CommandLineTools, SDK 27.2): `UF_HIDDEN 0x00008000`, `SF_DATALESS 0x40000000`; stimmen mit den Konstanten.
+- **F9-mac:** War schon umgesetzt: `notify` 9.0.0 meldet FSEvents `MustScanSubDirs` (auch mit `UserDropped`/`KernelDropped`) als `EventKind::Other` mit `Flag::Rescan`, `watch` behandelt `need_rescan()` wie einen Überlauf (Abgleich aller Ordner mit `Normal`). Neu ist nur die Abbildung als eigene Funktion `watch::report_of` mit Einheitentest und die Testhilfe `FileIngestor::report_rescan`, die eine solche Meldung durch dieselbe Abbildung in jeden laufenden `watch` gibt.
+- **Wurzel `/Volumes/<Name>`:** `fs::is_volume_root` erkennt außerhalb Windows auch `/Volumes/<Name>` (wie `MockFiles`). Auf macOS wirkt das nur für Ziele von Junctions, also vorsorglich.
+- **`is_not_found`:** `raw_os_error() == Some(3)` gilt nur noch unter Windows (unter unix wäre 3 `ESRCH`; Hinweis aus dem Plan).
+- **H06-mac, H42-mac:** H06 nimmt auf macOS `/./sub/..` und `/../Ördner/.` dazu; H42 einen Namen von 200 Zeichen mit 227 Byte in UTF-8.
+- **Tests:** neu `special::h43_mac_…` (5), `watch::h43_mac_a_file_made_hidden_leaves_while_watching`, `watch::f9_lost_events_compare_every_folder_at_once`, Einheitentests `fs::tests::flag_values_match_the_sdk`, `dataless_follows_only_its_flag`, `mounted_volumes_name_no_folder`, `package_names_follow_the_list`, `listing_reads_dot_names_flags_and_packages`, `watch::tests::lost_reports_compare_everything_again`, `changes_name_their_paths_access_is_ignored`. Die drei Tests zu H44 laufen jetzt auf beiden Plattformen (`Lib::set_online`: Windows `attrib ±O`, sonst `mark_dataless`). `only_online_follows_the_three_attributes` läuft nur noch unter Windows (die Funktion gibt es nur dort).
+- **dataless echt:** `chflags dataless` endet mit 0, setzt das Kennzeichen aber nicht (`stat -f %Xf` bleibt 0); setzen kann es nur ein File Provider. `brctl evict` bräuchte eine hochgeladene Datei in iCloud Drive (Netz, fremder Speicher); iCloud Drive ist auf dem Rechner angemeldet, enthält aber keine Datei. Daher NICHT TESTBAR, siehe unten.
+
+### Gegenproben B8
+
+Je eine Änderung in `src/`, danach `cargo test --no-fail-fast -p kb-ingest --lib --test special --test watch` mit Filter, Quelle danach zurückgesetzt (README Nr. 42 bis 48).
+
+| Nr. | Bruch | Rot |
+|---|---|---|
+| 42 | Punktregel aus (`hidden` ohne Punkt) | `listing_reads_…`, `h43_mac_1_…` |
+| 43 | `UF_HIDDEN` nicht ausgewertet | `listing_reads_…`, `h43_mac_1_…`, `h43_mac_3_…`, `h43_mac_a_file_made_hidden_leaves_while_watching` |
+| 44 | keine Pakete | `listing_reads_…`, `h43_mac_1_…`, `h43_mac_a_folder_renamed_to_a_package_and_back` |
+| 45 | Paket-Endung auch an Dateien | `listing_reads_…` |
+| 46 | dataless nie erkannt | `h44_…` (alle drei) |
+| 47 | `Rescan` verworfen | `lost_reports_compare_everything_again`, `f9_lost_events_compare_every_folder_at_once` |
+| 48 | `/Volumes/<Name>` keine Wurzel | `mounted_volumes_name_no_folder` |
+
+Bei 42 und 45 wurde zusätzlich `f9_lost_events_…` rot, ohne Bezug zur Änderung: Meldungen vom Anlegen der Dateien kamen nach dem ersten Abgleich und lasen die geänderte Datei vor der Meldung `Rescan`. Der Test wartet seitdem 1,5 s, bevor er die Meldungen anhält; danach fünfmal hintereinander grün.
+
+### Prüfläufe B8 (macOS)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets -- -D warnings`, ebenso `--all-features` | sauber |
+| `cargo clippy -p kb-ingest --all-targets --target x86_64-pc-windows-msvc -- -D warnings`, ebenso `--lib` ohne `test-support` auf beiden Zielen | sauber |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p kb-ingest --no-deps` (auch `--all-features`, auch Ziel Windows) | sauber |
+| `cargo test --workspace --locked` (`TMPDIR=/tmp/b8-…`) | 1097 bestanden, 0 fehlgeschlagen, 4 ignoriert, erster Lauf ohne Wiederholung |
+| davon `cargo test -p kb-ingest --locked` | 104 bestanden, 1 ignoriert (vorher 88): Einheitentests 12, `cancel` 11, `contract` 2, `executor` 4 (+1), `mock_parity` 1, `process` 26, `progress` 7, `scope` 14, `special` 11, `watch` 15, `watch_pieces` 1 |
+
+Unter Windows prüft die CI; dort laufen die H44-Tests weiter über `attrib +O`, die Tests `h43_mac_…` nicht.
+
 ## Nicht geprüft und warum
 
 - **H44, echter Platzhalter eines Cloud-Speichers:** NICHT TESTBAR im Rahmen des Pakets, der Test lief nicht. Ein Platzhalter entsteht nur im synchronisierten Ordner eines Cloud-Dienstes, und die Tests dürfen nichts außerhalb ihrer Testordner berühren (H05). In einem Temp-Ordner lässt sich ohne den Cloud-Dienst keiner anlegen. Belegt ist der Fall über das Attribut „Offline“ (`attrib +O`), das `only_online` gleich behandelt, und über den Einheitentest für alle drei Attribute.
@@ -856,7 +900,10 @@ Unter Windows sind es jetzt 126 Tests in `kb-ingest` (der Einheitentest zu `is_v
 - **Eingehängtes Laufwerk:** nicht echt eingehängt (Adminrechte), sondern über die Junction auf den Volume-GUID-Pfad (Auslegung 11).
 - **Netzlaufwerke, FAT-Laufwerke, Ruhezustand:** nicht getestet, kein solches Laufwerk im Test. Steht unter „Bekannte Grenzen“ im README.
 - **Überlauf der Windows-Überwachung:** Er lässt sich nicht gezielt auslösen. Der Pfad „Meldungen verloren“ ist über `pause_reports` (H41) und den Test mit 5.000 Dateien belegt, nicht über eine echte Überlaufmeldung.
-- **macOS:** gebaut und getestet seit dem Abgleich mit ADR 0298 (Abschnitt „Abgleich mit `main` und macOS“); 38 Tests prüfen Windows-Eigenheiten und laufen nur unter Windows. Linux: nicht gebaut und nicht getestet (ADR 0056).
+- **macOS:** gebaut und getestet seit dem Abgleich mit ADR 0298 (Abschnitt „Abgleich mit `main` und macOS“); Tests zu Windows-Eigenheiten laufen nur unter Windows. Linux: nicht gebaut und nicht getestet (ADR 0056).
+- **H44-mac, echter dataless-Platzhalter (iCloud Drive):** NICHT TESTBAR, der Test lief nicht. `SF_DATALESS` setzt nur ein File Provider (`chflags dataless` wird angenommen, aber vom Kern nicht gesetzt); ein Weg ohne Netz ist nicht bekannt. Belegt über den Einheitentest der Entscheidung und die Testhilfe `mark_dataless` (B8).
+- **F9-mac, echtes `MustScanSubDirs`:** lässt sich nicht gezielt auslösen; belegt über die Abbildung in `report_of` (mit den Ereignissen, die `notify` dafür erzeugt) und die Testhilfe `report_rescan`.
+- **Paketerkennung wie der Finder:** Bundle-Bit und von Apps angemeldete Typen werden bewusst nicht ausgewertet (ADR 0314, Abweichung im README).
 - **Windows nach dem Abgleich mit ADR 0298:** in der CI (Lauf 50617771885, 2026-12-20) grün: `kb-ingest` 126 bestanden, 1 ignoriert.
 - **`cargo deny check`:** bis zur vierten Nacharbeit lokal nicht installiert; nach Fassung 5 gelaufen und grün (siehe dort).
 - **Zeitgrenzen bei Fremdlast über 50 %:** entfallen nach ADR 0258, 0294 und 0297; in diesen Läufen ist nur das Verhalten geprüft.

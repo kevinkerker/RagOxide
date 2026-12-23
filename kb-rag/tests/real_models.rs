@@ -9,7 +9,13 @@
 //! The index is a `MockIndex` over the 357 passages of the embedding test with their
 //! stored vectors; embedder and reranker come from `kb-models`, the generator from
 //! `kb-llm`. Tests compare structure and citations, never wording. One test runs at a
-//! time, and after each no `llama-server` is left.
+//! time, and after each no `llama-server` of this run is left; another `llama-server`
+//! on the machine does not count (`tests/server_processes.rs`).
+//!
+//! The server is the program of the archive `models.toml` lists for this platform
+//! (`kb_llm::server_runtime_for_target`, ADR 0304); outside Windows it runs under the
+//! watchdog of `kb-llm` as in the app (ADR 0303), built first with
+//! `cargo build -p kb-llm --bin kb-llm-watchdog`.
 
 #[path = "real/mod.rs"]
 mod real;

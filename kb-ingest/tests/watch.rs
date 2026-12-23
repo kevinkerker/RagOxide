@@ -558,3 +558,59 @@ fn h41_a_change_without_a_report_is_found_by_the_regular_comparison() {
     let (result, _) = lib.stop_watch(watching);
     result.unwrap();
 }
+
+/// F9-mac: a report of lost events (FSEvents `MustScanSubDirs`, the flag rescan of
+/// notify) compares every folder at once, also changes the watch did not report.
+#[test]
+fn f9_lost_events_compare_every_folder_at_once() {
+    let lib = Lib::build(|_| {}, quick);
+    for f in FIXTURES {
+        lib.file(&format!("W\\{f}"));
+    }
+    lib.files(&["V\\Sub\\notizen.md"]);
+    lib.set_watched(&["W", "V"]);
+    let watching = lib.start_watch();
+    assert!(lib.wait_for(LIMIT, |l| l.library().len() == 8
+        && FIXTURES.iter().all(|f| l.is_indexed(&format!("W\\{f}")))));
+    // Reports of creating the files may come late (FSEvents collects them); they are
+    // handled before the reports are paused.
+    std::thread::sleep(Duration::from_millis(1500));
+    lib.ingestor.pause_reports(true);
+    lib.modify("W\\faq.html");
+    lib.modify("V\\Sub\\notizen.md");
+    std::thread::sleep(Duration::from_millis(1000));
+    assert!(!has_hash(&lib, "W\\faq.html"), "no report, not read yet");
+    assert!(
+        !has_hash(&lib, "V\\Sub\\notizen.md"),
+        "no report, not read yet"
+    );
+    let start = Instant::now();
+    lib.ingestor.report_rescan();
+    assert!(lib.wait_for(LIMIT, |l| has_hash(l, "W\\faq.html")
+        && has_hash(l, "V\\Sub\\notizen.md")));
+    // Far below the regular comparison of an hour.
+    assert!(start.elapsed() < LIMIT);
+    lib.ingestor.pause_reports(false);
+    let (result, _) = lib.stop_watch(watching);
+    result.unwrap();
+}
+
+/// H43-mac with `watch`: a file that gets `UF_HIDDEN` leaves the library without
+/// another run, and comes back without the flag (the change of flags is reported).
+#[cfg(target_os = "macos")]
+#[test]
+fn h43_mac_a_file_made_hidden_leaves_while_watching() {
+    let lib = Lib::build(|_| {}, quick);
+    lib.files(&["W\\faq.html", "W\\notizen.md"]);
+    lib.set_watched(&["W"]);
+    let watching = lib.start_watch();
+    assert!(lib.wait_for(LIMIT, |l| l.is_indexed("W\\faq.html")
+        && l.is_indexed("W\\notizen.md")));
+    lib.chflags("W\\faq.html", "hidden");
+    assert!(lib.wait_for(LIMIT, |l| removed_event(l, "W\\faq.html")));
+    assert_eq!(lib.library(), lib.keys(&["W\\notizen.md"]));
+    lib.chflags("W\\faq.html", "nohidden");
+    assert!(lib.wait_for(LIMIT, |l| l.is_indexed("W\\faq.html")));
+    let (result, _) = lib.stop_watch(watching);
+    result.unwrap();
+}
