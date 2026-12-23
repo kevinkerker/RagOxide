@@ -143,34 +143,37 @@ pub struct Shown(std::sync::Mutex<Option<UiLanguage>>);
 /// Shows the menu in `language` (macOS; elsewhere nothing). Called at the start with the
 /// language of the system, when the backend is ready and when the settings change.
 pub fn apply<R: tauri::Runtime>(app: &tauri::AppHandle<R>, language: UiLanguage) {
+    use tauri::Manager;
+    let Some(shown) = app.try_state::<Shown>() else {
+        return;
+    };
+    let mut shown = shown
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *shown == Some(language) {
+        return;
+    }
     #[cfg(target_os = "macos")]
-    macos::apply(app, language);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, language);
+    if let Err(error) = macos::show(app, language) {
+        crate::log::event(&format!("cannot set the menu: {error}"));
+        return;
+    }
+    *shown = Some(language);
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::sync::PoisonError;
-
     use kb_core::UiLanguage;
     use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
-    use tauri::{AppHandle, Manager, Runtime};
+    use tauri::{AppHandle, Runtime};
 
-    use super::{Entry, Role, Shown, layout};
+    use super::{Entry, Role, layout};
 
-    pub fn apply<R: Runtime>(app: &AppHandle<R>, language: UiLanguage) {
-        let Some(shown) = app.try_state::<Shown>() else {
-            return;
-        };
-        let mut shown = shown.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if *shown == Some(language) {
-            return;
-        }
-        match build(app, language).and_then(|menu| app.set_menu(menu)) {
-            Ok(_) => *shown = Some(language),
-            Err(error) => crate::log::event(&format!("cannot set the menu: {error}")),
-        }
+    /// Builds the menu in `language` and sets it for the app.
+    pub fn show<R: Runtime>(app: &AppHandle<R>, language: UiLanguage) -> tauri::Result<()> {
+        app.set_menu(build(app, language)?)?;
+        Ok(())
     }
 
     fn build<R: Runtime>(app: &AppHandle<R>, language: UiLanguage) -> tauri::Result<Menu<R>> {
