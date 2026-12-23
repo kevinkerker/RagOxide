@@ -167,7 +167,18 @@ Messprogramm: `examples/measure.rs`, wiederholbar mit
 RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner> cargo run --release -p kb-models --example measure-models -- <embedder|reranker|fallback|both> <4|8>
 ```
 
-Jede Variante läuft in einem eigenen Prozess (Speicher je Prozess). Das Programm nennt Prozessor, die CPU-Last vor der Messung (Fremdlast, fünf Proben über PowerShell) und den privaten Speicher des eigenen Prozesses. Chunks: 32 bzw. 20 Chunks zu genau 400 Token des Embedding-Modells aus den deutschen Passagen; Fragen: die 52 Testfragen.
+Jede Variante läuft in einem eigenen Prozess (Speicher je Prozess). Das Programm nennt Datum, Prozessor, Maschine, freien Speicher, die CPU-Last über 5 s vor der Messung und als Fremdlast andere Modellserver (`llama-server`, Ollama) mit ihrem residenten Speicher, dazu den Speicher des eigenen Prozesses: unter Windows den privaten Speicher (PowerShell), unter macOS `phys_footprint` mit Spitze (`footprint`, ohne Administratorrechte). Ohne die Variable, mit unbekannter Variante oder ohne den Ordner eines nötigen Modells endet es mit Code 2 und nennt, was fehlt. (Die Messung bis zum Datum unten nannte die Last noch als fünf Einzelproben.)
+
+macOS (zsh, Referenzgerät, C28-mac und C30 auf dem M6):
+
+```zsh
+export RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>/app-models
+cargo build --release --locked -p kb-models --example measure-models
+for t in 8 4; do for v in embedder reranker fallback both; do target/release/examples/measure-models $v $t; done; done | tee messung-c30-mac.txt
+cargo test --release --locked -p kb-models --test real_models c28 -- --nocapture
+```
+
+Der Test zu C28 misst die Fremdlast unter macOS mit `top` (drei Proben zu einer Sekunde) und prüft die Grenze von 0,5 s nur unter 20 % (ADR 0186). Chunks: 32 bzw. 20 Chunks zu genau 400 Token des Embedding-Modells aus den deutschen Passagen; Fragen: die 52 Testfragen.
 
 - Prozessor: Intel Core Ultra 7 155H (16 Kerne, 22 logische CPUs), 31,6 GB, Windows 11 Pro 10.0.26200, Release-Bau.
 - Datum: 2026-11-27, 10:17 bis 10:26 Uhr.

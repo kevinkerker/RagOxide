@@ -351,7 +351,7 @@ pub async fn sources_prompt(
 
 /// The command line of a running process.
 #[cfg(windows)]
-fn command_line(pid: u32) -> String {
+pub fn command_line(pid: u32) -> String {
     let output = Command::new("powershell")
         .args([
             "-NoProfile",
@@ -365,7 +365,7 @@ fn command_line(pid: u32) -> String {
 
 /// The command line of a running process (the watchdog's holds the server's arguments).
 #[cfg(not(windows))]
-fn command_line(pid: u32) -> String {
+pub fn command_line(pid: u32) -> String {
     let output = Command::new("ps")
         .args(["-o", "command=", "-p", &pid.to_string()])
         .output()

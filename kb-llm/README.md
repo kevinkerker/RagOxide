@@ -179,10 +179,19 @@ Gleich sind: wann `StartingModel` kommt, die Fehlerkategorien, dass jede vollst�
 
 ## Messprotokoll (F38)
 
-Erzeugt mit dem Messprogramm `examples/measure.rs`, das die Variablen aus F-F12 liest, die Dateien gegen `models.toml` prüft und die Werte unten ausgibt; damit ist das Protokoll wiederholbar. Das Messprogramm misst Speicher und Last noch mit Werkzeugen von Windows; das Protokoll mit Metal auf dem Referenzgerät (F38-mac) kommt mit B17 (`docs/mac-release-plan.md`).
+Erzeugt mit dem Messprogramm `examples/measure.rs`, das die Variablen aus F-F12 liest, die Dateien gegen `models.toml` prüft und die Werte unten ausgibt; damit ist das Protokoll wiederholbar. Fehlt eine Variable, eine Datei des Servers oder der Wächter, endet es mit Code 2 und nennt, was fehlt; fehlt nur das Modell einer Stufe, meldet es diese Stufe als übersprungen. Im Kopf stehen Datum, Prozessor, Maschine, freier Speicher, die CPU-Last über 5 s und die **Fremdlast durch andere Modellserver** (`llama-server` außerhalb dieses Laufs, Ollama) mit ihrem residenten Speicher; Last und fremde Server stehen zusätzlich vor jeder Stufe und an ihrem Ende.
 
 ```
 cargo run --release -p kb-llm --example measure-llm -- 8 fast,balanced,thorough
+```
+
+**macOS (F38-mac, B17):** Der Server läuft wie in der App unter dem Wächter (ADR 0303), der neben dem Messprogramm liegen muss. Gewartet wird nur auf die eigenen Prozesse (Wächter und Server, per PID). Statt Working Set und privatem Speicher misst das Programm den Speicherbedarf des Servers mit `footprint` (`phys_footprint` und Spitze), dazu den residenten Speicher (`ps`) und den Anteil von Metal im Prozess (Bereiche `IOAccelerator`); die Metal-Belegung des ganzen Rechners vor und nach dem Laden kommt aus `ioreg` (`AGXAccelerator`, „In use system memory“), die Grenze des GPU-Speichers aus `sysctl iogpu.wired_limit_mb`. Je Stufe startet es danach den Server einmal selbst mit denselben Argumenten (freier Port) bis „server is listening“ und gibt aus dem Log die Puffer auf Metal und die Zeilen „offloaded N/M layers“ aus, mit dem Urteil, ob alle Schichten auf der GPU liegen. Das braucht keine Administratorrechte; die Befehlszeile wird an Leerzeichen geteilt, deshalb dürfen die Pfade von Server, Modellordner und Bauordner keine enthalten (sonst meldet das Programm „nicht gelesen“).
+
+```zsh
+export RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>/llama-mac   # entpacktes llama-b12359-bin-macos-arm64.tar.gz
+export RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>/app-models    # <id>/<path>
+cargo build --release --locked -p kb-llm --bin kb-llm-watchdog --example measure-llm
+target/release/examples/measure-llm 8 fast,balanced,thorough | tee messung-f38-mac.txt
 ```
 
 **Bedingungen:** 2026-11-23, 21:51 bis 22:07; Intel Core Ultra 7 155H, 32 GB (15,3 GB frei vor dem Lauf), Windows 11 Pro; 8 Threads, Kontext 5.120, Server `b12359` mit dem CPU-Backend `ggml-cpu-alderlake.dll`; Dateicache warm (Ladezeit: erster Start verworfen, dann abwechselnd ohne und mit Drafter). **Fremdlast:** Systemlast ohne Server vor jeder Stufe 22 bis 24 % (Oberflächenprogramme und ein paralleler Bau mit Tests von `kb-core`); in der Stufe Gründlich lag die Stichprobe vor den Anfragen bei 49 %. Die Werte sind deshalb als gestört zu lesen. Ein Referenzgerät gibt es noch nicht (ADR 0017); Zielwerte gelten in Phase 1 nicht.
