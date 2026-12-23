@@ -15,6 +15,7 @@ import {
   fromMock,
   install,
   openAndAsk,
+  tab,
   test,
   update,
   watch,
@@ -314,14 +315,14 @@ test("keyboard: every control in reading order, scroll boxes with arrows, names 
       const first = v.querySelector<HTMLElement>("button:not([disabled]), [tabindex='0'], input");
       first!.focus();
     });
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
+    await tab(page, true);
+    await tab(page);
     const seen: string[] = [];
     for (let i = 0; i < 40; i++) {
       const now = await focused();
       if (now === null) break;
       seen.push(now);
-      await page.keyboard.press("Tab");
+      await tab(page);
     }
     return seen;
   };
@@ -346,7 +347,7 @@ test("keyboard: every control in reading order, scroll boxes with arrows, names 
   await view.getByRole("button", { name: "Vergrößern" }).focus();
   await page.keyboard.press("Enter");
   await expect(view.getByRole("button", { name: "Verkleinern" })).toBeEnabled();
-  await page.keyboard.press("Shift+Tab");
+  await tab(page, true);
   expect(await focused()).toContain(":Verkleinern:ring");
 
   // Ganze Seite with the keyboard: page field, Zur Stelle, the box scrolls with the arrows.
@@ -364,8 +365,10 @@ test("keyboard: every control in reading order, scroll boxes with arrows, names 
   }
   await pages.focus();
   const before = await pages.evaluate((box) => box.scrollTop);
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  // Held 50 ms, as a hand holds a key: WebKit scrolls with the keys as an animation from
+  // key down to key up, and a press of no length is lost there on the first stroke.
+  await page.keyboard.press("ArrowDown", { delay: 50 });
+  await page.keyboard.press("ArrowDown", { delay: 50 });
   await expect.poll(() => pages.evaluate((box) => box.scrollTop)).toBeGreaterThan(before);
   // The arrow keys scroll smoothly: wait until the box stands still before the next jump.
   const still = () =>

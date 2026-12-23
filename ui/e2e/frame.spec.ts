@@ -182,15 +182,18 @@ test("the status bar shows ingestion, errors and an unreachable folder", async (
   await expect(page.getByRole("heading", { level: 1, name: "Bibliothek" })).toBeVisible();
 });
 
-test("Literata is embedded and loads without network", async ({ page }) => {
+test("Literata is embedded and loads without network", async ({ page, baseURL }) => {
   const foreign: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    if (!url.startsWith("http://localhost:5173") && !/^(data|blob):/.test(url)) {
+    if (!url.startsWith(baseURL!) && !/^(data|blob):/.test(url)) {
       foreign.push(url);
     }
   });
-  await page.route(/^(?!http:\/\/localhost:5173)/, (route) => route.abort());
+  await page.route(
+    (url) => !url.href.startsWith(baseURL!),
+    (route) => route.abort(),
+  );
   await page.setViewportSize(SIZES.wide);
   await page.goto("/");
   await openExampleChat(page);

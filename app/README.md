@@ -37,6 +37,10 @@ Pfadlänge (O40): Die Modellverwaltung nimmt nur Modelldateien und Teil-Dateien 
 
 Alles Veränderliche liegt unter `app_local_data_dir()` (Windows `%LOCALAPPDATA%\dev.kerker.ragoxide`, macOS `~/Library/Application Support/dev.kerker.ragoxide`): `models/`, `library.sqlite`, `index/`, `work/` (Arbeitsordner des Parsers, auf dem Laufwerk von `models/`) und `logs/`. Die Programme sucht die App neben ihrer Programmdatei (`kb-parse-worker`, `llama-server/llama-server`); wo sie im Paket liegen, legt die Paketierung fest.
 
+## Handbuch: macOS
+
+- **Bedienen mit der Tastatur:** Wie in Safari und jeder Mac-App führt Tab ohne die Systemeinstellung „Tastaturnavigation“ nur zu Eingabefeldern und Listen. Knöpfe, Menüs, Filter und Zitatmarken erreicht man dann mit Wahl+Tab (rückwärts Wahl+Umschalt+Tab). Wer die App ganz mit der Tastatur bedient, schaltet unter Systemeinstellungen → „Tastatur“ die „Tastaturnavigation“ ein; dann erreicht Tab jedes Bedienelement (ADR 0306).
+
 ## Threads (F-O8)
 
 Antwortmodell und Embedder bekommen je `available_parallelism()`, höchstens `MAX_THREADS` = 8 (`wiring::default_threads`).

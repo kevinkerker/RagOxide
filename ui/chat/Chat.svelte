@@ -236,6 +236,10 @@
   let moving: () => boolean = () => false;
   /** How long after the last of the user's scroll events following waits. */
   const MOVING_MS = 250;
+  /** How much earlier than its time stamp an input may have scrolled (WebKit). */
+  const INPUT_LAG_MS = 100;
+  /** How long after a `scrollend` no further scroll of the user may come for it to count. */
+  const SETTLE_MS = 50;
   /**
    * How long a small movement of the user (up to 48px) is kept while the view follows:
    * further small steps add to it. Five seconds without a movement and it lapses.
@@ -307,6 +311,8 @@
     //   window.
     let windowUntil = 0;
     let movingAt = -Infinity;
+    /** When the user's last scroll event came (not an input that may scroll nothing). */
+    let scrolledAt = -Infinity;
     let endTop = 0;
     /** The end of the thread when following stopped. */
     let stopEnd = 0;
@@ -315,6 +321,7 @@
     let lapse: ReturnType<typeof setTimeout> | undefined;
     let closing: ReturnType<typeof setTimeout> | undefined;
     let catching: ReturnType<typeof setTimeout> | undefined;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     /** The user's scroll has not ended yet (`scrollend` still to come). */
     let scrolling = false;
     const now = () => performance.now();
@@ -350,7 +357,10 @@
     /** Opens the window for an input at `time` (its `timeStamp`). */
     const open = (time = now()) => {
       // Not before the end where following stopped: reaching it needs a movement down.
-      endTop = Math.max(endAt(time), stopEnd);
+      // WebKit (WKWebView on macOS) stamps an input with the time it reaches the page; the
+      // scroll it caused may already be done, and the thread may have grown in between.
+      // So the end `INPUT_LAG_MS` earlier counts as well.
+      endTop = Math.max(Math.min(endAt(time), endAt(time - INPUT_LAG_MS)), stopEnd);
       windowUntil = now() + USER_SCROLL_MS;
       // Following waits for the scrolling the input may start (a smooth scroll would be
       // cut short), as for the user's scroll events.
@@ -405,6 +415,7 @@
       const own = box.scrollTop === ownTop;
       if (inWindow() && !own) {
         movingAt = now();
+        scrolledAt = movingAt;
         scrolling = true;
         hold();
         judge();
@@ -413,8 +424,18 @@
       }
     };
     const onScrollEnd = () => {
-      scrolling = false;
-      if (atEnd) follow();
+      // WebKit (WKWebView on macOS) fires `scrollend` after every step of a smooth scroll,
+      // not only at its end; following there would cut the user's scroll short. The end
+      // is a `scrollend` that no further scroll event of the user follows for `SETTLE_MS`;
+      // an input that scrolls nothing (a key in a menu, the wheel at the end) does not
+      // count, or `scrolling` would stay set and the next growth wait for the lapse.
+      const at = scrolledAt;
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        if (scrolledAt !== at) return;
+        scrolling = false;
+        if (atEnd) follow();
+      }, SETTLE_MS);
     };
     /** The user's scrolling is still going on: following waits for its end. */
     moving = () => now() - movingAt < MOVING_MS;
@@ -461,6 +482,7 @@
       clearTimeout(lapse);
       clearTimeout(closing);
       clearTimeout(catching);
+      clearTimeout(settling);
       box.removeEventListener("wheel", onInput);
       box.removeEventListener("touchstart", onTouchStart);
       box.removeEventListener("touchmove", onTouchMove);

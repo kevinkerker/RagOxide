@@ -4,16 +4,25 @@
 import { join } from "node:path";
 import { expect, test as base, type Page } from "@playwright/test";
 
-const ORIGIN = "http://localhost:5173";
+/**
+ * Tab (Shift+Tab with `back`) through every control. WebKit on macOS, like Safari and
+ * WKWebView, moves the focus with Tab only between fields and lists unless the system
+ * setting "Keyboard navigation" is on; Option+Tab always reaches every control.
+ */
+export async function tab(page: Page, back = false): Promise<void> {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  await page.keyboard.press(`${webkit ? "Alt+" : ""}${back ? "Shift+" : ""}Tab`);
+}
 
 /** `test` with a guard around every test: no console error, no foreign request. */
 export const test = base.extend<{ guard: string[] }>({
   guard: [
-    async ({ page }, use) => {
+    async ({ page, baseURL }, use) => {
+      const ORIGIN = baseURL!;
       const problems: string[] = [];
       // The browser asks for /favicon.ico by itself and the frame has none; that one 404
       // is no error of the page. Everything else counts, with its address.
-      const favicon = (url: string) => /^http:\/\/localhost:5173\/favicon\.ico$/.test(url);
+      const favicon = (url: string) => url === `${ORIGIN}/favicon.ico`;
       page.on("console", (message) => {
         if (message.type() !== "error") return;
         const at = message.location().url;
