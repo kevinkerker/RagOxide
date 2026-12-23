@@ -313,6 +313,12 @@
     font: inherit;
   }
 
+  /* WebKit (WKWebView on macOS) ignores min-height on a native select; the fixed height
+     keeps the target of 44 px there. */
+  select {
+    height: var(--target);
+  }
+
   input {
     width: 5ch;
     min-width: var(--target);
