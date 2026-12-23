@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -584,61 +585,112 @@ async fn dropping_the_generator_ends_the_server() {
         .expect("loading server ended within 5 s");
 }
 
-/// F30: a process holding a generator with a running server is killed hard; the job
-/// object ends the server within 5 s.
-// Windows only: the job object is what ends the server after a hard kill.
-#[cfg(windows)]
+/// F30, F30-mac: a process holding a generator with a running server is killed hard
+/// (`TerminateProcess` on Windows, `SIGKILL` elsewhere); the job object on Windows or the
+/// watchdog elsewhere (ADR 0303) ends the server within 5 s. Outside Windows ten times
+/// in a row, every second time during a running answer.
 #[test]
 fn a_hard_kill_of_the_app_ends_the_server() {
+    let rounds = if cfg!(windows) { 1 } else { 10 };
+    for round in 0..rounds {
+        let answering = round % 2 == 1;
+        let setup = Setup::new();
+        let took = hard_kill(&setup, answering, true);
+        let took = took.unwrap_or_else(|| {
+            panic!("round {round}: the server still runs 5 s after the hard kill")
+        });
+        println!(
+            "round {round}, answer running: {answering}: server ended {took:?} after the hard kill"
+        );
+    }
+}
+
+/// Counter-check of F30-mac: without the watchdog the server outlives a hard kill of the
+/// process that started it (the orphan is killed afterwards).
+#[cfg(not(windows))]
+#[test]
+fn without_the_watchdog_the_server_outlives_a_hard_kill() {
     let setup = Setup::new();
+    let ended = hard_kill(&setup, false, false);
+    for pid in setup.pids() {
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status();
+    }
+    assert_eq!(ended, None, "the server ended without the watchdog");
+    setup
+        .wait_none_alive(Duration::from_secs(5))
+        .expect("the orphan was killed");
+}
+
+/// Starts `child_holds_a_server` in a process of its own, waits until its server is
+/// ready (and, with `answering`, until its answer runs), kills that process hard and
+/// returns how long the server took to end, `None` if it still runs after 5 s.
+fn hard_kill(setup: &Setup, answering: bool, with_watchdog: bool) -> Option<Duration> {
+    use std::io::BufRead;
+    if answering {
+        setup.control(json!({"stall": "writing"}));
+    }
     let mut child = child_test(
         "child_holds_a_server",
-        &[("KB_LLM_CHILD_MODELS", setup.model_dir.to_str().unwrap())],
+        &[
+            ("KB_LLM_CHILD_MODELS", setup.model_dir.to_str().unwrap()),
+            ("KB_LLM_CHILD_ANSWER", if answering { "1" } else { "0" }),
+            (
+                "KB_LLM_CHILD_WATCHDOG",
+                if with_watchdog { "1" } else { "0" },
+            ),
+        ],
     )
     .stdout(std::process::Stdio::piped())
     .spawn()
     .unwrap();
-    let begin = Instant::now();
-    while setup.alive() == 0 {
-        assert!(
-            begin.elapsed() < Duration::from_secs(30),
-            "server did not start"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    // Wait until it is ready, then kill the child process hard (TerminateProcess).
-    std::thread::sleep(Duration::from_millis(500));
-    let pid = setup.pids()[0];
+    let stdout = std::io::BufReader::new(child.stdout.take().unwrap());
+    let ready = stdout
+        .lines()
+        .map_while(Result::ok)
+        .any(|line| line.contains("READY"));
+    assert!(ready, "the child did not get its server ready");
+    let pid = *setup.pids().last().expect("a server started");
     assert!(pid_alive(pid));
     child.kill().unwrap();
     let _ = child.wait();
-    let took = setup
-        .wait_none_alive(Duration::from_secs(5))
-        .expect("server ended within 5 s after the hard kill");
-    println!("server ended {took:?} after the hard kill");
+    setup.wait_none_alive(Duration::from_secs(5))
 }
 
-// Child of `a_hard_kill_of_the_app_ends_the_server`, Windows only like it.
-#[cfg(windows)]
+// Child of `a_hard_kill_of_the_app_ends_the_server`: holds a ready server, with
+// `KB_LLM_CHILD_ANSWER=1` also a running answer, until it is killed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn child_holds_a_server() {
     if !is_child() {
         return;
     }
     let model_dir = std::env::var("KB_LLM_CHILD_MODELS").unwrap();
-    let config = GeneratorConfig::new(
+    let mut config = config_for(
         manifest(),
-        model_dir,
+        Path::new(&model_dir),
         HardwareTier::Supported,
         CONTEXT,
-        fake_server(),
         2,
     );
+    if std::env::var("KB_LLM_CHILD_WATCHDOG").as_deref() == Ok("0") {
+        config.watchdog = None;
+    }
     let generator = LlamaGenerator::new(config).unwrap();
     generator
         .count_tokens(AnswerLevel::Fast, "a")
         .await
         .unwrap();
+    let _stream = if std::env::var("KB_LLM_CHILD_ANSWER").as_deref() == Ok("1") {
+        let mut stream = generator
+            .generate(request(AnswerLevel::Fast, "x"), CancellationToken::new())
+            .await
+            .unwrap();
+        while !matches!(stream.next().await, Some(Ok(GenerationEvent::Text(_)))) {}
+        Some(stream)
+    } else {
+        None
+    };
     println!("READY");
     tokio::time::sleep(Duration::from_secs(120)).await;
 }

@@ -406,3 +406,86 @@ Nicht als Mutation ausgeführt: Werte aus einem anderen Eintrag als dem von `ans
 - F09, echter Server mit `LLAMA_ARG_HOST=0.0.0.0`, und F22, `max_tokens` 5 ergibt höchstens 5 Token: nur mit echtem Server unter Windows; die Nacharbeit ändert daran nichts, der Stand des ersten Durchgangs gilt.
 - Windows-spezifische Tests von `lifecycle` lokal: unter macOS ausgenommen; in der CI auf Windows grün.
 - Wirkung des Sampling auf die Antworten: Sache von `kb-eval` (Phase 2).
+
+## Mac-Nacharbeit B5/B6 (2026-12-23)
+
+Geprüft: Branch `mac-llm`, Kopf 768493b (gleich `origin/mac-llm`), Diff `git diff origin/main...HEAD` (Commits 2267da8 B5, f75a3f4 B6, 768493b `docs/todo.md`): `models.toml`, `kb-core/tests/manifest.rs`, `kb-llm/src/{config,lib,manager,platform,server}.rs`, `kb-llm/watchdog/main.rs`, `kb-llm/Cargo.toml`, Tests, README, BERICHT. Grundlage: `-mac`-Fassungen in `docs/abnahme-kb-llm.md`, F-O7-mac in `docs/abnahme-app.md` (nur der Teil von B5), `docs/mac-release-plan.md`, ADR 0160, 0300, 0301, 0303, 0304, 0308. Geprüft auf dem MacBook Pro M6 (macOS 27.2). Der Bau-Agent hat keinen Abschlussbericht abgegeben; maßgeblich waren Code, `kb-llm/BERICHT.md` und README. Der Prüfer hat nichts gebaut und nichts korrigiert; Mutationen nur in einer Kopie außerhalb des Repos.
+
+### Gesamtergebnis
+
+**PASS.** Kein Kriterium FAIL. NICHT TESTBAR: Anfrage an den echten Server mit Metal (kein kleines GGUF-Modell auf dem Rechner), Proxy aus den Netzwerkeinstellungen von macOS (F03-mac, Teil), F41-mac (kein macOS-Job in der CI dieses Branches). **Mindestversion macOS des Archivs: 13.3** (`LC_BUILD_VERSION minos 13.3`, `sdk 26.5` in `llama-server`, `libllama-server-impl.dylib` und allen neun `lib*.1.0.0.dylib`); mit ADR 0308 (macOS 14) verträglich.
+
+### Kriterien
+
+| Kriterium | Ergebnis | Beleg |
+|---|---|---|
+| F-F1-mac | PASS | `GeneratorConfig.server` nimmt den Pfad von außen; `src/` enthält keinen Pfad in ein Bundle und keinen Archivnamen (Suche nach `Contents/`, `.app`, `llama-b12359`: nur Tests). Der Programmname `llama-server` ohne Endung steht nur in `server_file()`, das ihn im Eintrag von `models.toml` sucht. Der Wächter kommt ebenfalls von außen (`config.watchdog`, nur der Dateiname über `watchdog_file_name()`). |
+| F-F2-mac | PASS (Startzeile); „alle Schichten auf der GPU“ im Log des Servers NICHT TESTBAR | Eigenes Probeprogramm (Pfadabhängigkeit auf `kb-llm`, eigenes `target` im Scratchpad) startet über `LlamaGenerator` mit Wächter den echten `llama-server` `b12359` (macOS-Archiv) für `Fast`/`Supported`; `ps -axo pid,ppid,command` im Abstand von 1 ms: Wächter (Kind des Probeprogramms) und Server (Kind des Wächters) mit `-m … -c 5120 -t 4 -tb 4 -ngl all -np 1 --cache-ram 0 --host 127.0.0.1 --port <p> --no-webui --api-key <k> --no-slots --model-draft … --spec-type draft-mtp --spec-draft-n-max 4 -ngld all --temp 1 --top-p 0.95 --top-k 64`. Der Server lehnt nur die Platzhalter-Modelldatei ab („invalid magic characters“, Code 1), die Fehlermeldung des Pakets zitiert das. `--help` von `b12359`: `-ngl`/`-ngld` „an exact number, 'auto', or 'all'“; `all` statt 999 ist im Bericht genannt. Die Wahl hängt an `std::env::consts::OS` (`gpu_layers`), nicht an einer Erkennung der GPU. `--list-devices`: `MTL0: Apple M6 (25559 MiB)`. |
+| F-F4-mac | PASS | Wächter `kb-llm-watchdog`: nur `std` und `tokio`, `unsafe_code = "deny"` im Workspace. Eigene Proben unten (P1 bis P4): Server endet nach `kill -9` der aufrufenden Seite in 9 bis 62 ms, auch mit echtem `llama-server`. `lsof`: stdin des Wächters ist die Pipe, deren Schreibende nur die App hält; Server hat `/dev/null` als stdin und dieselben Pipes für stdout/stderr wie der Wächter (laufendes Lesen, 64 KiB wie F-F4 unverändert). Ein danach von der App gestartetes anderes Kind (`/bin/sleep`) hält keine Pipe. |
+| F-F9-mac | PASS | `reqwest::Client::builder().no_proxy()` in `manager.rs:76` unverändert. `reqwest` ist in `kb-llm` ohne Standard-Features eingebunden; im Workspace kommt `system-configuration` über andere Pakete in `Cargo.lock`, kann also im App-Bau durch Feature-Vereinigung mitgebaut werden; `no_proxy()` schaltet auch diesen Weg ab. |
+| F-F12-mac | PASS (Archiv, Wahl, Prüfsummen); Tests mit echten Modellen NICHT TESTBAR | Archiv vom offiziellen Release `ggml-org/llama.cpp` `b12359` mit `gh release download` in einen frischen Ordner geladen: `llama-b12359-bin-macos-arm64.tar.gz`, 16.907.811 Byte, SHA-256 `82b00abc…ccde75`, gleich `models.toml` und dem Digest, den GitHub nennt (`.tar.gz` statt des vermuteten `.zip`, Oberordner `llama-b12359/`). Alle elf Dateien des Eintrags selbst nachgerechnet (SHA-256 und Größe): alle gleich, keine ist ein symbolischer Link. Abschluss von `otool -L` über `llama-server` und alle Bibliotheken: genau diese elf Dateien plus `/System` und `/usr/lib`; `LC_RPATH` `@loader_path`. Wahl nach Plattform über die Tabelle `SERVER_RUNTIMES` (keine Namensmuster), Test `the_runtime_follows_the_platform` mit dem echten `models.toml` für Windows x64 und macOS arm64. |
+| F-O7-mac (Teil B5) | PASS | `models.toml` führt das macOS-arm64-Archiv mit Prüfsumme und Größe des Archivs und aller geladenen Dateien (siehe F-F12-mac); damit kann der Bau von O prüfen und abbrechen. Das Archiv enthält eine Lizenzdatei (`LICENSE`); Bundle, Lizenzdateien und `kb-llm-watchdog` im Bundle sind B12. |
+| F03-mac | PASS (Umgebungsvariablen); Proxy der Netzwerkeinstellungen NICHT TESTBAR | `proxy_variables_are_ignored` (Kind mit `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `http_proxy`, `all_proxy` auf `127.0.0.1:9`) läuft unter macOS und ist grün, mit Ersatzserver unter dem Wächter. Ein Proxy über `networksetup` gilt für den ganzen Rechner (dort laufen parallel andere Agenten, Nextcloud und ein eigener `llama-server`) und verlangt die Bestätigung als Administrator; deshalb nicht gesetzt. |
+| F09-mac | PASS | `server::tests::arguments_follow_f_f2` und `command_line_follows_f_f2` erwarten auf macOS `-ngl all` und mit Drafter `-ngld all`, sonst `0`; `llama_variables_do_not_reach_the_server` grün unter dem Wächter (Umgebung des Wächters ohne `LLAMA_*`, der Server erbt sie). Gegenprobe G3. |
+| F30-mac | PASS | `a_hard_kill_of_the_app_ends_the_server` dreimal selbst ausgeführt, je zehn Runden, jede zweite während einer laufenden Antwort: Server jeweils nach 11 bis 62 ms beendet (Frist 5 s). Freigeben des Generators (P3): Server nach 7 bis 17 ms weg. Nach `cargo test --locked -p kb-llm` (75 grün): `pgrep -fl "llama-server\|kb-llm-fake-server\|kb-llm-watchdog"` findet nichts (Exit 1). Gegenprobe im Test (`without_the_watchdog_the_server_outlives_a_hard_kill`) und eigene Mutationen G1, G2: ohne den Weg wird der Test rot. |
+| F40-mac | PASS | `real_server` mit `RAGOXIDE_TEST_LLAMA_SERVER_DIR` auf das selbst entpackte Archiv und leerem Modellordner: Prüfung der elf Serverdateien besteht, dann Abbruch „the model of Fast with drafter is required“. Kopie mit einem Byte mehr in `libggml-rpc.1.0.0.dylib`: „… does not match models.toml: SHA-256 6a9f…, expected 565e…“. Kopie ohne `libmtmd.1.0.0.dylib`: „… cannot be read: no file“. |
+| F41-mac | NICHT TESTBAR | Die CI dieses Branches hat nur Jobs auf `windows-latest` (`.github/workflows`); der macOS-Job ist B1 (`mac-ci-hub`, nicht in `main`). Ersatz: lokaler Lauf auf macOS unten. |
+| F44-mac | PASS | README: Metal mit `-ngl all`/`-ngld all`, Grund (ADR 0301), ADR 0160 nur noch Windows; Abschnitt „Archiv je Plattform“ (ADR 0304, Mindestversion 13.3); Abschnitt Wächter mit Ablauf nach `kill -9`, Grenzen (Wächter allein hart beendet, ohne `watchdog`), Tests unter macOS. |
+
+**Windows unverändert:** `gpu_layers` gibt außerhalb von macOS `0`; `watchdog()` gibt unter Windows `None`, damit `stdin` `null`, `kill_on_drop(true)` und das Job-Objekt wie zuvor. `cargo clippy -p kb-llm --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings`: Exit 0. CI-Lauf 51042249621 (Kopf 768493b): Versuch 1 rot in `kb-hub` `provide` `the_checksum_cache_avoids_hashing_again_and_survives_a_restart` (`kb-hub` nicht im Diff), Versuch 2 `success`; darin auf Windows grün u. a. `arguments_follow_f_f2`, `gpu_layers_per_system`, `the_runtime_follows_the_platform`, `a_hard_kill_of_the_app_ends_the_server` (Job-Objekt), `idle_models_of_the_large_levels_are_unloaded`. Der Lauf 51042213279 (f75a3f4) war in Versuch 1 rot in `idle_models_of_the_large_levels_are_unloaded` (`lifecycle.rs:781`, `alive()` 2 statt 1), Versuch 2 grün; derselbe Test war im Lauf 51035399872 auf `mac-mcp` rot, das B6 nicht enthält: zeitabhängig unter Windows, nicht durch B6.
+
+### Eigene Proben
+
+| Nr. | Probe | Ergebnis |
+|---|---|---|
+| P1 | Echter `llama-server` `b12359` (Router-Modus, leerer Modellordner, freier Port, `/health` 200) unter `target/debug/kb-llm-watchdog`, gestartet von einem Python-Prozess, der die stdin des Wächters hält; dann `kill -9` bzw. `kill -15` auf den Python-Prozess. 10 Runden `-9`, 2 Runden `-15` | jedes Mal Server und Wächter weg, gemessen 29 bis 36 ms (darin rund 25 ms für die Zeitmessung selbst). Der LaunchAgent-Server auf Port 8081 lief nicht und wurde nicht angefasst. |
+| P2 | Probeprogramm hält `LlamaGenerator` mit Wächter und Ersatzserver, startet danach `/bin/sleep`, wird mit `kill -9` beendet; 5 Runden | Server nach 9 bis 15 ms weg, Wächter weg; `sleep` hält keine Pipe. Ohne `watchdog` (Gegenprobe): Server lebt nach 3 s noch (danach von Hand beendet). |
+| P3 | Generator im Probeprogramm freigeben (`drop`), 3 Runden | Server nach 7 bis 17 ms weg. |
+| P4 | Startzeile mit echtem Server über das Paket (siehe F-F2-mac) | Wächter → Server, `-ngl all`, `-ngld all`, übrige Schalter nach F-F2. |
+| P5 | Prüfsummen und `otool` (siehe F-F12-mac) | alle gleich; Abhängigkeiten vollständig im Eintrag. |
+
+### Gegenproben (Mutationen in einer Kopie von 768493b außerhalb des Repos)
+
+| Nr. | Mutation | Ergebnis |
+|---|---|---|
+| G0 | keine | `cargo test -p kb-llm` grün |
+| G1 | Wächter wartet nie auf das Ende von stdin | rot u. a. `a_hard_kill_of_the_app_ends_the_server`, `dropping_the_generator_ends_the_server`, `many_alternating_calls_leave_nothing_behind`, `idle_models_of_the_large_levels_are_unloaded`, `the_end_of_stdin_ends_the_server`; der Lauf hängt an verwaisten Ersatzservern, bis sie von Hand beendet werden |
+| G2 | Wächter endet bei Ende von stdin, ohne den Server zu beenden | rot: `a_hard_kill_of_the_app_ends_the_server` („round 0: the server still runs 5 s after the hard kill“), `the_end_of_stdin_ends_the_server` |
+| G3 | `gpu_layers("macos")` gibt `0` | rot: `gpu_layers_per_system`, `arguments_follow_f_f2`, `command_line_follows_f_f2` |
+| G4 | Tabelle bildet macOS auf `llama-server` (Windows) ab | rot: `the_runtime_follows_the_platform`, `a_manifest_without_the_runtime_is_a_config_error` |
+| G5 | Ein Byte mehr bzw. eine fehlende Bibliothek im entpackten Archiv | `real_server` rot mit klarer Meldung (F40-mac) |
+
+### Prüfbefehle mit Zahlen (macOS, 2026-12-23)
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Exit 0 |
+| `cargo clippy -p kb-llm --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings` | Exit 0 |
+| `cargo test --workspace --locked` | erster Lauf rot in `kb-mcp` `stdio` `j25_end_of_stdin_while_a_question_runs` („took 2.299s“, Grenze 1 s; `kb-mcp` hängt nicht von `kb-llm` ab und ist nicht im Diff); einzeln dreimal wiederholt: 3 von 3 grün |
+| `cargo test --workspace --locked --no-fail-fast` | 1036 grün, 0 rot, 4 ignoriert |
+| `cargo test --locked -p kb-llm` | 75 grün (Einheiten 18, `lifecycle` 15, `mock_comparison` 2, `real_server` 7 übersprungen, `start_and_requests` 16, `streams` 13, `watchdog` 4) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+
+### Blocker, Vorschläge, Kleinigkeiten
+
+**Blocker:** keine.
+
+**Vorschläge**
+- **V1 (B12):** `GeneratorConfig::new` setzt `watchdog: None`; ohne Wächter überlebt der Server einen harten Abbruch. Die App muss `kb-llm-watchdog` mitliefern und setzen. F-O7-mac und O23-mac nennen den Wächter nicht unter den Programmen im Bundle (ADR 0303 sagt „ein Programm mehr im Bundle“); beim Bau von B12 ergänzen und in O prüfen.
+- **V2:** `kb-core/tests/manifest.rs` ist eine gesperrte Testdatei; die Änderung (zwei erwartete Listen um `llama-server-macos-arm64` ergänzt, Vertrag unverändert) braucht nach dem Bericht die Freigabe des Inhabers. ADR 0303 und 0304 stehen auf „vorgeschlagen“.
+
+**Kleinigkeiten**
+- **K12:** README „Freigeben … der Prozess endet in rund 0,5 bis 0,7 s“ ist der Windows-Wert; unter macOS mit Wächter gemessen 7 bis 17 ms.
+- **K13:** Zeitabhängige Tests: `kb-mcp` J25 (lokal, unter Last) und `idle_models_of_the_large_levels_are_unloaded` (Windows-CI, auch ohne B6). Kein Befund gegen B5/B6.
+
+### Nicht geprüft (NICHT TESTBAR)
+
+- **Anfrage an den echten Server mit Metal, „alle Schichten auf der GPU“ im Log:** Auf dem Rechner liegt kein kleines GGUF-Modell. `~/models` hat nur `Qwen4-35B-A3B` als zwei Teile mit zusammen rund 30 GB (auf 32 GB gemeinsamen Speicher und bei parallel laufenden Agenten nicht sinnvoll); die Blobs von Ollama haben keinen GGUF-Kopf. Die Modelle aus `models.toml` sind nicht geladen. Belegt sind Startzeile, Schalter, `--list-devices` und das Ende nach `kill -9` mit dem echten Server.
+- **F-F12-mac/F40-mac mit echten Modellen** (Prüfsummen der Modelldateien, Tests in `real_server.rs` bis zur Antwort): aus demselben Grund.
+- **F03-mac, Proxy der Netzwerkeinstellungen:** siehe Tabelle.
+- **F41-mac:** kein macOS-Job in der CI dieses Branches (B1).
+- **F38-mac:** nicht Teil dieses Durchgangs (B17).
+
+Aufgeräumt: keine eigenen Prozesse übrig (`pgrep` nach Wächter, Ersatzserver und Probeprogramm leer); Archiv, Probeprogramm und Mutationskopie liegen nur im Scratchpad.

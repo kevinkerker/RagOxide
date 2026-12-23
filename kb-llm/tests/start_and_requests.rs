@@ -143,7 +143,15 @@ async fn check_level_looks_only_at_the_files() {
     assert!(setup.starts().is_empty());
 }
 
-/// F09: the command line of the server.
+/// GPU layers of the system the tests are built for: all through Metal on macOS (F-F2-mac,
+/// ADR 0301), none elsewhere (F-F2, ADR 0160).
+const LAYERS: &str = if cfg!(target_os = "macos") {
+    "all"
+} else {
+    "0"
+};
+
+/// F09, F09-mac: the command line of the server.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn command_line_follows_f_f2() {
     for tier in [HardwareTier::Supported, HardwareTier::BelowMinimum] {
@@ -167,7 +175,7 @@ async fn command_line_follows_f_f2() {
             assert_eq!(arg(&start, "-c"), Some("5120"));
             assert_eq!(arg(&start, "-t"), Some("4"));
             assert_eq!(arg(&start, "-tb"), Some("4"));
-            assert_eq!(arg(&start, "-ngl"), Some("0"));
+            assert_eq!(arg(&start, "-ngl"), Some(LAYERS));
             assert_eq!(arg(&start, "-np"), Some("1"));
             assert_eq!(arg(&start, "--cache-ram"), Some("0"));
             assert_eq!(arg(&start, "--host"), Some("127.0.0.1"));
@@ -197,7 +205,7 @@ async fn command_line_follows_f_f2() {
                 assert_eq!(arg(&start, "--model-draft"), expected.to_str());
                 assert_eq!(arg(&start, "--spec-type"), Some("draft-mtp"));
                 assert_eq!(arg(&start, "--spec-draft-n-max"), Some("4"));
-                assert_eq!(arg(&start, "-ngld"), Some("0"));
+                assert_eq!(arg(&start, "-ngld"), Some(LAYERS));
             } else {
                 for absent in ["--spec-type", "--spec-draft-n-max", "-ngld"] {
                     assert!(!has_arg(&start, absent), "{absent}");
@@ -262,15 +270,8 @@ async fn sampling_switches_follow_the_entry() {
         entry.top_p = top_p;
         entry.top_k = top_k;
         manifest.validate().unwrap();
-        let generator = LlamaGenerator::new(GeneratorConfig::new(
-            manifest,
-            &setup.model_dir,
-            tier,
-            CONTEXT,
-            fake_server(),
-            4,
-        ))
-        .unwrap();
+        let generator =
+            LlamaGenerator::new(config_for(manifest, &setup.model_dir, tier, CONTEXT, 4)).unwrap();
         let request = GenerationRequest {
             level,
             messages: vec![user("Frage")],
