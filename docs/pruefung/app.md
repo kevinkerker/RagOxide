@@ -721,3 +721,108 @@ Maßstab ist der des Baus selbst: Der Abschnitt nimmt ggllm.cpp und YaRN aus gen
 ### Aufgeräumt
 
 App über die eigene PID beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog leer, DMG ausgehängt (`disk7` ejected). Export mit eigenem `target/` und Bauordner, eigenes `HOME`, `TMPDIR`, Test-`TMPDIR` (`/tmp/p12-4c867d`, `/tmp/p12-7029bb-t`, `/tmp/p12-575609`) gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
+
+## Mac-Nacharbeit B12, fünfter Durchgang (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `2b2b68e` (gleich `origin/mac-dmg`). Geändert seit dem vierten Durchgang: `00a43a6` (Abnahmetexte F-O7-mac, F-O12-mac, O23-mac, O33-mac, F-F1-mac, F-F12-mac, F40-mac, F44-mac auf ADR 0315) und `2b2b68e` (`licenses/llama.cpp/` neu `arm-optimized-routines`, `pillow`, `whisper.cpp`, `dry-koboldcpp`, `unicode`; `notices.mjs`; `build-llama-server.sh` mit `-ffile-prefix-map` und Pfadprüfung; `verify_server` in kb-llm/kb-rag prüft `--version`; `app/README.md`, `app/BERICHT.md`, Kommentar in `models.toml`).
+- Prüfort: MacBook Pro M6, macOS 27.2.1, AppleClang 21.0.0.21000503. Eigene Bauorte: zwei Exporte `git archive HEAD` nach `/tmp/p125-0f584c/{a,b}` (je eigenes `target/`, eigener `target/llama-server-build/`).
+- Gesamtergebnis: **FAIL**, wieder nur wegen der Lizenzhinweise. Die fünf neuen Einträge sind richtig (Arm, Pillow `cmp`-gleich mit der Quelle; DRY-Freigabe im PR belegt; whisper.cpp und Unicode passend). Die eigene Suche mit den vom Bau nicht benutzten Mustern `ref:` und `SPDX-FileCopyrightText` sowie in `vendor/` (vom Bau ausgenommen) findet aber noch zwei gelinkte Teile fremder Urheber unter MIT ohne deren Copyright-Vermerk: die FP16-Umrechnung aus **Maratyszcza/FP16** und **Grisu2 (Loitsch) und UTF-8-Decoder (Hoehrmann)** in nlohmann/json. F-O12-mac und O33-mac sind deshalb FAIL. `-ffile-prefix-map`, Bytegleichheit, `--version`-Tests, README und Abnahme-Umstellung sind PASS.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `git pull` | „Already up to date“, Kopf `2b2b68e` |
+| `app/bundle/build-llama-server.sh <export>/out` in Export a, dann in Export b (je frisch) | je Exit 0, 27 s, 263 Ninja-Schritte; beide `llama-server: 37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee`, 20.236.848 Byte; `cmp` a/b gleich. Bau des Agenten im Worktree (`/Users/kerker/…/b12/target/llama-server-build/build/bin/llama-server`, 17:20) ebenfalls `37f89f9a…`: **drei Bauten in drei verschiedenen Pfaden bytegleich** (vorher 3 verschiedene Hashes je Pfad). Stempel enthält `file-prefix-map`, alter Cache wird also neu gebaut |
+| `ninja -t commands llama-server` (Export b) | jeder Compileraufruf trägt `-ffile-prefix-map=<src>=.` und `-ffile-prefix-map=<build>=build`; Metal-Quellen nur als eingebetteter Text |
+| `strings -a llama-server \| grep -c /Users`; `grep -E '/tmp\|/private\|p125'` | **0**; einziger Treffer `/tmp/perf-metal-%d.gputrace` (Zeichenkette von ggml, kein Baupfad). Dateinamen erscheinen relativ (`tools/server/server.cpp`) |
+| CI-Log 51381417656, Job „llama-server for macOS (own build)“ | AppleClang 21.0.0.21000101, `llama-server: f881c085…1247d4` (anderer Compiler, erwartet; keine Prüfsumme in `models.toml`) |
+| `RAGOXIDE_TEST_LLAMA_SERVER_DIR` = eigener Bau, Modellordner leer; `cargo test -p kb-llm --test real_server`, `-p kb-rag --test real_models` | Serverprüfung besteht, Abbruch erst bei „the model of Fast with drafter is required“ bzw. „…/embeddinggemma-2/… cannot be read“ |
+| Gegenprobe: Ordner mit `/usr/bin/true` als `llama-server` | kb-llm und kb-rag: „…/llama-server is not the build of models.toml: expected "build 12359, commit b1b770d90", got ""“ (**vorher bestand diese Probe**, H39 erledigt) |
+| Gegenprobe: leerer Ordner | „…/llama-server cannot be read: no file (… must name the folder of llama-server)“ |
+| `mise exec pnpm@12.6.0 -- bash app/bundle/build-macos.sh` (Export a, kalter Rust-Bau) | Exit 0, alle Prüfschritte des Skripts bestanden (inkl. neuer Pfadprüfung). DMG 114.630.483 Byte, SHA-256 `02c9399211075df3d5c24876dfcba6a8fba1f699c84653dd757f61c104d86b04` (= `SHA256SUMS`); Hinweisdatei 1.088.864 Byte, `545ad7ea…5f7341`, `cmp` gleich mit der Datei des Agenten |
+| `hdiutil attach -nobrowse -readonly -mountpoint …/mnt` | Inhalt `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (`cmp` = Repo), `THIRD-PARTY-NOTICES.txt` (`cmp` = Datei des Baus) |
+| `codesign --verify --deep --strict --verbose=2`; `codesign -dv` je Programm; `lipo -archs` | „valid on disk“, „satisfies its Designated Requirement“; App, Worker, Wächter `0x10002(adhoc,runtime)`, `llama-server` `0x20002(adhoc,linker-signed)`, alle `Signature=adhoc`, alle `arm64`; `llama-server` im Bundle `cmp`-gleich mit Bau b |
+| `spctl -a -vv` | `rejected` (erwartet, ad hoc, ADR 0302) |
+| Probe: `ragoxide` aus dem gemounteten DMG mit `HOME=/tmp/p125-0f584c/home-186089`, `TMPDIR=/tmp/p125-186089-t`; vorher `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog, kb-parse-worker leer | Protokoll `start, version 0.1.0`, `ready after 197 ms`; `vmmap` der PID 40694: außer System nur `…/RagOxide.app/Contents/MacOS/ragoxide`. Ende über `NSRunningApplication.terminate` nur dieser PID, gewartet per `kill -0`: `shutdown done after 0 ms`. Danach `TMPDIR` leer, `pgrep -x` leer, `.app` unverändert (Liste aller SHA-256 vor/nach gleich) |
+| `RAGOXIDE_TEST_APP_BUNDLE=<mnt>/RagOxide.app cargo test -p ragoxide-app --locked --test bundle` | 5 passed |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`; `-p ragoxide-app --all-targets` ohne und mit `--features mock-backend` | je Exit 0 |
+| `TMPDIR=/tmp/p125-40d950/ cargo test --workspace --locked --no-fail-fast` | Exit 0: **1115 passed, 0 failed, 4 ignored**. Rest `kb-parse-tests/<pid>/…` im `TMPDIR` wie H34 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+| `gh run view 51381417656` | Kopf `2b2b68e`, Ereignis `push`, `success`: „llama-server for macOS (own build)“, „fmt, clippy, test, deny“, „ui lint, typecheck, test, build, e2e“ |
+| Release-Workflow | nicht ausgelöst |
+
+### Dateiliste der `.app` (O23-mac)
+
+| Datei | Größe | SHA-256 eigener Bau | gegen `app/BERICHT.md` |
+|---|---|---|---|
+| `Contents/_CodeSignature/CodeResources` | 3644 | `82eeddd7…cd2fcb` | gleich |
+| `Contents/Info.plist` | 964 | `70591b7a…6df0d3` | gleich |
+| `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e60…413eee` | gleich |
+| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e…40197f` | gleich |
+| `Contents/MacOS/ragoxide` | 239146432 | `15834178…c0ce78` | Größe gleich, Hash anders (H28, angekündigt) |
+| `Contents/Resources/icon.icns` | 16064 | `fb58a40c…0c50c5` | gleich |
+| `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbe…f1d010d` | gleich |
+| `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a…2582dee` | **gleich** (dank `-ffile-prefix-map`) |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1088864 | `545ad7ea…5f7341` | gleich |
+
+9 = 9 Pfade, 8 bytegleich, nur `ragoxide` abweichend wie angekündigt.
+
+### Lizenzen: eigene Suche im eigenen Bau (F-O12-mac, O33-mac)
+
+**Methode.** Export b: 211 übersetzte Quellen aus `ninja -t commands llama-server`, 602 eingebundene Dateien aus `ninja -t deps` ohne SDK (deckt auch die Unity-Dateien von `src/` und `mtmd` ab), 36 eingebettete `.metal` und `ggml-metal/kernels/*` – zusammen 679 Dateien, **einschließlich `vendor/`**. Darin `grep -iE` nach `adapted (from|to)`, `ported (from|to)`, `based on`, `derived from`, `copied from`, `borrowed from`, `inspired by`, `taken from`, `copyright`, `SPDX-…`, `public domain`, `(c) <Jahr>` (441 Treffer in 198 Dateien), zusätzlich alle URLs außerhalb von `vendor/` (rund 120 verschiedene) und alle Kommentare `ref:`/`see:`. Gelesen: jeder Treffer außer den 208 „based on“ (davon alle Kommentarzeilen gelesen, 110); danach per `nm -C`/`otool -tV` geprüft, ob der Teil gelinkt ist.
+
+**Stichproben selbst gelesen (Auswahl, 38).** Neu aufgenommen und richtig: `vec.h` Z. 1186/1232/1282/1352/1405/1452 (Arm; `arm-optimized-routines.LICENSE` `cmp`-gleich mit `ARM-software/optimized-routines` `LICENSE` von heute), `mtmd-image.cpp` Z. 202 (Pillow; `pillow.LICENSE` `diff`-gleich mit `python-pillow/Pillow` `LICENSE`), `mtmd-audio.cpp` Z. 13 (whisper.cpp; dessen `LICENSE` lautet wie die von llama.cpp „MIT License, Copyright (c) 2023-2026 The ggml authors“, Vermerk korrekt), `llama-sampler.cpp` Z. 3302/3366 (DRY, siehe unten), Z. 3451 (Z-Algorithmus von ivanyu, laut Vermerk und PR-Kommentar public domain), `unicode-data.cpp` (Kopf „generated with scripts/gen-unicode-data.py“, Quelle `unicode.org/Public/UCD/latest`; Unicode License V3 vorhanden). Bisher schon vorhanden und weiterhin richtig: `sgemm.cpp` Z. 1, `ops.cpp` Z. 6081/6082 und `rope.metal` Z. 11/12 (YaRN), `llama-vocab.cpp` Z. 244 (ggllm), `base64.hpp`, `httplib.h` Z. 4, `sha256.c` Z. 2/3 (Pavlov, „based on public domain code from Wei Dai's Crypto++“), `subprocess.h`, `miniaudio.h` (Ende, Z. 69314 Tonic public domain, Z. 69582 MurmurHash3 public domain), `stb_image.h` (Ende; Z. 1927/2429 IDCT „derived from IJG's jidctint“, siehe H41). Begründet weggelassen und nachgeprüft: `vec.h` Z. 1109 OpenVINO steht unter `#if defined(__ARM_FEATURE_SVE)`; mit dem echten Compileraufruf von `vec.cpp` und `-E -dM` ist **`__ARM_FEATURE_SVE` nicht definiert** (nur `DOTPROD`, `FP16_*`), im Aufruf kein `-march`/`sve`. `amx/mmq.cpp` (Intel-Beispiel) steht unter `__AMX_INT8__ && __AVX512VNNI__`, auf arm64 leer. xxHash und SHA-1 übersetzt, aber nicht gelinkt (wie im vierten Durchgang). Nur Verfahren bzw. Verweise ohne übernommenen Text: Abramowitz-Stegun/johndcook-`erf` (Konstanten einer Formel), SentencePiece-Viterbi, `llama4.cpp` (transformers/mlx-vlm als Verhaltensreferenz), `deepseekocr.cpp` („approach suggested by Acly“), `ops.cpp` Z. 8132 (PyTorch-Antialias als Verhaltensreferenz, eigener Code), Z. 9944 (mamba softplus-Schwelle), Z. 10400/10455 (segment-anything), `ggml-impl.h` Z. 49 (Stack-Overflow-Idee für `static_assert`, zwei Makrozeilen), `llama.h` Z. 1317 („Inspired by hf apply_chat_template“). Übernahmen innerhalb von llama.cpp (`copied from qwen2`, `adapted from deepseek32.cpp`, `copied from common_tokenize`) brauchen nichts.
+
+**DRY-Sampler (H32).** `dry-koboldcpp.LICENSE` verweist auf https://github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189. Selbst per `gh api repos/ggml-org/llama.cpp/pulls/comments/1805786189` gelesen: Benutzer `pi6am` (= „Original author: pi6am“ der Quelle), 2024-10-18T03:25:10Z: „I officially give permission to incorporate it into llama.cpp under the MIT license.“ Verweis vorhanden und korrekt. Ob ein PR-Kommentar als Freigabe genügt, bleibt **Frage an den Inhaber** (kein FAIL).
+
+**Fehlt (FAIL).**
+
+| Teil | Quelle im eigenen Bau | Im Programm | Lizenz | In der Hinweisdatei |
+|---|---|---|---|---|
+| **FP16 von Marat Dukhan** (`Maratyszcza/FP16`) | `ggml/src/ggml-impl.h` Z. 380–449: „// ref: https://github.com/Maratyszcza/FP16“, danach `ggml_compute_fp16_to_fp32` und `ggml_compute_fp32_to_fp16`. Gegen `include/fp16/fp16.h` von heute verglichen: der portable Zweig von `fp16_ieee_to_fp32_value`/`fp16_ieee_from_fp32_value` ist Zeile für Zeile gleich (Namen `exp_offset`, `magic_mask`, `magic_bias`, `denormalized_cutoff`, `scale_to_inf`, `scale_to_zero`, Konstanten `0x71000000`, `0x07800000`, `0x7E00`), nur Funktionsname und `#if`-Bedingung geändert. Über `GGML_FP16_TO_FP32`/`GGML_FP32_TO_FP16` ohne Plattformweiche in `ggml.c` Z. 463–489 genutzt | ja: `nm` zeigt `_ggml_fp32_to_fp16`, `_ggml_fp16_to_fp32` und die `_row`-Fassungen; `otool -tV -p _ggml_fp32_to_fp16` zeigt `mov w8, #0x77800000`, `#0x8800000`, `#0x71000000` (die Konstanten von FP16) | MIT, „Copyright (c) 2017 Facebook Inc., Copyright (c) 2017 Georgia Institute of Technology, Copyright 2019 Google LLC“ | **nein**: `grep -c Maratyszcza` 0; „Marat Dukhan“ nur einmal in den ThirdPartyNotices von ONNX Runtime bei **pytorch/cpuinfo** (BSD-2, anderes Projekt) |
+| **nlohmann/json: Grisu2 von Florian Loitsch und UTF-8-Decoder von Björn Hoehrmann** | `vendor/nlohmann/json.hpp` Z. 17635 „SPDX-FileCopyrightText: 2009 Florian Loitsch“ (`detail/conversions/to_chars.hpp`), Z. 17609 „SPDX-FileCopyrightText: 2008 - 2009 Björn Hoehrmann“ (`detail/output/serializer.hpp`), je `SPDX-License-Identifier: MIT` | ja: `nlohmann::…::detail::to_chars<double>`, 7 Symbole `dtoa_impl::` (`grisu2_round`, `format_buffer` …), `serializer<…>::decode(…)::utf8d` | MIT mit eigenem Copyright-Vermerk | **nein**: `nlohmann-json.LICENSE` nennt nur „Copyright (c) 2013-2025 Niels Lohmann“; `grep -c 'Loitsch\|Hoehrmann'` 0 |
+
+Maßstab ist der des Baus selbst: YaRN und ggllm.cpp sind aus genau solchen Vermerken aufgenommen, die FP16-Routinen sind sogar wörtlicher übernommen. Der Bau hat `vendor/` von der Suche ausgenommen („Teile schon einzeln geprüft“) und weder `ref:` noch `SPDX-FileCopyrightText` gesucht; der vierte Durchgang hatte nlohmann ebenfalls nur per `cmp` der Hauptlizenz geprüft. Reproduktion: `grep -n 'Maratyszcza' <src>/ggml/src/ggml-impl.h` → Z. 383; `grep -n 'SPDX-FileCopyrightText: 20\(08\|09\)' <src>/vendor/nlohmann/json.hpp` → Z. 17609, 17635; `nm -C <app>/Contents/Resources/llama-server/llama-server | grep -E 'ggml_fp32_to_fp16$|dtoa_impl|::decode'`; in `THIRD-PARTY-NOTICES.txt` `grep -cE 'Maratyszcza|Loitsch|Hoehrmann'` → 0. Abhilfe: Eintrag „FP16 conversion from Maratyszcza/FP16 (ggml/src/ggml-impl.h)“ mit dessen `LICENSE`; beim nlohmann-Eintrag die Vermerke von Loitsch und Hoehrmann ergänzen (dieselbe MIT-Lizenz, nur die Copyright-Zeilen). Dabei mitnehmen: `json.hpp` Z. 341 „2016 - 2021 Evan Nemerson“ (Hedley, nur Makros) und Z. 3199 „2018 The Abseil Authors“ (`integer_sequence`, nur Typen); beide ohne eigenen Maschinencode, deshalb hier kein FAIL, aber mit einer Zeile vollständig.
+
+### Abnahme-Umstellung `00a43a6`
+
+Wortweiser Vergleich gelesen. Keine Abschwächung über ADR 0315 hinaus: F-O7-mac verlangt jetzt Bau aus gesperrter Quelle mit Prüfsumme und Größe, feste Schalter, Prüfung „keine Web-Assets“, nur `llama-server` und `LICENSE`; F-O12-mac verlangt **mehr** als vorher („die Texte aller Teile anderer Autoren …, mit `nm`/`strings` und den Herkunftsvermerken belegt“). O23-mac ersetzt den Hash-Vergleich mit dem Archiv durch „eigener Bau nach F-O7-mac, Version laut `--version` wie `models.toml`“, F40-mac die SHA-256-Prüfung durch Vorhandensein plus `--version`; beides folgt aus ADR 0315 („wie die Prüfsummen der gebauten Dateien festgehalten werden, legt der Bau fest und begründet es“) und ist durch die Gegenprobe oben tatsächlich wirksam. F-F12-mac nennt die Quelle mit Prüfsumme und Größe und die Schalter; die Wahl je Plattform und der Test mit dem echten `models.toml` bleiben. F-F1-mac/F44-mac nur Wortlaut. H35 erledigt.
+
+### Kriterien
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O7-mac | **PASS** | eigener Bau wie oben; im Bundle nur `llama-server` und `LICENSE`; alles arm64, nur System-Bibliotheken |
+| F-O12-mac | **FAIL** | FP16 (Maratyszcza) und Loitsch/Hoehrmann in nlohmann/json fehlen; Reproduktion oben. Die fünf neuen Einträge sind richtig |
+| O23-mac | **PASS** | Dateiliste 9 = 9, 8 bytegleich mit dem BERICHT, `ragoxide` wie angekündigt; Version `build 12359, commit b1b770d90` |
+| O33-mac | **FAIL** | wie F-O12-mac |
+| F-F12-mac | **PASS** (echte Läufe NICHT TESTBAR) | Tests nehmen den eigenen Bau; Lauf ohne Modelle nur bis zur Modellprüfung |
+| F40-mac | **PASS** | `--version`-Prüfung in kb-llm und kb-rag; `/usr/bin/true` und leerer Ordner werden abgewiesen |
+| O43-mac | **PASS** | README nennt CMake, Ninja, Command Line Tools, `target/llama-server-build/`, `-ffile-prefix-map`, 14.0 statt „Archiv verlangt 13.3“ (H37 erledigt) |
+| O21/22/25/29/30-mac | **PASS** | DMG 114.630.483 Byte < 150 MB; Signatur ad hoc gültig; `spctl` `rejected` wie erwartet; Start aus dem DMG |
+| O41-mac | **PASS** für CI, Release **NICHT TESTBAR** | CI 51381417656 auf `2b2b68e` grün; Release nicht ausgelöst |
+| ADR 0315 | **PASS** bis auf die Lizenzhinweise | Bau, Schalter, Quelle, Pfadfreiheit, Tests |
+
+### Hinweise (kein FAIL)
+
+- **H31 erledigt:** keine Baupfade mehr, Bau je Xcode-Fassung pfadunabhängig bytegleich (drei Pfade, ein Hash). Das Skript prüft nur den eigenen Bauordner; `strings | grep /Users` ist trotzdem 0.
+- **H39 erledigt**, **H35 erledigt**, **H37 erledigt**.
+- **H40 Hedley und Abseil in nlohmann/json:** siehe oben, ohne Maschinencode; beim Nachtrag mit aufnehmen.
+- **H41 stb_image und IJG:** `stb_image.h` nennt seine JPEG-IDCT „derived from IJG's jidctint“. Die IJG-Lizenz verlangt bei Weitergabe als Programm den Satz „this software is based in part on the work of the Independent JPEG Group“. stb stellt den Code unter Public Domain/MIT, er ist eine Neufassung mit denselben Konstanten; übliche Praxis ist kein IJG-Vermerk. Entscheidung beim Inhaber, ein Satz in der Hinweisdatei kostet nichts.
+- **H32 DRY:** Verweis vorhanden und geprüft, Freigabeform bleibt Frage an den Inhaber.
+- H19, H20, H24, H27, H28, H34, H36, H38 bleiben offen wie zuvor.
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac, Installation und Start auf macOS 14 (B14).
+- Lauf des Release-Workflows (nach Auftrag nicht ausgelöst).
+- Echte Läufe von kb-llm/kb-rag mit Modellen (keine Modelle auf dem Gerät).
+- Bytegleichheit mit dem CI-Bau (andere Xcode-Fassung, nicht erwartet).
+- Sichtprüfung des DMG-Fensters (kein sichtbarer Bildschirm).
+
+### Aufgeräumt
+
+App nur über die eigene PID 40694 beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog, kb-parse-worker leer, DMG ausgehängt (`disk7` ejected). Exporte mit eigenem `target/` und Bauordner, eigenes `HOME`, `TMPDIR`, Test-`TMPDIR` (`/tmp/p125-0f584c`, `/tmp/p125-186089-t`, `/tmp/p125-40d950`) gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
