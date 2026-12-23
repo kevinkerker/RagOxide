@@ -552,6 +552,38 @@ async fn run_data_is_complete_and_free_of_personal_data() {
                 );
             }
         }
+        #[cfg(not(windows))]
+        no_user_or_machine_on_unix(&text, &[data.path(), out.path(), &testdata()]);
+    }
+}
+
+/// N28-mac: no home folder, no absolute path given to the run, no host or user name.
+#[cfg(not(windows))]
+fn no_user_or_machine_on_unix(text: &str, paths: &[&std::path::Path]) {
+    let lower = text.to_lowercase();
+    assert!(!text.contains("/Users/"), "home folder");
+    if let Ok(home) = std::env::var("HOME")
+        && home.len() > 1
+    {
+        assert!(!text.contains(&home), "HOME");
+    }
+    for path in paths {
+        let path = path.display().to_string();
+        assert!(!text.contains(&path), "absolute path {path}");
+    }
+    if let Ok(user) = std::env::var("USER") {
+        assert!(!lower.contains(&user.to_lowercase()), "USER");
+    }
+    let output = std::process::Command::new("hostname").output().unwrap();
+    assert!(output.status.success(), "hostname");
+    let host = String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .to_lowercase();
+    assert!(!host.is_empty(), "hostname is empty");
+    let short = host.split('.').next().unwrap();
+    for name in [host.as_str(), short] {
+        assert!(!lower.contains(name), "host name {name}");
     }
 }
 
