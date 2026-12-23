@@ -195,15 +195,15 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, Bau oben; Größe in Byte):
+Dateien der `.app` (O23-mac, Bau des zweiten Durchgangs unten; Größe in Byte):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 6352 | `3fe52d2854b60efb9f5b331204280ef3ff6249f754078cf36a96efe9c7cf4696` |
+| `Contents/_CodeSignature/CodeResources` | 6352 | `00b959783297ca79e43783037697fb9596a72ac32e926a64930c0d1487df6f60` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239130064 | `8024364b5cfb9f5ca477fb34f2aeac9b1f91565d711d1c03c16bac225409ac77` |
+| `Contents/MacOS/ragoxide` | 239130064 | `2d286a2150e460dec7681641a2cb12a73c99c5580d012cbb8ae14f80200ac6f9` |
 | `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
 | `Contents/Resources/llama-server/libggml-base.1.dylib` | 770760 | `27921afe159a36c5fdfd293da51beee0ae83587db99a8434241cd92fd4478e6a` |
 | `Contents/Resources/llama-server/libggml-blas.1.dylib` | 58776 | `8bfc2b86400db027c4d85571e838c149bd09e66093d707405f9be37fd51bdccc` |
@@ -217,9 +217,23 @@ Dateien der `.app` (O23-mac, Bau oben; Größe in Byte):
 | `Contents/Resources/llama-server/libmtmd.1.dylib` | 1728064 | `6707bc4f3e7c403b9416a1a1f18a694de4bfab0fbdd81156c91e776aac883c29` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
 | `Contents/Resources/llama-server/llama-server` | 49984 | `685941b8df982e4e205fd20492f9aaa9418f2d1224ba3d311a686abd0edb0439` |
-| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1082655 | `9baffae78e16731fd706bcf828a832a664ee86d63740c5f96ad64155c1c81f9c` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1700527 | `dc09c1f378a4d0922d5b6953ed372463d300c4249655f438d519b262dae7d46d` |
 
 Die elf Dateien unter `llama-server/` außer `LICENSE` stimmen mit `models.toml` überein (Ladename statt `….1.0.0.dylib`). `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
+
+### Nacharbeit nach dem zweiten Durchgang (B12 FAIL, `docs/pruefung/app.md` 737d29a)
+
+Entscheidung des Koordinators (Option 1): Lizenztexte der eingebauten Web-Oberfläche von llama.cpp ergänzen, `tools/ui` nicht selbst bauen.
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| F-O12-mac, O33-mac: Web-Oberfläche in `libllama-server-impl.dylib` | erledigt | `bundle/licenses/llama.cpp/webui/THIRD-PARTY.txt` (617 kB), erzeugt von `webui/collect.mjs` aus `tools/ui` des Tags `b12359` (Sparse-Checkout in den Scratchpad, `npm ci --ignore-scripts` aus `package-lock.json`, nichts gebaut, nichts veröffentlicht). `notices.mjs` nimmt die Datei in den Abschnitt „llama.cpp“; fehlt sie, bricht der Bau ab. **402 npm-Pakete** (je Name, Version, SPDX und alle `LICENSE`/`LICENCE`/`COPYING`/`NOTICE`-Dateien) und die drei Ordner unter `src/lib/vendors/` (big-integer, decimal.js, nerdamer-prime). Neun Pakete haben keine Lizenzdatei, alle MIT laut `package.json` (`@polka/url`, `fastdom`, `is-reference`, `locate-character`, `mdast`, `rehype-katex`, `remark-math`, `sirv`, `strictdom`); für sie steht der MIT-Text mit dem Autor aus `package.json` in der Datei |
+| Auswahl der Pakete | begründet | Alle 84 Pakete von `tools/ui/package.json` sind `devDependencies` (Vite bündelt sie), die Regel „ohne devDependencies“ trennt also nichts. Genommen: die Pakete, die `src/` importiert (ohne Tests und Stories), die Imports und Plugins von `src/app.css` (tailwindcss, @tailwindcss/forms, @tailwindcss/typography, tw-animate-css), die Laufzeit von SvelteKit, Svelte und dem Service-Worker (workbox-window, -precaching, -routing, -core, -strategies), transitiv mit ihren `dependencies` aus `package-lock.json`. Ohne `optionalDependencies` (native Node-Bauten wie `@napi-rs/canvas`) und ohne `peerDependencies` (die zieht sonst Vite, Rollup und esbuild herein; ausgelieferte Peers wie Svelte sind selbst Wurzeln). Die PWA-Plugins (`@vite-pwa/sveltekit`, `vite-plugin-pwa`) laufen beim Bau; nur sie selbst sind drin. Ergebnis ist eine Obermenge dessen, was Vite bündelt (etwa die Server-Teile von `@modelcontextprotocol/sdk`); 1.076 Pakete installiert, 402 genommen |
+| Abgleich mit den Assets | Stichprobe | Die 60 gzip-Teile aus `libllama-server-impl.dylib` entpackt (größter 9.810.310 Byte JavaScript, wie im Prüfbericht). Kopfkommentare sind fast alle weg-minifiziert; der einzige erhaltene ist der von decimal.js (Michael Mclaughlin, Ordner `vendors/`), er steht in der Liste. Zeichenketten-Stichprobe in den Assets und Liste: mermaid, katex, dompurify, dexie, highlight.js, @codemirror/view, svelte, d3, dayjs, cytoscape, marked, uuid, zod, ajv je in Assets und Liste; pdfjs-dist, fflate, workbox-window, lodash-es, khroma, roughjs, stylis, dagre-d3-es, @braintree/sanitize-url, tailwind-merge in der Liste (in den minifizierten Assets nicht am Namen erkennbar). Kein in den Assets erkanntes Paket fehlt in der Liste |
+| H25 fiat-crypto | erledigt | `boringssl-fiat.LICENSE` (`third_party/fiat/LICENSE` des Tags `0.20261105.0`, mit „Copyright 2015-2020 the fiat-crypto authors“) |
+| H26 YaRN | erledigt | `yarn.LICENSE` mit dem Hinweis aus dem Metal-Quelltext in `libggml-metal` |
+
+Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): Bau grün; DMG 120.932.873 Byte, SHA-256 `a6464566…a4c96cfb`; Hinweisdatei 1.700.527 Byte, `dc09c1f3…62dae7d46d`. Start aus dem gemounteten DMG `ready after 225 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, PID beendet. Dateiliste oben auf diesen Bau aktualisiert (geändert: `ragoxide`, `CodeResources`, Hinweisdatei).
 
 ### Offen und Hinweise
 
