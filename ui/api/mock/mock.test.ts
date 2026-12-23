@@ -72,6 +72,37 @@ describe("ask and chats", () => {
     }
   });
 
+  test("with coarse timers every phase keeps its share of the time", async () => {
+    // Timers of at least 15 ms with tickMs 1, as Node on Windows: the slow phase stays
+    // the longest, the many short waits of writing do not add up past it.
+    vi.useFakeTimers();
+    const original = globalThis.setTimeout;
+    const coarse = ((handler: () => void, ms?: number) =>
+      original(handler, Math.max(ms ?? 0, 15))) as typeof setTimeout;
+    vi.stubGlobal("setTimeout", coarse);
+    try {
+      const backend = createMockBackend({ tickMs: 1 });
+      const seen: { phase: string; at: number }[] = [];
+      const done = backend.api.ask(
+        { op: "coarse", question: `${HITS_QUERY} mock:slow-start`, chat: null, level: "fast" },
+        (e) => seen.push({ phase: e.type === "status" ? e.phase : e.type, at: Date.now() }),
+      );
+      await vi.runAllTimersAsync();
+      await done;
+      const durations = new Map<string, number>();
+      seen.forEach((entry, i) => {
+        const next = seen[i + 1];
+        if (next)
+          durations.set(entry.phase, (durations.get(entry.phase) ?? 0) + next.at - entry.at);
+      });
+      const longest = [...durations].sort((a, b) => b[1] - a[1])[0][0];
+      expect(longest).toBe("starting_model");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   test("streams sources, deltas and done, resolves with the answer and saves the chat", async () => {
     const backend = fast();
     const events: AnswerEvent[] = [];
