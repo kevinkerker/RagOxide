@@ -4,16 +4,15 @@
 import { join } from "node:path";
 import { expect, test as base, type Page } from "@playwright/test";
 
-const ORIGIN = "http://localhost:5173";
-
 /** `test` with a guard around every test: no console error, no foreign request. */
 export const test = base.extend<{ guard: string[] }>({
   guard: [
-    async ({ page }, use) => {
+    async ({ page, baseURL }, use) => {
+      const ORIGIN = baseURL!;
       const problems: string[] = [];
       // The browser asks for /favicon.ico by itself and the frame has none; that one 404
       // is no error of the page. Everything else counts, with its address.
-      const favicon = (url: string) => /^http:\/\/localhost:5173\/favicon\.ico$/.test(url);
+      const favicon = (url: string) => url === `${ORIGIN}/favicon.ico`;
       page.on("console", (message) => {
         if (message.type() !== "error") return;
         const at = message.location().url;

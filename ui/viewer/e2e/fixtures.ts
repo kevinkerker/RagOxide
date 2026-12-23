@@ -445,8 +445,19 @@ export async function fromMock(
   return { fixture: pseudo, anchors, text: found.text };
 }
 
+/**
+ * Tab (Shift+Tab with `back`) through every control. WebKit on macOS, like Safari and
+ * WKWebView, moves the focus with Tab only between fields and lists unless the system
+ * setting "Keyboard navigation" is on; Option+Tab always reaches every control.
+ */
+export async function tab(page: Page, back = false): Promise<void> {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  await page.keyboard.press(`${webkit ? "Alt+" : ""}${back ? "Shift+" : ""}Tab`);
+}
+
 /** Console errors, page errors, failed answers and requests to another origin (M48, M52). */
 export function watch(page: Page): string[] {
+  const origin = new URL(base.info().project.use.baseURL!);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
   // Failed loads count by their address (response), the console line does not name it.
@@ -461,7 +472,7 @@ export function watch(page: Page): string[] {
   });
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (!["localhost:5173", ""].includes(url.host) && !url.protocol.startsWith("blob")) {
+    if (![origin.host, ""].includes(url.host) && !url.protocol.startsWith("blob")) {
       problems.push(`request: ${request.url()}`);
     }
   });
