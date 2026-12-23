@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { isApiError, isCancelled, PROVIDE_ORDER } from "../backend";
 import type {
   AnswerEvent,
@@ -43,6 +43,35 @@ async function addProjectFolder(backend: MockBackend): Promise<void> {
 }
 
 describe("ask and chats", () => {
+  test("a slow phase lasts its time also where timers fire late", async () => {
+    // Timers that fire after 100 ms instead of 40, as in the browsers of the macOS
+    // runners: mock:slow-start still ends after about 12 s, not after 300 late ticks.
+    vi.useFakeTimers();
+    const original = globalThis.setTimeout;
+    const late = ((handler: () => void, ms?: number) =>
+      original(handler, Math.max(ms ?? 0, 100))) as typeof setTimeout;
+    vi.stubGlobal("setTimeout", late);
+    try {
+      const backend = createMockBackend({ tickMs: 40 });
+      const phases: string[] = [];
+      const done = backend.api.ask(
+        { op: "late", question: `${HITS_QUERY} mock:slow-start`, chat: null, level: "fast" },
+        (e) => {
+          if (e.type === "status") phases.push(e.phase);
+        },
+      );
+      await vi.advanceTimersByTimeAsync(11_500);
+      expect(phases.at(-1)).toBe("starting_model");
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(phases).toContain("writing");
+      await vi.runAllTimersAsync();
+      await done;
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   test("streams sources, deltas and done, resolves with the answer and saves the chat", async () => {
     const backend = fast();
     const events: AnswerEvent[] = [];

@@ -628,6 +628,17 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     });
   }
 
+  /**
+   * Ticks until `steps` ticks of time have passed, at least once. Measured by the clock,
+   * not by counting: where timers fire late (browsers on the macOS runners of the CI,
+   * about 100 ms instead of 40), counted ticks would stretch "about 12 s" past 20 s.
+   */
+  async function slowly(steps: number, signal: AbortSignal): Promise<void> {
+    const end = Date.now() + steps * tickMs;
+    do await tick(signal);
+    while (Date.now() < end);
+  }
+
   function register(op: OperationId): AbortController {
     if (operations.has(op)) throw apiError("invalid_input", `operation ${op} is already running`);
     const controller = new AbortController();
@@ -956,7 +967,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       if (busy) {
         send({ type: "status", phase: "waiting", progress: null });
         await waitFor(before, signal);
-        if (flags.has("slow-wait")) for (let i = 0; i < 300; i++) await tick(signal);
+        if (flags.has("slow-wait")) await slowly(300, signal);
       }
       return await answerInTurn(question, followUp, level, flags, send, signal);
     } catch (error) {
@@ -1006,8 +1017,11 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     // `mock:slow-<phase>` makes that one phase last about 12 s (300 steps of 40 ms); a
     // phase with several events (reading, writing) spreads them over its `share`.
     const wait = async (phase: MockPhase, steps: number, share = 1) => {
-      const total = flags.has(`slow-${phase}`) ? Math.max(steps, Math.ceil(300 / share)) : steps;
-      for (let i = 0; i < total; i++) await tick(signal);
+      if (flags.has(`slow-${phase}`)) {
+        await slowly(Math.max(steps, Math.ceil(300 / share)), signal);
+        return;
+      }
+      for (let i = 0; i < steps; i++) await tick(signal);
     };
     const fails = (phase: MockPhase) => flags.has(`fail-${phase}`);
     const ended = (outcome: AnswerOutcome): Answer => {
