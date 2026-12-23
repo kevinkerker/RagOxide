@@ -26,6 +26,9 @@ kb-models = { path = "../kb-models" }
 kb-llm = { path = "../kb-llm" }
 # The questions and passages of the embedding test (JSON lines).
 serde_json = { workspace = true }
+# Own temporary folders for the stand-in servers of the process check, removed after a
+# panic as well.
+tempfile = "=3.27.0"
 
 [lints]
 workspace = true
