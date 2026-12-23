@@ -693,3 +693,54 @@ Dieser Abschnitt stammt nicht vom Prüfer. Die Auflage des dritten Durchgangs (C
 - Der CI-Lauf für `65f9860` ist in beiden Jobs grün, einschließlich `cargo deny`.
 
 Unabhängig nachgeprüft ist die Änderung an `Cargo.lock` nicht; sie berührt keinen Quelltext des Pakets.
+
+## Mac-Nacharbeit B10 (2026-12-23)
+
+- **Gegenstand:** Branch `mac-tests-cegn`, Kopf `d5964e3`, Worktree `RagOxide-wt/b10`, 4 Commits gegen `origin/main`, 12 Dateien (+292/−2). Geprüft mit `git diff origin/main...origin/mac-tests-cegn`, den ganzen Diff gelesen. Prüfer unabhängig (ADR 0011), nichts gebaut, nichts korrigiert.
+- **Spezifikation:** `docs/mac-release-plan.md`, Zeile B10; Kriterien C07-mac (`docs/abnahme-kb-models.md`), E60-mac (`docs/abnahme-kb-index.md`), G09-mac (`docs/abnahme-kb-store.md`), N28-mac und N39-mac (`docs/abnahme-kb-cli-eval.md`); ADR 0298 und 0300.
+- **Betroffene Pakete:** C `kb-models`, E `kb-index`, G `kb-store`, N `kb-eval` und `kb-cli`. Produktcode ist nicht geändert, nur Tests, eine Testhilfe (`kb-index/tools/netzprobe.sh`), README und Berichte.
+- **Umgebung:** macOS 27.2.1, MacBook Pro M6. Andere Agenten liefen parallel (Fremdlast).
+
+### Gesamtergebnis
+
+**PASS.** Alle fünf Kriterien sind erfüllt, kein FAIL. Jeder neue Test wird bei mindestens einer eigenen Gegenprobe rot.
+
+### Kriterien
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| C07-mac | PASS | `kb-models/tests/construction.rs::the_folder_may_be_given_in_the_spellings_of_macos` (`cfg(target_os = "macos")`): Ordner `…/Prüf Ordner/Modell Ordner` in NFC angelegt. Die Formen mit `/`, Leerzeichen, abschließendem `/` und `//`, `.` und `..` sowie Umlaut in NFD ergeben bitgleiche Vektoren. `\\?\…` und `C:\…` sind relativ und ergeben `InvalidInput`. Damit ist jede Schreibweise aus dem Kriterium abgedeckt. Lokal grün. **Gegenproben:** c1 `locate` lehnt Ordner mit U+0308 ab → rot; c2 lehnt Ordner mit `/..` ab → rot. |
+| E60-mac | PASS | `kb-index/tools/netzprobe.sh` fragt während des Laufs `lsof -nP -i -a -p <pids>` für den Prozess und alle Nachfahren ab (`pgrep -P` rekursiv). Exit 1 bei einem Ende, das weder Loopback noch `*` ist. Bericht `kb-index/BERICHT.md` (Abschnitt „Kein Netz“) und README beschreiben Messung und Grenze. **Eigene Messung:** `netzprobe.sh cargo test -p kb-index --locked --offline` → 345 Abfragen in 76 s, keine Verbindung gesehen, 68 Tests bestanden, Exit 0. **Eigene Kontrollen der Probe:** TCP zu `1.1.1.1:80` → Zeile `192.168.…->1.1.1.1:80 (ESTABLISHED)`, Exit 1. Listener auf `127.0.0.1` im Enkelprozess (`sh -c 'python3 …'`) → gesehen, Exit 0. Listener auf `[::1]` → gesehen, Exit 0. `sh -c 'exit 7'` → Exit 7. Ohne Argumente → Nutzungszeile, Exit 2. Das Skript habe ich gelesen: Spalte 9 (`NAME`) wird an `->` getrennt, der Port abgeschnitten; `[::1]`, `127.0.0.1`, `localhost` und `*` sind erlaubt. |
+| G09-mac | PASS | `kb-store/tests/contract.rs::records_are_found_by_path_in_the_spellings_of_macos` (`cfg(not(windows))`). Gefunden wird mit anderer Groß- und Kleinschreibung (auch `Ü`), `//` innen und am Anfang, abschließendem `/`, `.` und `..` sowie NFD (auch zusammen mit Kleinschreibung); ebenso ein Eintrag unter `/Volumes/…`. Eltern- und Unterordner ergeben `Ok(None)`. `C:\…`, `\\?\C:\…` und `\\nas\…` ergeben `InvalidInput`. Lokal grün. **Gegenproben:** c3 `path_key` ohne NFC → rot; c4 `path_key` ohne Kleinschreibung → rot. |
+| N28-mac | PASS | `kb-eval/tests/run.rs::no_user_or_machine_on_unix` (`cfg(not(windows))`), aufgerufen in `run_data_is_complete_and_free_of_personal_data` für `run.json` und `summary.md`. Gesucht wird nach `/Users/`, `HOME`, den absoluten Pfaden des Laufs, `USER` (ohne Groß/Klein) und `hostname` (ganz und ohne Domäne). Der Windows-Zweig ist unverändert. Lokal grün. **Gegenproben:** c5 Rechnername aus `hostname` im Feld `processor` → rot; c6 `USER` in Großbuchstaben im Feld `processor` → rot. |
+| N39-mac | PASS | `kb-cli/README.md` hat zu jedem der fünf PowerShell-Blöcke ein zsh-Gegenstück, dazu den Abschnitt „zsh unter macOS“. **Eigene Ausführung** mit dem Mock-Programm (`cargo build -p kb-cli --features mock`) in zsh: `search "Prüffristen" --limit 2 --mode hybrid` gibt die Ausgabe wie beschrieben. `ask '…geprüft?' --level balanced` gibt die Quellen, Exit 0. `status --json \| jq .counts` → `{"failed":0,"indexed":7,"queued":0}`. `--json --output treffer.jsonl` plus `jq -r '.hits[].chunk.id'` liefert die Ids. `search … \| head -n 1; echo $pipestatus` → `0 0`. `ask` ohne Anführungszeichen → `zsh:1: no matches found: geprüft?`. `ingest /Ablage ./weitere` → `folder available /Ablage`. `/usr/bin/jq` ist vorhanden. |
+
+### Gegenproben
+
+- **Ablauf:** Mutation per `perl` im Worktree, nur den betroffenen Test laufen lassen, danach `git checkout -- <Datei>`. SHA-256 danach gleich, `git status` danach leer.
+- **Ergebnis:** c1 bis c6 alle rot, jeweils der neue Test (kompiliert, Zusicherung schlägt fehl).
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all -- --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` | Exit 0 |
+| `cargo test -p kb-models --all-features --locked` | 56 bestanden, 0 fehlgeschlagen |
+| `cargo test -p kb-store --all-features --locked` | 70 bestanden, 0 fehlgeschlagen, 2 ignoriert (Messungen) |
+| `cargo test -p kb-eval --all-features --locked` | Erster Lauf: 1 Fehlschlag in `matching::large_answers_are_evaluated_in_linear_time` (N38, Faktor 21,1 unter Fremdlast; Test und Code unberührt). Einzeln wiederholt: grün (Faktor 10,0). Ganzer Lauf mit `--no-fail-fast` wiederholt: 42 bestanden, 0 fehlgeschlagen. |
+| `cargo test -p kb-cli --all-features --locked` | 23 bestanden, 0 fehlgeschlagen |
+| `cargo test -p kb-index --all-features --locked` | 68 bestanden, 0 fehlgeschlagen, 1 ignoriert |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| CI `51282291282` (Windows, Kopf `d5964e3`) | success: „fmt, clippy, test, deny“ und „ui lint, typecheck, test, build, e2e“. Die Windows-Tests C07, G09 und N28 sind unverändert. |
+
+### Hinweise
+
+- **Die neuen Tests laufen in keiner CI.** Die CI läuft nur auf `windows-latest`, die drei Tests sind `cfg(target_os = "macos")` bzw. `cfg(not(windows))`. Sie sind nur durch lokale Läufe belegt, bis B1 (CI auf macOS) auf `main` ist.
+- **Befunde des Bau-Agenten** (Ausreißer C20 in `kb-models` unter Last, `processor unknown` im Messprogramm, Netzprobe an einen gemeinsamen Ort): Es sind Vorschläge für `docs/todo.md`. Nachgetragen sind sie dort noch nicht. Den C20-Ausreißer habe ich in meinen Läufen nicht gesehen.
+
+### Was nicht geprüft wurde
+
+- **Messprogramm `measure` (E50) unter der Netzprobe:** nicht selbst ausgeführt, nur die Tests von `kb-index`; der Release-Bau wäre lang. Die Probe selbst ist über die Kontrollen oben belegt.
+- **Strg+C in einem echten Terminal** (Exit 130 laut README): nicht von Hand geprüft.
+- **Verbindungen kürzer als ein Abfrageschritt** (rund 220 ms in meinem Lauf): Die Probe kann sie verpassen. Das ist eine bekannte Grenze, wie unter Windows.
