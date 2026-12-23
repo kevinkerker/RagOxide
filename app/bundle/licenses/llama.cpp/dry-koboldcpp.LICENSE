@@ -1,0 +1,6 @@
+DRY sampler in src/llama-sampler.cpp, "Ported from Koboldcpp, original PR:
+https://github.com/LostRuins/koboldcpp/pull/982 (Original author: pi6am)".
+
+The original author gave permission to incorporate it into llama.cpp under the MIT
+license (https://github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189,
+2024-10-18). The text of the MIT License is in the section of llama.cpp above (LICENSE).

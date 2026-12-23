@@ -225,6 +225,28 @@ fn old_index_name(dir: &Path) -> PathBuf {
     candidate
 }
 
+/// The configuration of the answer model (step 8): `llama-server` and, outside Windows,
+/// the watchdog it runs under from the package (F-O7-mac, ADR 0303).
+pub fn generator_config(
+    manifest: &ModelManifest,
+    paths: &AppPaths,
+    programs: &Programs,
+    tier: HardwareTier,
+    context_tokens: u32,
+    threads: usize,
+) -> kb_llm::GeneratorConfig {
+    let mut config = kb_llm::GeneratorConfig::new(
+        manifest.clone(),
+        paths.models_dir.clone(),
+        tier,
+        context_tokens,
+        programs.llama_server.clone(),
+        u32::try_from(threads).unwrap_or(1),
+    );
+    config.watchdog.clone_from(&programs.watchdog);
+    config
+}
+
 fn config_error(error: impl std::fmt::Display) -> StartError {
     StartError::new(StartFailure::Configuration, error.to_string())
 }
@@ -422,13 +444,13 @@ async fn wire_after_store(
 
     // (8) Answer model.
     let generator: Arc<dyn Generator> = Arc::new(
-        kb_llm::LlamaGenerator::new(kb_llm::GeneratorConfig::new(
-            manifest.clone(),
-            paths.models_dir.clone(),
+        kb_llm::LlamaGenerator::new(generator_config(
+            &manifest,
+            &paths,
+            &programs,
             tier,
             pipeline.context_tokens,
-            programs.llama_server.clone(),
-            u32::try_from(threads).unwrap_or(1),
+            threads,
         ))
         .map_err(config_error)?,
     );

@@ -202,11 +202,14 @@ source = "test"
 }
 
 /// A wiring configuration over `data_dir` with the test manifest; `llama-server` is the
-/// stand-in if given, otherwise a path that does not exist, as is the parse worker.
+/// stand-in if given (then without watchdog), otherwise a path that does not exist, as
+/// are the parse worker and the watchdog.
 pub fn config(data_dir: &Path, manifest: &str, server: Option<PathBuf>) -> WiringConfig {
     let mut programs = Programs::in_folder(&data_dir.join("no-program-folder"));
     if let Some(server) = server {
         programs.llama_server = server;
+        // The stand-in runs without the watchdog, which is not built for these tests.
+        programs.watchdog = None;
     }
     WiringConfig {
         paths: AppPaths::new(data_dir),

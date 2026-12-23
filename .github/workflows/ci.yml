@@ -46,8 +46,12 @@ jobs:
             echo "kb-core/mock is active in the real app"; exit 1
           fi
           # Only the parse worker converts: no docling.rs in the app (ADR 0312, O12).
-          if cargo tree --package ragoxide-app --edges normal --invert docling-pdf > /dev/null 2>&1; then
+          # Any other failure of cargo tree is an error, not "not linked" (H11).
+          if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
             echo "docling-pdf is linked into the app"; exit 1
+          fi
+          if ! grep -q "did not match any packages" <<<"$out"; then
+            echo "cargo tree failed: $out"; exit 1
           fi
 
       # Stand-in for llama-server in the tests of app/ (F-O14).
@@ -76,6 +80,26 @@ jobs:
 
       - name: cargo deny
         run: cargo deny check
+
+  llama-server-macos:
+    # The own build of llama-server for the macOS package (ADR 0315): pinned source,
+    # Metal, no web interface, no TLS; the script checks all of that. Runs next to the
+    # other jobs; the build folder is cached per script and models.toml.
+    name: llama-server for macOS (own build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/cache@v4
+        with:
+          path: target/llama-server-build
+          key: llama-server-${{ hashFiles('app/bundle/build-llama-server.sh', 'models.toml') }}
+
+      - name: Install Ninja
+        run: brew list ninja > /dev/null 2>&1 || brew install ninja
+
+      - name: build and check
+        run: app/bundle/build-llama-server.sh "$RUNNER_TEMP/llama-server"
 
   ui:
     name: ui lint, typecheck, test, build, e2e
@@ -136,11 +160,11 @@ jobs:
 
   # ADR 0300: the same checks on macOS (Apple Silicon), so the platforms do not drift
   # apart. cargo-deny runs only on Windows; the result does not depend on the platform
-  # of the runner (deny.toml). End-to-end tests in WebKit are not part of this job (B16).
+  # of the runner (deny.toml). End-to-end tests run in Chromium and WebKit (B16).
   macos:
     name: macOS rust and ui
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
 
@@ -169,8 +193,12 @@ jobs:
           if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
             echo "kb-core/mock is active in the real app"; exit 1
           fi
-          if cargo tree --package ragoxide-app --edges normal --invert docling-pdf > /dev/null 2>&1; then
+          # Any other failure of cargo tree is an error, not "not linked" (H11).
+          if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
             echo "docling-pdf is linked into the app"; exit 1
+          fi
+          if ! grep -q "did not match any packages" <<<"$out"; then
+            echo "cargo tree failed: $out"; exit 1
           fi
 
       - name: build kb-llm-fake-server
@@ -230,16 +258,17 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo build --package ragoxide-app --features tauri/custom-protocol --locked
 
-      # Outside Windows the end-to-end tests use the Chromium of Playwright (ADR 0298).
-      - name: install Chromium of Playwright
+      # Outside Windows the end-to-end tests use the Chromium of Playwright (ADR 0298),
+      # here also its WebKit, the engine of WKWebView (ADR 0306).
+      - name: install Chromium and WebKit of Playwright
         if: ${{ !cancelled() }}
         working-directory: ui
-        run: pnpm exec playwright install chromium
+        run: pnpm exec playwright install chromium webkit
 
       # Bounded: on macOS the run has hung after its tests (browser or dev server left
       # open); the global timeout ends Playwright, the step limit ends everything else.
-      - name: e2e (playwright, Chromium)
+      - name: e2e (playwright, Chromium and WebKit)
         if: ${{ !cancelled() }}
-        timeout-minutes: 30
+        timeout-minutes: 50
         working-directory: ui
-        run: pnpm e2e --reporter=line --global-timeout=1200000
+        run: pnpm e2e --project=webkit --reporter=line --global-timeout=2700000

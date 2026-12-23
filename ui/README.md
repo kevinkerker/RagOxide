@@ -64,8 +64,10 @@ pnpm lint                # ESLint (inkl. Bereichsgrenzen) und Prettier
 pnpm check               # svelte-check, TypeScript strikt
 pnpm test                # Vitest: Einheiten- und Komponententests aller Ordner
 pnpm build               # Produktions-Build nach ui/dist
-pnpm e2e                 # Playwright im installierten Edge gegen das Mock-Backend
+pnpm e2e                 # Playwright, Projekt „chromium“: unter Windows der installierte Edge, sonst Chromium von Playwright
+pnpm e2e --project=webkit           # zusätzlich WebKit von Playwright, die Engine von WKWebView (macOS, ADR 0306)
 SCREENSHOT_DIR=<ordner> pnpm e2e   # zusätzlich Bildschirmfotos
+E2E_PORT=5181 pnpm e2e   # eigener Vite-Server auf diesem Port statt 5173 (parallele Worktrees)
 pnpm gen:types           # bindings.ts neu erzeugen, nachdem sich Rust-Typen geändert haben
 ```
 

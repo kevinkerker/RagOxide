@@ -7,7 +7,7 @@
 import type { Page } from "@playwright/test";
 import de from "../i18n/de.json" with { type: "json" };
 import en from "../i18n/en.json" with { type: "json" };
-import { checkState, expect, shot, test, type Mock } from "./checks";
+import { checkState, expect, shot, tab, test, type Mock } from "./checks";
 
 const PROJECTS = String.raw`C:\Users\Beispiel\Dokumente\Projekte`;
 const NAS = String.raw`\\nas\Archiv`;
@@ -193,12 +193,12 @@ test("L34 keyboard: reading order (narrow: state before list), row menu with Ent
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 2, name: de.list.heading })).toBeFocused();
   // The search field and the filters with the keyboard.
-  await page.keyboard.press("Tab");
+  await tab(page);
   await expect(page.getByRole("searchbox", { name: de.list.search })).toBeFocused();
   await page.keyboard.type("budget");
   await expect(page.getByRole("button", { name: "budget.xlsx", exact: true })).toBeVisible();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await tab(page);
+  await tab(page);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: /^Eingelesen/ })).toHaveAttribute(
     "aria-pressed",

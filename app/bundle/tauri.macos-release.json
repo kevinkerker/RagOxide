@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "externalBin": [
+      "../target/macos-bundle/bin/kb-parse-worker",
+      "../target/macos-bundle/bin/kb-llm-watchdog"
+    ],
+    "resources": {
+      "../target/macos-bundle/llama-server/": "llama-server/",
+      "../target/macos-bundle/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    }
+  }
+}

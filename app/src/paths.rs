@@ -104,27 +104,67 @@ impl AppPaths {
     }
 }
 
-/// The programs the app starts, as the installer lays them out next to `ragoxide.exe`.
+/// Folder of the resources of a macOS app bundle, next to `Contents/MacOS` (F-O7-mac).
+pub const MACOS_RESOURCES_DIR: &str = "Resources";
+
+/// The programs the app starts, as the package lays them out around the executable of
+/// the app (F-O7, F-O7-mac).
+///
+/// - Windows: `kb-parse-worker.exe` next to `ragoxide.exe`, `llama-server.exe` with its
+///   libraries in the subfolder `llama-server\`; no watchdog (a job object ends the
+///   server).
+/// - macOS: `kb-parse-worker` and `kb-llm-watchdog` next to the executable in
+///   `Contents/MacOS/`, `llama-server` with its libraries in
+///   `Contents/Resources/llama-server/` (ADR 0302, ADR 0303).
+/// - elsewhere: like macOS, with `llama-server/` next to the executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Programs {
-    /// `kb-parse-worker.exe` next to the program (`kb_parse::worker_next_to_executable`).
+    /// `kb-parse-worker` next to the program (`kb_parse::worker_next_to_executable`).
     pub parse_worker: PathBuf,
-    /// `llama-server.exe` in its own folder, with the libraries of its release.
+    /// `llama-server` in its own folder, with the libraries of its release.
     pub llama_server: PathBuf,
+    /// `kb-llm-watchdog` next to the program, outside Windows: `llama-server` runs under
+    /// it and ends with the app, also after a hard kill (ADR 0303, F-F4-mac).
+    pub watchdog: Option<PathBuf>,
 }
 
 impl Programs {
-    /// The programs next to the executable in `program_dir`.
+    /// The programs around the executable in `program_dir`, laid out for the platform
+    /// this app is built for.
     pub fn in_folder(program_dir: &Path) -> Self {
+        Self::for_os(program_dir, std::env::consts::OS)
+    }
+
+    /// The programs around the executable in `program_dir` as the package for `os` (a
+    /// value of [`std::env::consts::OS`]) lays them out.
+    pub fn for_os(program_dir: &Path, os: &str) -> Self {
+        let (suffix, server_dir, watchdog) = match os {
+            "windows" => (".exe", program_dir.to_path_buf(), None),
+            // `program_dir` is `<app>.app/Contents/MacOS`; its parent is `Contents`.
+            "macos" => (
+                "",
+                program_dir
+                    .parent()
+                    .unwrap_or(program_dir)
+                    .join(MACOS_RESOURCES_DIR),
+                Some(program_dir.join("kb-llm-watchdog")),
+            ),
+            _ => (
+                "",
+                program_dir.to_path_buf(),
+                Some(program_dir.join("kb-llm-watchdog")),
+            ),
+        };
         Self {
-            parse_worker: program_dir.join(kb_parse::worker_file_name()),
-            llama_server: program_dir
+            parse_worker: program_dir.join(format!("kb-parse-worker{suffix}")),
+            llama_server: server_dir
                 .join(LLAMA_SERVER_DIR)
-                .join(format!("llama-server{}", std::env::consts::EXE_SUFFIX)),
+                .join(format!("llama-server{suffix}")),
+            watchdog,
         }
     }
 
-    /// The programs next to the running executable.
+    /// The programs around the running executable.
     pub fn next_to_executable() -> std::io::Result<Self> {
         let exe = std::env::current_exe()?;
         let dir = exe
@@ -167,16 +207,58 @@ mod tests {
     }
 
     #[test]
-    fn programs_lie_next_to_the_executable() {
+    fn programs_on_windows_lie_next_to_the_executable() {
+        let dir = Path::new("prog");
+        let programs = Programs::for_os(dir, "windows");
+        assert_eq!(programs.parse_worker, dir.join("kb-parse-worker.exe"));
+        assert_eq!(
+            programs.llama_server,
+            dir.join("llama-server").join("llama-server.exe")
+        );
+        assert_eq!(programs.watchdog, None);
+    }
+
+    /// F-O7-mac: worker and watchdog in `Contents/MacOS`, `llama-server` in
+    /// `Contents/Resources/llama-server`.
+    #[test]
+    fn programs_on_macos_lie_in_the_app_bundle() {
+        let contents = Path::new("/Applications/RagOxide.app/Contents");
+        let programs = Programs::for_os(&contents.join("MacOS"), "macos");
+        assert_eq!(
+            programs.parse_worker,
+            contents.join("MacOS").join("kb-parse-worker")
+        );
+        assert_eq!(
+            programs.watchdog.as_deref(),
+            Some(contents.join("MacOS").join("kb-llm-watchdog").as_path())
+        );
+        assert_eq!(
+            programs.llama_server,
+            contents
+                .join("Resources")
+                .join("llama-server")
+                .join("llama-server")
+        );
+    }
+
+    /// The names match those of the packages that build the programs.
+    #[test]
+    fn program_names_follow_their_packages() {
         let programs = Programs::in_folder(Path::new("prog"));
         assert_eq!(
             programs.parse_worker,
             Path::new("prog").join(kb_parse::worker_file_name())
         );
-        assert!(
-            programs
-                .llama_server
-                .starts_with(Path::new("prog").join("llama-server"))
+        assert_eq!(
+            programs.llama_server.file_name().unwrap().to_string_lossy(),
+            format!("llama-server{}", std::env::consts::EXE_SUFFIX)
         );
+        if let Some(watchdog) = &programs.watchdog {
+            assert_eq!(
+                watchdog,
+                &Path::new("prog").join(kb_llm::watchdog_file_name())
+            );
+        }
+        assert_eq!(programs.watchdog.is_none(), cfg!(windows));
     }
 }

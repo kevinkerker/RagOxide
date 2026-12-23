@@ -171,6 +171,9 @@
 
   select {
     min-height: var(--target);
+    /* WebKit (WKWebView on macOS) ignores min-height on a native select; the fixed height
+       keeps the target of 44 px there. */
+    height: var(--target);
     padding: 0 var(--space-2);
     border: 1px solid var(--color-field-on-side);
     border-radius: var(--radius-control);

@@ -312,3 +312,10 @@ Hülle, Schnittstelle und CSP fehlt sonst nichts.
 - **`forced-colors` (Kontrastdesign) und macOS**: nicht geprüft.
 - **Feste Messung des Scrollens in „Ganzes Dokument“** (M27): 392 ms längster Frame. Es gibt keine Schwelle in der Spezifikation; eine Virtualisierung wäre der nächste Schritt, falls das stört.
 - **`ui/e2e/frame.spec.ts`** (bekannt wackelig): siehe Ergebnis `pnpm e2e` oben.
+
+## Nacharbeit B16: E2E zusätzlich in WebKit (2026-12-23, ADR 0306, M60-mac)
+
+Branch `e2e-webkit`. Die ganze Suite läuft zusätzlich im Playwright-Projekt `webkit` (`pnpm e2e --project=webkit`, Abschnitt „Prüfungen“ in `ui/README.md`). Abweichungen in diesem Bereich:
+
+- **Auswahlfelder zu klein (Fehler der Oberfläche, behoben):** WebKit, also auch WKWebView der Desktop-App auf macOS, übergeht `min-height` an einem nativen `select`. Zoom in „Ganze Seite“ (`WholePages.svelte`) war 106 × 21 px, die Blattwahl (`SheetView.svelte`) 96 × 21 px; M55 verlangt 44 px. Vorher: „states in … (M55, M57)“ in allen 16 Varianten rot mit `whole-page: control size` und `sheet: control size`. Jetzt setzt `height: var(--target)` die Höhe; der Pfeil des nativen Felds bleibt. Nachher: alle 16 Varianten grün in WebKit und Chromium. Bildschirmfoto `m57-wide-900-light-de-whole-page.png` vorher und nachher angesehen: Das Zoomfeld steht jetzt so hoch wie „Ausschnitt“ und das Seitenfeld daneben.
+- **Tab und Pfeiltasten (Testtechnik, Test angepasst):** WebKit auf macOS führt mit Tab nur zu Feldern und Listen, solange die Systemeinstellung „Tastaturnavigation“ aus ist; Wahl+Tab erreicht jedes Bedienelement. Der Test M53/M54 geht in WebKit deshalb mit Wahl+Tab (`tab()` in `e2e/fixtures.ts`). Pfeiltasten scrollen in WebKit als Animation von Taste unten bis Taste oben; ein Druck ohne Dauer (Playwright-Standard) geht beim ersten Anschlag verloren, auch auf einer leeren Testseite. Die beiden Pfeiltasten im Kasten „Seiten des Dokuments“ werden deshalb 50 ms gehalten wie von Hand.

@@ -180,6 +180,8 @@ Gemessen am 2026-11-18 auf dem Entwicklungsrechner (Intel Core Ultra 7 155H, lau
 cargo run --release -p kb-index --example measure
 ```
 
+Der Kopf der Ausgabe nennt Datum, Prozessor (Windows über CIM, macOS `sysctl machdep.cpu.brand_string`), Maschine, freien Speicher, die CPU-Last über 5 s und als Fremdlast andere Modellserver (`llama-server`, Ollama) mit ihrem residenten Speicher. macOS (zsh): `cargo run --release --locked -p kb-index --example measure -- 5000,100000 | tee messung-e50-mac.txt`; die Indexe liegen unter `target/kb-index-measure/`.
+
 Texte: die Passagen aus `testdata/embedding-test/` mit angehängter laufender Nummer, Sprache `de`, je zehn Chunks ein Dokument. Vektoren: Dimension 768, aus einem festen Zufallsgenerator, L2-normiert. `add` in Aufrufen zu je 1.000 Einträgen, einschließlich der eigenen Analyse und des Aufräumens nach je 20 Änderungen. Suche: 20 Fragen aus `questions.jsonl` mit Zufallsvektoren, `limit` 10, nach einem Aufwärmlauf.
 
 | Einträge | `add` je 1.000 (Mittel) | langsamster Aufruf | Aufräumen danach | Ordner vor / nach dem Aufräumen |

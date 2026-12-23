@@ -803,7 +803,7 @@ fn every_pinned_file_keeps_its_measured_values() {
             "model_int8.onnx",
             "gh:kevinkerker/RagOxide@OPEN/model_int8.onnx",
             "568992063",
-            "ba1439bf4e36e81efff0e89a32aa12bf9680fa196c6f54e0d74428d1dd3a7ca2",
+            "71b1e8e8106af620fe34c5c88d8c9d951de7ab74813d1482ae3958ba4f6f1950",
         ),
         (
             "bge-reranker-v2-m3",

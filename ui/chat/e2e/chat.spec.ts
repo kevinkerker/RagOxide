@@ -16,6 +16,16 @@ const SLOW_PHASE_MS = 12_000;
 const WIDTHS = { wide: 1440, medium: 960, narrow: 560 } as const;
 type Width = keyof typeof WIDTHS;
 
+/**
+ * Tab (Shift+Tab with `back`) through every control. WebKit on macOS, like Safari and
+ * WKWebView, moves the focus with Tab only between fields and lists unless the system
+ * setting "Keyboard navigation" is on; Option+Tab always reaches every control.
+ */
+async function tab(page: Page, back = false): Promise<void> {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  await page.keyboard.press(`${webkit ? "Alt+" : ""}${back ? "Shift+" : ""}Tab`);
+}
+
 async function shot(page: Page, name: string) {
   if (SCREENSHOT_DIR) {
     await page.screenshot({ path: join(SCREENSHOT_DIR, `chat-${name}.png`), fullPage: true });
@@ -295,11 +305,11 @@ test("narrow window: the input sits in the fixed strip and comes back with its t
   );
 });
 
-test("KC24 nothing loads without a click, a link does not navigate", async ({ page }) => {
+test("KC24 nothing loads without a click, a link does not navigate", async ({ page, baseURL }) => {
   const foreign: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    if (!url.startsWith("http://localhost:5173") && !/^(data|blob):/.test(url)) foreign.push(url);
+    if (!url.startsWith(baseURL!) && !/^(data|blob):/.test(url)) foreign.push(url);
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -384,7 +394,7 @@ test("KC61 keyboard: input, stepper menu, send, markers and sources in reading o
   await page.goto("/");
   await openChat(page, QUESTION);
   await field(page).focus();
-  await page.keyboard.press("Tab");
+  await tab(page);
   await expect(stepper(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitemradio", { name: /Schnell/ })).toBeFocused();
@@ -968,16 +978,51 @@ async function scrollThread(page: Page, by: number | "end", wait = 300) {
     return { x: flow.left + flow.width / 2, y: Math.max(flow.top, bottom - 120) };
   });
   await page.mouse.move(point.x, point.y);
-  await page.mouse.wheel(0, by === "end" ? 100_000 : by);
+  await wheel(page, by === "end" ? 100_000 : by);
   await page.waitForTimeout(wait);
 }
 
-/** Scrolls with a key, the focus in the thread (as on a marker reached with Tab). */
+/**
+ * One wheel event of the user over the thread (the pointer already there). WebKit drops a
+ * wheel event that meets the own scroll of following: its scrolling runs apart from the
+ * page, and the page's scroll wins. Such an event is no movement of the user, so in WebKit
+ * the event goes right after the thread scrolled (following a growth), or after 200 ms of
+ * stillness, not into the next own scroll.
+ */
+async function wheel(page: Page, by: number) {
+  if (page.context().browser()?.browserType().name() === "webkit") {
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          let box = document.querySelector<HTMLElement>("#answer .thread");
+          while (box && !["auto", "scroll"].includes(getComputedStyle(box).overflowY)) {
+            box = box.parentElement;
+          }
+          const timer = setTimeout(done, 200);
+          box?.addEventListener(
+            "scroll",
+            () => {
+              clearTimeout(timer);
+              done();
+            },
+            { once: true },
+          );
+        }),
+    );
+  }
+  await page.mouse.wheel(0, by);
+}
+
+/**
+ * Scrolls with a key, the focus in the thread (as on a marker reached with Tab). The key is
+ * held 50 ms, as a hand holds it: WebKit scrolls with the keys as an animation from key down
+ * to key up, and a press of no length is lost there on the first stroke.
+ */
 async function scrollWithKey(page: Page, key: string) {
   await page.evaluate(() =>
     document.querySelector<HTMLElement>("#answer .turn .marker")?.focus({ preventScroll: true }),
   );
-  await page.keyboard.press(key);
+  await page.keyboard.press(key, { delay: 50 });
   await page.waitForTimeout(400);
 }
 
@@ -1244,7 +1289,10 @@ for (const width of [960, 560]) {
       await scrollThread(page, by);
       for (let i = 1; i < times; i++) {
         await page.waitForTimeout(every);
-        await page.mouse.wheel(0, by);
+        // A dense series (as a touchpad sends it) keeps its pace; one lost event of it
+        // does not matter there.
+        if (every >= 100) await wheel(page, by);
+        else await page.mouse.wheel(0, by);
       }
       await staysUp(`${times} × ${by} px every ${every} ms`);
     }
@@ -1259,13 +1307,13 @@ for (const width of [960, 560]) {
     expect(Date.now() - first, "time between the two steps").toBeLessThan(4000);
     await scrollThread(page, -30);
     await staysUp("two steps of 30 px, 2 s apart");
-    // The arrow key, 40px a press, pressed again and again.
+    // The arrow key, 40px a press, pressed again and again (held as in `scrollWithKey`).
     await backAtEnd();
     await page.evaluate(() =>
       document.querySelector<HTMLElement>("#answer .turn .marker")?.focus({ preventScroll: true }),
     );
     for (let i = 0; i < 3; i++) {
-      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowUp", { delay: 50 });
       await page.waitForTimeout(1000);
     }
     await staysUp("3 × arrow up, 1 s apart");
@@ -1343,7 +1391,7 @@ async function withScrollBars(width: number, run: (page: Page) => Promise<void>)
   });
   try {
     const page = await edge.newPage({ viewport: { width, height: 800 } });
-    await page.goto("http://localhost:5173/");
+    await page.goto(`${test.info().project.use.baseURL}/`);
     await run(page);
   } finally {
     await edge.close();
@@ -1515,7 +1563,7 @@ test("KC78 a very short click on the scroll bar track stops following", async ()
   });
   const page = await edge.newPage({ viewport: { width: 960, height: 800 } });
   try {
-    await page.goto("http://localhost:5173/");
+    await page.goto(`${test.info().project.use.baseURL}/`);
     await openChat(page, "Wie hoch ist das Budget?");
     await streamWith(page, 200, 150);
     await ask(page, "stream: Folgefrage");
@@ -1541,4 +1589,46 @@ test("KC78 a very short click on the scroll bar track stops following", async ()
   } finally {
     await edge.close();
   }
+});
+
+test("KC78 an input that scrolls nothing just after scrollend: the last growth is followed at once", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 960, height: 800 });
+  await page.goto("/");
+  await openChat(page, "Wie hoch ist das Budget?");
+  await streamByHand(page);
+  await ask(page, "stream: Folgefrage");
+  const answer = page.locator("#answer article").nth(1);
+  await page.waitForFunction(() => "__paragraphs" in globalThis);
+  await page.evaluate(() =>
+    (globalThis as unknown as { __paragraphs: (n: number) => void }).__paragraphs(20),
+  );
+  await expect(answer).toContainText("Absatz 20:");
+  await expect.poll(async () => Math.round((await threadEnd(page)).distance)).toBe(0);
+  await page.waitForTimeout(1000);
+  // A small step up (kept), its scrollend, 20 ms later a key that scrolls nothing (as the
+  // wheel at the end or a touchpad's momentum after it), 40 ms later the last growth. The
+  // sequence is dispatched in the page, so that its timing holds in both browsers.
+  await page.evaluate(async () => {
+    let box = document.querySelector<HTMLElement>("#answer .thread");
+    while (box && !["auto", "scroll"].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement;
+    }
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    box!.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+    const scrolled = new Promise((done) => box!.addEventListener("scroll", done, { once: true }));
+    box!.scrollTop -= 10;
+    await scrolled;
+    box!.dispatchEvent(new Event("scrollend"));
+    await pause(20);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await pause(40);
+    (globalThis as unknown as { __paragraphs: (n: number) => void }).__paragraphs(1);
+  });
+  await expect(answer).toContainText("Absatz 21:");
+  await page.waitForTimeout(1500);
+  // Followed with the small step kept (10 px), not only after the 5 s lapse.
+  expect(Math.round((await threadEnd(page)).distance)).toBeLessThanOrEqual(48);
 });
