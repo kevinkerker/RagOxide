@@ -176,12 +176,9 @@ jobs:
       - name: build kb-llm-fake-server
         run: cargo build --package kb-llm --bin kb-llm-fake-server --locked
 
-      # --no-fail-fast: every gap of the platform shows in one run. H46 is left out only
-      # here: on the runner even the idle runtime has tick gaps of 55 to 109 ms (timer of
-      # the virtual machine); open question H46-mac to the owner, see docs/todo.md. The
-      # test itself stays unchanged and runs on Windows and locally on macOS.
+      # --no-fail-fast: every gap of the platform shows in one run.
       - name: cargo test
-        run: cargo test --workspace --locked --no-fail-fast -- --skip h46_the_executor_is_never_blocked
+        run: cargo test --workspace --locked --no-fail-fast
         env:
           RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server
           RAGOXIDE_TEST_PARSE_WORKER: ${{ github.workspace }}/target/debug/kb-parse-worker
