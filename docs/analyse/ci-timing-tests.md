@@ -29,6 +29,7 @@ Stand 2026-12-23. Auftrag: die Tests aus `docs/todo.md` („Flaky Test in der CI
 | --- | --- |
 | kb-models `matryoshka_cuts_and_normalises_again` (und `files_are_loaded_once_when_built`, `a_read_only_folder_works_and_nothing_is_written`) | **Produktbefund.** Unter Last 2/40 rot mit zerstückelten Pfaden in der Meldung von ONNX Runtime, z. B. `…/flakes/targedels/testdata/models/tiny-embedd/model.onnx_data` und `…/kb-models-jIw2UV/Modell Or/model.onnx_data`. Werden zwei Modelle mit externen Gewichten (`model.onnx_data`) gleichzeitig im selben Prozess geladen, vermischt ONNX Runtime (über `ort` 2.0.0-rc.15, `commit_from_file`) die Pfade. Die App kann so beim Laden von Embedder und Reranker zufällig mit `Error::Model` scheitern. Vorschlag: in `kb_models::runtime::load_session` das Erzeugen der Sitzung über eine prozessweite Sperre nacheinander ausführen (Produktänderung, braucht Freigabe). Der Test zeigt den Fehler zu Recht und bleibt unverändert. |
 | kb-mcp `j25_example_ends_with_code_0_when_the_client_closes_both` | Unter Volllast (12 × `yes` und zwei parallele `cargo test --workspace`) 20/20 grün, längste Runde 254 ms bei 1 s Grenze. Die Fehlerart des früheren lokalen Fehlschlags ist nicht überliefert; ohne Reproduktion keine Änderung. Mögliche Ursache: Die Zeit ab dem Schließen enthält den Start des Kindprozesses (Aufbau der Mock-Wissensbasis). Abhilfe wäre, vor dem Schließen auf die Antwort auf `initialize` zu warten. |
+| kb-ingest `h38_five_thousand_files_at_once_are_all_read_slow` | Nicht im Auftrag. Im vollen lokalen Lauf von `cargo test --workspace` einmal 2,12 s bei 2 s Grenze; gemessene Fremdlast 22 %, während andere Sessions parallel kompilierten. Einzeln 103 ms. Gilt ADR 0294; der Messer auf macOS mittelt `top` über Sekunden und kann kurze Spitzen unterschätzen. Nur genannt. |
 | kb-mcp `j04_no_call_blocks_the_executor` | Nicht im Auftrag, in der CI einmal 54,7 ms bei 50 ms (Lauf 51035440634). Gilt ADR 0293. Nur genannt. |
 
 ## Offene Kriterienfragen
@@ -44,6 +45,8 @@ Stand 2026-12-23. Auftrag: die Tests aus `docs/todo.md` („Flaky Test in der CI
 - Die Einträge „Flaky Test in der CI“ und „Weitere zeitabhängige Tests“ in `docs/todo.md` nach dem Merge auf die offenen Punkte oben kürzen.
 
 ## Was nicht geprüft werden konnte
+
+- Der volle lokale Lauf (`cargo test --workspace --locked`) war bis auf H38 (oben) grün: 1035 bestanden. Die 15 roten Socket-Tests von kb-mcp in diesem Lauf kamen vom langen `TMPDIR` des Nachweises (Pfad des Sockets länger als `SUN_LEN`); mit kurzem `TMPDIR` ist kb-mcp vollständig grün.
 
 - Alle Windows-Ursachen (PID-Wiederverwendung, Pipe, Schreibdrosselung, Defender) lassen sich auf dem Mac nicht nachstellen; belegt sind sie nur über Gegenproben am gleichen Mechanismus und über die CI-Läufe dieses Branches.
 - Der künftige macOS-Job (Branch `mac-ci-hub`) lief nicht mit diesem Stand; H46 bleibt dort nach Frage 1 rot.
