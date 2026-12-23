@@ -415,3 +415,89 @@ Nur in einer Kopie der App unter `/tmp/pb-<rand>-copy`, danach gelöscht.
 ### Aufgeräumt
 
 App über die eigene PID beendet, `pgrep` auf App, Wächter und `llama-server` leer (laufende `kb-parse-worker` gehören zum Worktree `b7`, nicht zu dieser Prüfung). DMG ausgehängt, eigenes `HOME`, `TMPDIR` und `/tmp/pb-<rand>*` gelöscht. Im Worktree liegen nur die Bauergebnisse unter `target/` (ignoriert); `git status` war vor dem Bericht sauber.
+
+## Mac-Nacharbeit B12, zweiter Durchgang (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `3797b5c` (gleich `origin/mac-dmg`). Geändert seit dem ersten Durchgang (`54b2873..3797b5c`): `app/bundle/notices.mjs`, `app/bundle/licenses/llama.cpp/` (10 Lizenztexte, neu), `.github/workflows/release-macos.yml`, `README.md`, `app/README.md`, `app/BERICHT.md`. Kein Rust-Code geändert.
+- Prüfort: MacBook Pro M6, macOS 27.2.1, Worktree `RagOxide-wt/b12`.
+- Gesamtergebnis: **FAIL.** Beide FAILs des ersten Durchgangs sind in dem Umfang behoben, in dem sie beschrieben waren: Die zehn Texte aus `vendor/`, `licenses/` und BoringSSL stimmen mit der Quelle überein, die Dateiliste im BERICHT stimmt mit dem Bau überein (O23-mac **PASS**). Bei der eigenen Suche nach weiteren Drittteilen fand ich aber einen größeren, bisher (auch von mir im ersten Durchgang) übersehenen Teil: `libllama-server-impl.dylib` enthält die komplette Web-Oberfläche von llama.cpp (`tools/ui`, SvelteKit-Build, 9,8 MB JavaScript gzip-komprimiert) mit Dutzenden npm-Paketen, deren Lizenztexte in der Hinweisdatei fehlen. Damit bleiben F-O12-mac und O33-mac **FAIL**. Alles andere ist gleich gut wie im ersten Durchgang oder besser.
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `git pull` | „Already up to date“, Kopf `3797b5c` |
+| `rm -rf target/macos-bundle`, dann `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh` | Exit 0, alle Prüfschritte des Skripts bestanden (`checks of the app`, `DMG`, `done`). Archiv neu geladen, App neu kompiliert. DMG 120.888.601 Byte, SHA-256 `cd60c323…6929c0c7f`; Hinweisdatei 1.082.655 Byte, SHA-256 `9baffae7…5c1c81f9c` (= Wert im BERICHT, = `SHA256SUMS`) |
+| `hdiutil attach -nobrowse -readonly -mountpoint <scratchpad>/mnt` | `ULFO`. Inhalt `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (= Repo), `THIRD-PARTY-NOTICES.txt` (= Datei des Baus) |
+| `codesign --verify --deep --strict --verbose=2`, `codesign -dv` | „valid on disk“, „satisfies its Designated Requirement“; App, Worker, Wächter `Signature=adhoc`, `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set` |
+| `spctl -a -vv`, `spctl --assess --type execute` | `rejected` (erwartet, ad hoc, nicht notarisiert, ADR 0302) |
+| `lipo -archs` über alle Mach-O; `otool -L` der drei eigenen Programme; `Info.plist` | 14 × `arm64`; nur `/System` und `/usr/lib`; Version 0.1.0, `LSMinimumSystemVersion` 14.0 |
+| App aus dem gemounteten DMG, `HOME` = `<scratchpad>/home-<rand>`, `TMPDIR` = `/tmp/pb2-<rand>-t`; vorher `pgrep` leer | Protokoll `start, version 0.1.0`, `ready after 204 ms`; `vmmap`: außer System nur die eigene Programmdatei. Beendet nur die eigene PID über `NSRunningApplication…terminate`: `shutdown done after 0 ms`, Prozess weg, `TMPDIR` leer, `.app` unverändert (SHA-256 aller Dateien vorher = nachher), `pgrep` auf App, Wächter, `llama-server` leer |
+| `RAGOXIDE_TEST_APP_BUNDLE=<mnt>/RagOxide.app cargo test -p ragoxide-app --test bundle` | 4 passed |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo clippy -p ragoxide-app --all-targets [--features mock-backend] --locked -- -D warnings` | je Exit 0 |
+| `cargo test -p ragoxide-app --locked` / `--features mock-backend`, `TMPDIR=/tmp/pb2-XXXX/` | Exit 0: 46 passed / 74 passed, 0 failed; `TMPDIR` danach leer |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+| `gh run view 51341030035` | Kopf `3797b5c`, `success` im 1. Versuch: „fmt, clippy, test, deny“ 21:14 min, „ui lint, typecheck, test, build, e2e“ 11:54 min (Windows; `macos-latest` ist B1) |
+| `gh run list --workflow release-macos.yml`, `gh release list` | 404 (Workflow nur im Branch), kein Release: nichts ausgelöst |
+
+### Lizenztexte gegen die Quelle (Stichprobe, frischer Scratchpad-Ordner)
+
+Tag `b12359` von ggml-org/llama.cpp zeigt auf `b1b770d90d94…` (= `llama-server --version`, = Angabe in `notices.mjs`). Dateien per `curl` von `raw.githubusercontent.com/ggml-org/llama.cpp/b12359/…` bzw. `google/boringssl/0.20261105.0/…` (Tag → `5e7f7792f222…`, = Angabe im BERICHT).
+
+| Datei im Repo | Quelle | Ergebnis |
+|---|---|---|
+| `cpp-httplib.LICENSE` | `vendor/cpp-httplib/LICENSE` | `cmp` gleich |
+| `nlohmann-json.LICENSE` | `licenses/LICENSE-jsonhpp` | `cmp` gleich |
+| `xxhash.LICENSE` | `vendor/hash/xxhash/LICENSE` | `cmp` gleich |
+| `sha256.LICENSE` | `vendor/hash/sha256/LICENSE` | `cmp` gleich |
+| `rotate-bits.LICENSE` | `vendor/hash/rotate-bits/LICENSE.md` | `cmp` gleich |
+| `miniaudio.LICENSE`, `stb_image.LICENSE`, `subprocess.LICENSE`, `sha1.LICENSE` | Kopf bzw. Ende von `vendor/miniaudio/miniaudio.h`, `vendor/stb/stb_image.h`, `vendor/sheredom/subprocess.h`, `vendor/hash/sha1/sha1.c` | jede nichtleere Zeile kommt wörtlich im Quelltext vor (u. a. „Copyright 2026 David Reid“, „Copyright (c) 2017 Sean Barrett“) |
+| `boringssl.LICENSE` | `LICENSE` von BoringSSL `0.20261105.0`; Version aus `vendor/cpp-httplib/CMakeLists.txt` (`BORINGSSL_VERSION "0.20261105.0"`) | `cmp` gleich |
+
+Alle zehn Texte stehen vollständig (Python, Teilstring) in der gebauten `THIRD-PARTY-NOTICES.txt`, je mit Überschrift im Abschnitt „llama.cpp“. Die Lizenzdateien des Baums unter `vendor/` und `licenses/` sind damit vollständig abgedeckt (`git/trees/b12359?recursive=1`: nur die fünf genannten Dateien plus die Header-Lizenzen).
+
+### Eigene Suche nach weiteren Drittteilen in `llama-server/`
+
+`nm -C` und `strings -a` über `llama-server` und alle zehn Bibliotheken (Bytes gleich dem Archiv, `cmp` für `libllama-server-impl.dylib`), Suchwörter u. a. httplib, nlohmann, ma_decoder, stbi_, subprocess_, sha1/sha256/XXH, boringssl, EVP_, curl, zlib/inflate, regex, jinja/minja, llguidance, sentencepiece, vulkan, Copyright, MIT License, index.html, svelte, katex:
+
+| Fund | Bewertung |
+|---|---|
+| cpp-httplib, BoringSSL, nlohmann/json, miniaudio, stb_image, subprocess.h, vendor/hash | in der Hinweisdatei (oben) |
+| `dr_*`-Treffer in `libmtmd` | Teil von `miniaudio.h` (eingebettete dr_wav/dr_flac/dr_mp3), durch dessen Text gedeckt; keine eigenen `drwav`/`drmp3`-Symbole |
+| zlib, curl | nur Zeichenketten (`httplib::detail::is_zlib_encoding`, Meldungen); keine `deflate`/`inflate`/`curl_`-Symbole, keine Bindung an `libz`/`libcurl` (`nm -u`, `otool -L`) |
+| regex, jinja, unicode, llguidance | `std::regex` aus libc++ (System), Jinja- und Unicode-Code von llama.cpp selbst (MIT, `LICENSE` des Archivs); llguidance nicht eingebaut („llguidance is not enabled“) |
+| `libggml-metal.1.dylib`: eingebetteter Metal-Quelltext mit „MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng.“ (YaRN) | Hinweis steht selbst in der ausgelieferten Datei; Quelltext gehört zu ggml. Kein FAIL (H26) |
+| **`libllama-server-impl.dylib`: 70 Symbole `asset_0…asset_69` mit gzip-Daten** | **Web-Oberfläche von llama.cpp, nicht in der Hinweisdatei.** Siehe F-O12-mac |
+
+### Kriterien (nur geänderte oder erneut geprüfte)
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O12-mac | **FAIL** | Die im ersten Durchgang fehlenden Texte sind da (oben). Neu gefunden: `libllama-server-impl.dylib` bettet die gebaute Web-Oberfläche aus `tools/ui` des Tags ein (`tools/server/CMakeLists.txt`: `target_link_libraries(… llama-ui …)`, `add_dependencies(… llama-ui-assets)`). Entpackt: `asset_1` = 9.810.310 Byte JavaScript (`_app/immutable/bundle.DG7eroDT.js`), `asset_0` = 608.153 Byte CSS (Tailwind, KaTeX-Schriften), `index.html` („This is a static build of the frontend“), Service-Worker mit workbox, PNG/ICO. `tools/ui/package.json` des Tags nennt 84 Pakete (alle als `devDependencies`, gebündelt von Vite), dazu `src/lib/vendors/{big-integer,decimal.js,nerdamer-prime}`. Im JavaScript nachweisbar u. a.: mermaid (88 Treffer), svelte (102), highlight.js (`hljs` 97), nerdamer (29), big-integer (`bigInt` 28), Dexie (18), KaTeX, DOMPurify, CodeMirror, micromark, pdf.js („Copyright 2024 Mozilla Foundation … Apache License, Version 2.0“), decimal.js („Copyright (c) 2025 Michael Mclaughlin … MIT Licence“), `@modelcontextprotocol`. Reproduktion: `python3 -c "import zlib,sys;d=open(sys.argv[1],'rb').read();i=d.find(b'\x1f\x8b\x08',0x3f6589);open('ui.js','wb').write(zlib.decompressobj(31).decompress(d[i:]))" <app>/Contents/Resources/llama-server/libllama-server-impl.dylib`, dann `grep -c mermaid ui.js` → Treffer; in `THIRD-PARTY-NOTICES.txt`: `grep -c -i` auf katex, mermaid, svelte, dexie, nerdamer, big-integer, dompurify, highlight.js, „Michael Mclaughlin“ → je 0. Dass `kb-llm` den Server mit `--no-webui` startet (`kb-llm/src/server.rs:78`), ändert nichts: Die Bytes werden mitgeliefert. Abhilfe-Vorschläge (Entscheidung beim Bau bzw. Inhaber): (a) Lizenztexte der gebündelten Pakete aus `tools/ui/package-lock.json` des Tags `b12359` erzeugen (z. B. `npm ci` im Scratchpad und Lizenzliste nur der Pakete, die im Bundle landen) und wie bei ONNX Runtime ins Repo legen, dazu die drei `vendors/`; (b) `llama-server` selbst ohne Web-Oberfläche bauen statt das Archiv zu nehmen (ändert F-O7-mac und `models.toml`). |
+| O33-mac | **FAIL** | wie F-O12-mac; sonst unverändert vollständig (Rust-Crates, npm der eigenen UI, ONNX Runtime, docling-pdf-Daten, Literata wie im ersten Durchgang; `notices.mjs` nur ergänzt) |
+| O23-mac | **PASS** | `app/BERICHT.md` enthält jetzt alle 19 Dateien mit Größe und vollem SHA-256. Abgleich mit dem eigenen Bau (`find … -type f`, `shasum -a 256`, `stat -f %z`, im gemounteten DMG): 19 = 19 Pfade, **18 Dateien gleich in Größe und SHA-256**, darunter alle zwölf unter `llama-server/` (elf = `models.toml`, `LICENSE` = Archiv), Hinweisdatei, `Info.plist`, `CodeResources`, Worker und Wächter. Nur `Contents/MacOS/ragoxide` weicht ab (Größe gleich 239.130.064, Hash `8024364b…` im BERICHT, anders im eigenen Bau); der BERICHT sagt das für die App ausdrücklich voraus („ändern sich mit jedem Bau“). Die `app-files.sha256` des eigenen Baus ist gleich der eigenen Liste. Summe 317.103.985 Byte. |
+| O22-mac | **offene Entscheidung des Inhabers** (kein FAIL) | DMG 120.888.601 Byte (120,9 MB, 115,3 MiB), entpackt 317.103.985 Byte (317,1 MB, 302,4 MiB). Angaben im BERICHT jetzt in MB und MiB getrennt und richtig (H22 erledigt). Ob der Zielwert 150 MB für das DMG (erfüllt) oder für die entpackte App (doppelt überschritten) gilt, entscheidet der Inhaber. |
+| F-O11-mac, O43-mac (Workflow, nur gelesen) | **PASS** (Lauf NICHT TESTBAR, nicht ausgelöst) | H21 (a): neuer Schritt „release notes“ schneidet mit `awk` den Abschnitt „Installation unter macOS“ aus `README.md`, bricht ohne „Dennoch öffnen“ ab; lokal nachgestellt: 11 Zeilen, von `## Installation unter macOS` bis vor `## Bauen`, enthält „Dennoch öffnen“. Die Datei geht ins Artefakt und als `--notes-file RELEASE-NOTES.md` in den Entwurf (`download-artifact` legt sie ins Arbeitsverzeichnis, `*.dmg` u. a. liegen dort ebenso). (b) `GH_TOKEN` steht nur noch im Schritt „create draft release“ des Jobs `draft` (`contents: write` nur dort); `build-macos.sh` lädt mit `curl` ohne Token. (c) `cargo-about@0.9.3` fest; Actions weiter per Tag (wie `ci.yml`, H27). Auslöser unverändert nur Tag `v*` und `workflow_dispatch`, nur Entwurf. |
+| O21-mac, O25-mac, O29-mac, O30-mac, O12-mac | **PASS** wie im ersten Durchgang | eigener Bau oben: Inhalt des DMG, 14 × arm64, Bibliotheken, Version, ad-hoc-Signatur, keine ONNX-Runtime-Bibliothek in `vmmap`; keine Änderung an Skript oder Rust-Code |
+| H23 | erledigt | README und Handbuch: „auf den Verweis `Applications` ziehen (der Ordner „Programme“ im Finder)“, passt zum Link im DMG |
+
+### Hinweise (kein FAIL)
+
+- **H25 fiat-crypto in BoringSSL:** BoringSSL baut `third_party/fiat` (Apache-2.0, „Copyright 2015-2020 the fiat-crypto authors“) in libcrypto ein. Der Apache-Text steht über BoringSSL in der Datei, die Copyright-Zeile von fiat nicht. Bei der Ergänzung für F-O12-mac gleich mitnehmen (`third_party/fiat/LICENSE` des Tags `0.20261105.0`).
+- **H26 YaRN-Hinweis in ggml-metal:** Der MIT-Hinweis steht im eingebetteten Shader-Quelltext und wird damit mitgeliefert; optional in den Abschnitt „llama.cpp“ aufnehmen.
+- **H27 Actions per Tag:** `actions/checkout@v5`, `taiki-e/install-action@v2` usw. sind nicht per Commit gepinnt; der Bau-Agent begründet das mit `ci.yml`. Offen, kein Kriterium.
+- **H28 App nicht bitgleich reproduzierbar:** Zwei Bauten desselben Stands ergeben unterschiedliche `ragoxide` (gleiche Größe). Für O23-mac ohne Folge (Liste je Bau als `app-files.sha256`), für spätere Prüfungen heißt es: Der Hash der App im BERICHT ist nur ein Beispiel.
+- H19, H20, H24 aus dem ersten Durchgang bleiben offen (WebKit-Ordner im echten Home, `librdma` schwach gebunden, Quarantäne-Start erst in B14).
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac, Installation in der Umgebung nach F-O13-mac und Start auf macOS 14 (B14).
+- Lauf des Release-Workflows und CI auf `macos-latest` (O41-mac): nach Auftrag nicht ausgelöst bzw. B1.
+- Vollständige Liste der in der Web-Oberfläche von llama.cpp gebündelten npm-Pakete: nur Stichprobe per Zeichenketten; die genaue Liste ergibt sich erst aus dem Bau von `tools/ui`.
+- Sichtprüfung des DMG-Fensters und des Finder-Namens des Verweises (kein sichtbarer Bildschirm).
+
+### Aufgeräumt
+
+App über die eigene PID beendet, `pgrep` leer, DMG ausgehängt (`disk7` ejected). Eigenes `HOME`, `TMPDIR`, `/tmp/pb2-*`, entpacktes Archiv gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber. Die WebKit-Ordner unter dem echten Home (H19) habe ich nicht angefasst.
