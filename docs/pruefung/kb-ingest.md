@@ -1178,3 +1178,113 @@ Keine neuen. Unverändert aus früheren Durchgängen:
 - Kopie und Target der Gegenproben im Scratchpad (zusammen 361 MB) sind gelöscht.
 - Im Temp-Ordner liegen keine `kb-ingest-test-*`.
 - Im Worktree habe ich nur diesen Bericht committet. Ich habe nichts gepusht.
+
+## Mac-Nacharbeit B8 (2026-12-23)
+
+Unabhängige Prüfung (ADR 0011) von Branch `mac-ingest` bei b0b8e77 (848bf8f Anpassung der Abnahme, b0b8e77 Bau), Basis `main` a78b68d mit `kb-core` Fassung 14. Ich habe nichts gebaut und nichts korrigiert. Maßstab: `docs/abnahme-kb-ingest.md` in der Fassung dieses Branches (F9/F9-mac, F13-mac, H06-mac, H42-mac, H43-mac, H44-mac, H49, H50), ADR 0298, 0300, 0313 und 0314 (vorgeschlagen), Tabelle der Folgen in `docs/abnahme-kb-core.md`, Fassung 14. Rechner: MacBook M6, macOS 27.2, APFS, rustc 1.96.0.
+
+### Urteil
+
+**PASS.** Kein FAIL. Ein Kriterium ist teilweise NICHT TESTBAR (echter Platzhalter bei H44-mac). Hinweise siehe unten.
+
+### Anpassung der Abnahme (848bf8f) gegen die Tabelle der Folgen
+
+| Vorgabe der Tabelle (Zeile H, B8) | Umsetzung in 848bf8f | Urteil |
+|---|---|---|
+| H43-mac verweist auf K49-mac (Fassung 14) statt NICHT TESTBAR | Verweis auf K49-mac, ADR 0313 und 0314; der Satz zu NICHT TESTBAR entfällt | PASS |
+| Pakete in Test (1) | „Paket-Ordner mit Dateien darin (je Endung der Liste)“ | PASS |
+| ein überwachter Ordner, der ein Paket ist, in Test (2) | (2) nennt Punkt, `UF_HIDDEN`, Paket und „unter einem Punktordner“ | PASS (weiter als verlangt) |
+| H44-mac verweist auf K54-mac | Verweis auf K54-mac und ADR 0313 | PASS |
+| „Lesen“ nennt Fassung 14 | K49-mac, K54-mac, ADR 0313 und 0314 ergänzt | PASS |
+| H50 nennt `k49_mac_*` | `k49_mac_1` bis `k49_mac_6` aus `kb-core/tests/scope_walk.rs` | PASS |
+| H49 darf Testdateien mit Punkt tragen | Satz zu `MockFiles::dot_names_hidden` ergänzt | PASS |
+
+Die Änderung betrifft nur diese sechs Zeilen und schwächt kein Kriterium ab. Zwei Zusätze gehen über die Tabelle hinaus, schwächen aber nichts:
+- H43-mac verlangt zusätzlich Gegenproben (`.apps`, Datei mit Paket-Endung) und die Abweichung vom Vertrag im README (aus ADR 0314, Folgen).
+- H44-mac nennt eine Grenze: Ein noch nicht geladener Ordner holt beim Auflisten die Namen vom Server. Das ist eine Offenlegung, keine Lockerung, denn der Vertrag regelt „nur online“ nur für Dateien. Den veralteten Satz „Heute erkennt H …“ hat 848bf8f zu Recht gestrichen.
+
+Hinweis B8-1 zum Wortlaut von H43-mac (3): Dort steht jetzt nur noch „meldet sie `Removed`“. H43 (3) verlangt außerdem, dass Datensatz, Chunks und Inhalt entfernt sind. Der Vorsatz „Tests … wie H43“ deckt das ab, und `h43_mac_3_…` prüft es (`content` ist `None`, `hits_of` ist leer). Für den Inhalt ändert sich also nichts, nur der Wortlaut ist kürzer.
+
+### Kriterien
+
+| Kriterium | Urteil | Beleg |
+|---|---|---|
+| F9 (Windows) | PASS | `report_of` bildet dieselben Fälle ab wie der alte Block in `Watches::new` (Rescan-Kennzeichen, Fehler → `Rescan`; `Access` und Meldung ohne Pfad → nichts). In der CI unter Windows sind `f9_lost_events_…` und alle Tests in `watch` grün. |
+| F9-mac | PASS (Ersatzbeleg) | Im Quelltext von `notify` 9.0.0 (`src/fsevent.rs:266-275`, `:1094-1100`) erzeugt `MustScanSubDirs` (auch mit `UserDropped` oder `KernelDropped`) ein `EventKind::Other` mit `Flag::Rescan`. `report_of` macht daraus `Report::Rescan`, `note` setzt dann `rescan`. Die Testhilfe `report_rescan` speist das Ereignis über dieselbe `report_of` ein, während die Meldungen angehalten sind. `f9_lost_events_compare_every_folder_at_once` war dreimal hintereinander grün (je 2,6 s). Gegenproben M6 und M7 (unten) machen die Tests rot. Ein echtes `MustScanSubDirs` lässt sich nicht gezielt auslösen. Der Ersatzbeleg reicht, weil der Weg von `notify` bis H bis auf die Quelle des Ereignisses derselbe ist. |
+| F13-mac | PASS | Am Öffnen und Hashen hat sich nichts geändert. `junction` ist nur eine Abhängigkeit unter `cfg(windows)`. `h48_a_file_being_hashed_can_be_renamed_overwritten_and_deleted` und `h48_the_ingestor_changes_no_file` laufen auf macOS grün. |
+| H06-mac | PASS | `h06_…` prüft auf macOS abschließendes `/`, `/./sub/..`, `/../Ördner/.`, Großschreibung und NFD: genau ein `FolderAvailable` und 2 Ergebnisse. Lokal grün. |
+| H42-mac | PASS | `h42_…` enthält zusätzlich einen Namen mit 200 Zeichen und 227 Byte. Lokal und in der CI grün. |
+| H43-mac (1) | PASS | `h43_mac_1_…` prüft Punktdatei, `.git`, `.DS_Store`, `UF_HIDDEN` an Ordner und Datei, alle 16 Endungen, `PHOTOSLIBRARY`/`Key` und `~$` sowie die Gegenproben `.apps`, `.app.alt` und `app`. Eigene Probe P1 auf APFS, siehe unten. |
+| H43-mac (2) | PASS | `h43_mac_2_…` mit 4 `FolderAvailable`, alle `Indexed`. Eigene Probe P2 mit einer Wurzel, die zugleich Punktordner, Paket und `UF_HIDDEN` ist. |
+| H43-mac (3) | PASS | `h43_mac_3_…` prüft eine Datei und einen Ordner mit `UF_HIDDEN`: `Removed`, Inhalt und Chunks weg, Datei auf der Platte unberührt, ohne Kennzeichen wieder `Indexed`. Mit `watch`: `h43_mac_a_file_made_hidden_leaves_while_watching`. |
+| H43-mac, Gegenproben und README | PASS | Ein Ordner mit `.apps` und eine Datei mit Paket-Endung werden gelesen: `fs::tests::listing_reads_…` (`Datei.app` nicht versteckt), P1 (`Ordner.keynote`, `Ordner.pagesx`, `pages`, `Ende.app.d`). Das README nennt die Liste der 16 Endungen und die Abweichung vom Vertrag (Bundle-Bit, angemeldete Typen, `Projekt.app`). |
+| H43-mac, Kennzeichen am Eintrag selbst | PASS | `DirEntry::metadata` folgt unter Unix keinem Link (lstat). P5: Ein Link `Link.app` auf einen gewöhnlichen Ordner und ein Link `Ordner` auf ein Paket werden beide übergangen. `chflags -h` in der Testhilfe. Kein `unsafe` (`unsafe_code = "deny"` im Workspace). |
+| H44-mac, Entscheidung und Trait-Fälle | PASS | Die SDK-Werte habe ich selbst nachgesehen, unten. `dataless_follows_only_its_flag` prüft das Kennzeichen. Die drei `h44_…` laufen auf macOS über `mark_dataless` und decken neue Datei, `Unchanged`, `Full` gleich und geändert sowie `Failed`/`Queued` ab. Gegenprobe M4 macht alle drei rot. |
+| H44-mac, echter Platzhalter | NICHT TESTBAR (teilweise ersetzt) | iCloud Drive ist angemeldet, aber leer. Echte dataless-Dateien liegen auf dem Rechner nur in File-Provider-Ordnern mit Daten von msquare oder Dritten, dort habe ich H nicht laufen lassen. Im privaten Nextcloud gibt es keine dataless-Datei mit unterstütztem Format. Ersatz: An einer echten dataless-Datei (Nextcloud, File Provider) habe ich mit einem eigenen Programm nur die Metadaten gelesen, wie es `fs.rs` tut (`symlink_metadata(..).st_flags()`). Ergebnis `0x40000060`, also `SF_DATALESS` gesetzt; die Datei war danach weiter `compressed,dataless`, beim Lesen der Metadaten wurde nichts geladen. |
+| H44-mac, README-Grenze | PASS | „Grenze iCloud“ zum Ordner und „Grenze des Tests“ stehen im README. |
+| H49 | PASS | `h49_the_same_sequence_gives_the_same_library_as_the_mock` auf macOS grün, mit der Vorgabe von `dot_names_hidden`. |
+| H50 | PASS | Das README ordnet `k49_mac_1` bis `k49_mac_4` Tests zu. Für `k49_mac_5` (Junction) und `k49_mac_6` (Vorgabe des Mocks) steht dort begründet „keines“. Das ist vertretbar: `k49_mac_5` gibt es auf macOS nicht, und `k49_mac_6` betrifft nur den Mock. Die Gegenproben 42 bis 48 stehen im README. |
+| ADR 0313 | PASS | Punkt oder `UF_HIDDEN`, Pakete übergangen, `system` außerhalb Windows immer `false`, dataless wird nicht geladen. |
+| ADR 0314 | PASS, Hinweis B8-2 | Liste mit 16 Endungen, Vergleich ohne Groß- und Kleinschreibung (`eq_ignore_ascii_case`), nur Ordner, kein neues Crate. Das ADR ist „vorgeschlagen“. Nach der Regel der Abnahme gilt es erst nach Bestätigung durch den Inhaber, und H43-mac baut darauf. |
+| ADR 0298 | PASS | Testdaten in Windows-Form über `fixture_path`. |
+| ADR 0300 | PASS | Die Mac-Fassungen gelten neben Windows, Windows ist unverändert (nächste Zeile). |
+| Windows unverändert | PASS | Am Code nachvollzogen: `hidden_and_system` und `content_online` werten unter Windows dieselben Attribute aus wie vorher. `is_volume_root` liefert unter Windows dasselbe (ohne Namensbestandteil `true`, sonst `false`). `is_not_found` prüft Fehler 3 weiter unter Windows. `report_of` entspricht dem alten Block. Die H44-Tests unter Windows nutzen weiter `attrib ±O`. `clippy -p kb-ingest --all-targets --target x86_64-pc-windows-msvc -D warnings` ist sauber. CI 51353466339 (Kopf b0b8e77, Windows) ist grün, darunter `h43_1/2/3`, die drei `h44_…`, `f9_…` und `only_online_follows_the_three_attributes`. |
+| Testhilfen nicht im ausgelieferten Bau | PASS | `cargo tree -e features -p ragoxide-app` zeigt `kb-ingest` nur mit `feature "default"`, ohne `test-support`. `test-support` wird nur als Dev-Abhängigkeit von `kb-ingest` selbst eingeschaltet. `DATALESS`, `mark_dataless`, `report_rescan` und `reporters` gibt es nur unter `feature = "test-support"`, ohne das Feature ist `marked_dataless` eine Funktion, die immer `false` liefert. |
+| Umfang | PASS | 848bf8f ändert nur `docs/abnahme-kb-ingest.md`, b0b8e77 nur `kb-ingest/`. `Cargo.lock` ist unverändert. |
+
+SDK-Werte selbst nachgesehen in `/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/sys/stat.h`: `UF_HIDDEN 0x00008000` (Zeile 330) und `SF_DATALESS 0x40000000` (Zeile 359). Beide stimmen mit den Konstanten in `fs.rs` überein.
+
+### Eigene Probe auf APFS
+
+Für die Probe habe ich den Branch per `git archive` nach `/tmp/p8-31961` kopiert, außerhalb des Repos. In der Kopie lag eine eigene Testdatei `kb-ingest/tests/probe.rs` mit dem Testgerüst `tests/common`, dazu `TMPDIR=/tmp/p8-31961/t` und ein eigenes Target. Alle sechs Proben sind grün:
+- **P1:** Pakete in gemischter Schreibweise (`Musik.MusicLibrary`, `Code.XcodeProj`, `Lib.FRAMEWORK`, `Treiber.kExT`, `Doc.Rtfd`, `Film.TVLibrary`, `Song.LogicX`, `Work.XCWorkspace`), dazu `.venv`, `.DS_Store`, `.budget.xlsx`, ein Ordner und eine Datei mit `chflags hidden` und ein Paket `Paket.Bundle` tief unter einem sichtbaren Ordner. All das bleibt draußen. Gelesen werden `Ordner.keynote`, `Ordner.pagesx`, `pages`, `Ende.app.d` und `Tabelle.numbers.md`. Die Datei `Brief.pages` bekommt kein Ergebnis, weil ihr Format nicht unterstützt wird.
+- **P2:** Der überwachte Ordner `.Fotos.PhotosLibrary` ist Punktordner, Paket und `UF_HIDDEN` zugleich. Er ergibt `FolderAvailable`, seine Datei wird gelesen. Darin bleiben `Innen.app`, `.cache` und ein `UF_HIDDEN`-Ordner draußen.
+- **P3:** Während `watch` wird `Bericht` in `Bericht.Pages` umbenannt und zurück, ohne `sync`. Die Dateien werden `Removed`, unter dem Paketpfad gibt es kein Ereignis, nach dem Zurückbenennen sind alle drei wieder `Indexed`.
+- **P4:** Während `watch` bekommt ein Ordner `UF_HIDDEN`: Seine Dateien (auch tiefer liegende) verlassen die Bibliothek. Eine Datei, die zu einem Punktnamen umbenannt wird, ebenso. Mit `nohidden` kommen die Dateien zurück.
+- **P5:** Symbolische Links mit Paket-Endung und auf Pakete werden übergangen.
+- **P6:** dataless über die Testhilfe: neue Datei `Failed { Io }` mit „only available online“, nicht gehasht; nach dem Aufheben `Indexed`.
+
+### Eigene Gegenproben (Mutationen in der Kopie, danach zurückgesetzt)
+
+| Nr. | Bruch | Rot |
+|---|---|---|
+| M1 | Paket-Endung auch an Dateien (`is_dir()` entfernt) | nur `fs::tests::listing_reads_…`; durchgängig nicht beobachtbar, weil keine Paket-Endung ein unterstütztes Format ist |
+| M2 | `UF_HIDDEN` nicht ausgewertet | `listing_reads_…`, `h43_mac_1_…`, `h43_mac_3_…`, P1, P2, P4 |
+| M3 | Punktregel aus | `listing_reads_…`, `h43_mac_1_…`, P1, P2, P4 |
+| M4 | Testhilfe für dataless nicht ausgewertet | alle drei `h44_…`, P6 |
+| M5 | Endung mit Groß- und Kleinschreibung verglichen | `package_names_follow_the_list`, `listing_reads_…`, `h43_mac_1_…`, P1, P3 |
+| M6 | `need_rescan()` nicht erkannt | `watch::tests::lost_reports_compare_everything_again` |
+| M7 | `Report::Rescan` in `note` verworfen | `f9_lost_events_compare_every_folder_at_once` |
+
+Hinweis B8-3 (Testlücke, gering): Den Ausdruck `dataless(metadata.st_flags())` in `content_online` prüft kein Test. Entfernt man ihn, bleiben alle Tests grün, weil die Trait-Fälle über die Testhilfe laufen und der Einheitentest nur die reine Funktion `dataless` prüft. Das Kriterium verlangt genau diese Aufteilung, daher ist es kein FAIL. Mein Stat-Beleg an einer echten dataless-Datei (oben) zeigt, dass `st_flags` das Kennzeichen über die std-Schnittstelle liefert. Eine Zeile fehlt dem Beleg damit nicht.
+
+### Prüfläufe
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | sauber |
+| `cargo clippy --workspace --all-targets -- -D warnings` | sauber |
+| `cargo clippy -p kb-ingest --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | sauber |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | sauber |
+| `cargo test --workspace --locked` (`TMPDIR=/tmp/p8-31961/tw`, andere Agenten liefen parallel) | 1097 bestanden, 0 fehlgeschlagen, 4 ignoriert, ohne Wiederholung |
+| `f9_lost_…` und `h43_mac_a_file_made_hidden_…` einzeln, 3× | grün |
+| CI 51353466339 (b0b8e77, Windows) | beide Jobs grün (fmt, clippy, test, deny; UI) |
+
+### Hinweise
+
+- **B8-1:** Wortlaut von H43-mac (3) ist kürzer, inhaltlich ohne Folgen (oben).
+- **B8-2:** ADR 0314 ist „vorgeschlagen“. Die Paketerkennung und damit ein Teil von H43-mac gilt erst mit der Bestätigung durch den Inhaber.
+- **B8-3:** Testlücke beim Lesen von `SF_DATALESS` aus den Metadaten (oben).
+- **B8-4 (Doku, gering):** README und BERICHT nennen keinen Weg zu einem echten Platzhalter. Auf diesem Rechner gibt es dataless-Dateien in File-Provider-Ordnern (Nextcloud, Google Drive). Ein Test mit einem eigenen, unkritischen Ordner eines solchen Dienstes wäre möglich, falls der Inhaber das will.
+
+### Nicht geprüft
+
+- **H44-mac mit H über einer echten dataless-Datei:** nicht geprüft, Gründe oben.
+- **Echtes FSEvents-`MustScanSubDirs`:** lässt sich nicht gezielt auslösen.
+- **Gegenproben unter Windows:** keine, Windows ist nur über die CI geprüft.
+- **`cargo deny` lokal:** nicht gelaufen, in der CI grün.
+
+### Aufräumen
+
+- `/tmp/p8-31961` (Kopie, Target, Temp-Ordner der Tests) ist gelöscht.
+- Im Worktree habe ich nur diesen Bericht committet.
