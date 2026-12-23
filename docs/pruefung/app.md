@@ -931,7 +931,7 @@ Zählung im DMG: `Georgia Institute` 2, `Maratyszcza` 1, `Hoehrmann` 3, `Loitsch
 | O33-mac | **PASS** | wie F-O12-mac; Hinweisdatei bytegleich mit dem BERICHT |
 | F-F12-mac | **PASS** (echte Läufe NICHT TESTBAR) | unverändert seit dem fünften Durchgang (`llama-server` gleich, Rust-Code unverändert) |
 | F40-mac | **PASS** | unverändert seit dem fünften Durchgang |
-| O43-mac | **PASS** | unverändert; `app/README.md` nur ein Wort geändert (Verweis auf das Skript) |
+| O43-mac | **PASS** | `app/README.md` Punkt 4 nennt die neuen Teile (FP16, Teile in nlohmann/json und miniaudio, IJG) und das Skript; die Aussage „alle übersetzten Dateien und Header“ gilt bis auf H42 |
 | O21/22/25/29/30-mac | **PASS** | DMG 114.658.558 Byte < 150 MB; Signatur ad hoc gültig; `spctl` `rejected` wie erwartet; Start aus dem DMG mit eigenem `HOME`/`TMPDIR` |
 | O41-mac | **PASS** für CI, Release **NICHT TESTBAR** | CI 51394111332 auf `d82eacb` grün; Release nicht ausgelöst |
 | ADR 0315 | **PASS** | Bau, Schalter, Quelle, Pfadfreiheit, Hinweise |
