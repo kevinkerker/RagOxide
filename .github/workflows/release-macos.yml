@@ -1,0 +1,92 @@
+name: Release macOS
+
+# The DMG for macOS on Apple silicon (ADR 0302, F-O11-mac). Runs only on a tag v* and on
+# demand, never on an ordinary push. Leaves DMG, checksums and notices file as artifact;
+# on a tag it creates at most a draft release, which the owner publishes by hand.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  dmg:
+    name: build DMG (arm64, ad hoc)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # The build of the index library generates code with protoc (ADR 0129).
+      - name: Install protoc and cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: protoc,cargo-about@0.9.3
+
+      # Version from "packageManager" in ui/package.json.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      # llama-server is built from source with CMake and Ninja (ADR 0315).
+      - name: Install Ninja
+        run: brew list ninja > /dev/null 2>&1 || brew install ninja
+
+      # Builds llama-server from the pinned source of models.toml (F-O7-mac, ADR 0315),
+      # builds worker, watchdog and app in separate cargo calls (ADR 0312), signs ad hoc,
+      # checks architecture, libraries and signature, and writes the DMG.
+      - name: build
+        run: app/bundle/build-macos.sh
+
+      # Notes of the draft: the section on installation and Gatekeeper from README.md
+      # (ADR 0302, O43-mac).
+      - name: release notes
+        run: >
+          awk '/^## Installation unter macOS/ {on = 1} on && /^## / && !/^## Installation/ {exit}
+          on {print}' README.md > target/macos-bundle/RELEASE-NOTES.md &&
+          grep -q "Dennoch öffnen" target/macos-bundle/RELEASE-NOTES.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ragoxide-macos-arm64
+          path: |
+            target/macos-bundle/*.dmg
+            target/macos-bundle/SHA256SUMS
+            target/macos-bundle/THIRD-PARTY-NOTICES.txt
+            target/macos-bundle/app-files.sha256
+            target/macos-bundle/RELEASE-NOTES.md
+          if-no-files-found: error
+
+  draft:
+    name: draft release
+    needs: dmg
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ragoxide-macos-arm64
+
+      # Only a draft, with the notes on Gatekeeper; the owner publishes it.
+      - name: create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft
+          --title "RagOxide $GITHUB_REF_NAME" --notes-file RELEASE-NOTES.md
+          *.dmg SHA256SUMS THIRD-PARTY-NOTICES.txt

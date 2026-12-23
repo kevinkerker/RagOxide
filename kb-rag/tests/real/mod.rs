@@ -241,10 +241,22 @@ fn server_program(manifest: &ModelManifest, dir: &Path) -> std::result::Result<P
 }
 
 /// Checks the server files that `models.toml` lists inside the archive of this
-/// platform's runtime (`kb_llm::server_runtime_for_target`).
+/// platform's runtime (`kb_llm::server_runtime_for_target`); on macOS the program of
+/// the own build (ADR 0315) has no checksum: it has to be there and `--version` has to
+/// name build and commit of `models.toml`.
 fn verify_server(manifest: &ModelManifest, dir: &Path) -> std::result::Result<(), String> {
     let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
-    server_program(manifest, dir)?;
+    let program = server_program(manifest, dir)?;
+    if !program.is_file() {
+        return Err(format!(
+            "{} cannot be read: no file ({SERVER_VAR} must name the folder of llama-server)",
+            program.display()
+        ));
+    }
+    let listed = kb_llm::server_file(runtime, std::env::consts::OS).ok_or("no llama-server")?;
+    if listed.sha256.is_none() {
+        check_build(&program, runtime)?;
+    }
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
             .sha256
@@ -258,6 +270,39 @@ fn verify_server(manifest: &ModelManifest, dir: &Path) -> std::result::Result<()
         })?;
     }
     Ok(())
+}
+
+/// The version line an own build of `runtime` prints (`llama-server --version`):
+/// `build <n>, commit <first 9 digits>` from the version (`b<n>`) and the commit at the
+/// end of `source` (ADR 0315).
+fn expected_build(runtime: &kb_core::RuntimeEntry) -> String {
+    let build = runtime
+        .version
+        .as_deref()
+        .unwrap_or_default()
+        .trim_start_matches('b');
+    let commit = runtime.source.rsplit('/').next().unwrap_or_default();
+    format!("build {build}, commit {}", &commit[..commit.len().min(9)])
+}
+
+/// Runs `program --version` and checks it names the build of `runtime`.
+fn check_build(program: &Path, runtime: &kb_core::RuntimeEntry) -> std::result::Result<(), String> {
+    let output = std::process::Command::new(program)
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("{} cannot be started: {e}", program.display()))?;
+    let text = String::from_utf8_lossy(&output.stderr).into_owned()
+        + &String::from_utf8_lossy(&output.stdout);
+    let expected = expected_build(runtime);
+    if output.status.success() && text.contains(&expected) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not the build of models.toml: expected \"{expected}\", got \"{}\"",
+            program.display(),
+            text.trim()
+        ))
+    }
 }
 
 /// The watchdog `kb-llm-watchdog` that cargo builds next to the test or example

@@ -46,8 +46,12 @@ jobs:
             echo "kb-core/mock is active in the real app"; exit 1
           fi
           # Only the parse worker converts: no docling.rs in the app (ADR 0312, O12).
-          if cargo tree --package ragoxide-app --edges normal --invert docling-pdf > /dev/null 2>&1; then
+          # Any other failure of cargo tree is an error, not "not linked" (H11).
+          if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
             echo "docling-pdf is linked into the app"; exit 1
+          fi
+          if ! grep -q "did not match any packages" <<<"$out"; then
+            echo "cargo tree failed: $out"; exit 1
           fi
 
       # Stand-in for llama-server in the tests of app/ (F-O14).
@@ -76,6 +80,26 @@ jobs:
 
       - name: cargo deny
         run: cargo deny check
+
+  llama-server-macos:
+    # The own build of llama-server for the macOS package (ADR 0315): pinned source,
+    # Metal, no web interface, no TLS; the script checks all of that. Runs next to the
+    # other jobs; the build folder is cached per script and models.toml.
+    name: llama-server for macOS (own build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/cache@v4
+        with:
+          path: target/llama-server-build
+          key: llama-server-${{ hashFiles('app/bundle/build-llama-server.sh', 'models.toml') }}
+
+      - name: Install Ninja
+        run: brew list ninja > /dev/null 2>&1 || brew install ninja
+
+      - name: build and check
+        run: app/bundle/build-llama-server.sh "$RUNNER_TEMP/llama-server"
 
   ui:
     name: ui lint, typecheck, test, build, e2e

@@ -124,13 +124,15 @@ pub fn verify_file(path: &Path, expected: &str) -> Result<(), String> {
     }
 }
 
-/// Checks the files of the server release that `models.toml` lists inside the archive of
-/// the platform's runtime (F40, F40-mac).
+/// Checks the files of the server that `models.toml` lists for the platform's runtime
+/// (F40, F40-mac): on Windows every file of the release archive against its SHA-256; on
+/// macOS the program of the own build (ADR 0315), which has no checksum: that it is there
+/// and that `--version` names build and commit of `models.toml`.
 pub fn verify_server(manifest: &ModelManifest, env: &RealEnv) -> Result<(), String> {
     let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
-    if kb_llm::server_file(runtime, std::env::consts::OS).is_none() {
+    let Some(program) = kb_llm::server_file(runtime, std::env::consts::OS) else {
         return Err(format!("runtime {} lists no llama-server", runtime.id));
-    }
+    };
     let mut checked = 0;
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
@@ -140,10 +142,50 @@ pub fn verify_server(manifest: &ModelManifest, env: &RealEnv) -> Result<(), Stri
         verify_file(&relative(&env.server_dir, &file.path), expected)?;
         checked += 1;
     }
-    if checked < 3 {
+    if program.archive.is_some() && checked < 3 {
         return Err(format!("only {checked} server files listed in models.toml"));
     }
+    let path = relative(&env.server_dir, &program.path);
+    if !path.is_file() {
+        return Err(format!("{} cannot be read: no file", path.display()));
+    }
+    if program.sha256.is_none() {
+        check_build(&path, runtime)?;
+    }
     Ok(())
+}
+
+/// The version line an own build of `runtime` prints (`llama-server --version`):
+/// `build <n>, commit <first 9 digits>` from the version (`b<n>`) and the commit at the
+/// end of `source` (ADR 0315).
+fn expected_build(runtime: &kb_core::RuntimeEntry) -> String {
+    let build = runtime
+        .version
+        .as_deref()
+        .unwrap_or_default()
+        .trim_start_matches('b');
+    let commit = runtime.source.rsplit('/').next().unwrap_or_default();
+    format!("build {build}, commit {}", &commit[..commit.len().min(9)])
+}
+
+/// Runs `program --version` and checks it names the build of `runtime`.
+fn check_build(program: &Path, runtime: &kb_core::RuntimeEntry) -> Result<(), String> {
+    let output = std::process::Command::new(program)
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("{} cannot be started: {e}", program.display()))?;
+    let text = String::from_utf8_lossy(&output.stderr).into_owned()
+        + &String::from_utf8_lossy(&output.stdout);
+    let expected = expected_build(runtime);
+    if output.status.success() && text.contains(&expected) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not the build of models.toml: expected \"{expected}\", got \"{}\"",
+            program.display(),
+            text.trim()
+        ))
+    }
 }
 
 /// `folder` joined with a manifest path whose parts are separated by `/`.
