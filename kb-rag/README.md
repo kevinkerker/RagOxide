@@ -164,13 +164,32 @@ Der Vergleichstest `tests/mock_comparison.rs` prüft die neun Abläufe aus I42 F
 - **In der CI:** nur die Mocks aus `kb-core` mit `Gate`, `GatedEmbedder` und `GatedGenerator` und eigene Testdoubles in `tests/common/mod.rs`. `ScriptedGenerator` bietet: Tokenzahl je Text, Kontextgrenze mit `Err(InvalidInput)` wie F, Zählen gleichzeitiger Aufrufe, wählbaren Fortschritt beim Lesen, Echo oder festen Text beim Umformulieren, Fehler an jeder Stelle und einen Strom, der hängt und den Abbruch übergeht. Dazu kommen ein aufzeichnender, ein hängender und ein scheiternder Index, ein scheiternder Embedder und Reranker mit falscher Zahl, ungültigen Scores, Fehler oder Hängen.
 - **Mit echten Modellen** (nur lokal, nie in der CI): `kb-models` und `kb-llm` stehen nur unter `[dev-dependencies]`. Die Tests in `tests/real_models.rs` und das Messprogramm `examples/measure.rs` lesen zwei Variablen:
   - `RAGOXIDE_TEST_APP_MODELS_DIR`: Aufbau `<id>/<path>` mit `embeddinggemma-2`, `bge-reranker-v2-m3`, `gemma-4-e2b` samt Drafter. Wahlweise kommen `gte-multilingual-reranker-base`, `gemma-4-e4b` und `gemma-4-12b` dazu.
-  - `RAGOXIDE_TEST_LLAMA_SERVER_DIR`: das entpackte `llama-b12359-bin-win-cpu-x64.zip`.
+  - `RAGOXIDE_TEST_LLAMA_SERVER_DIR`: der Ordner, in den das Archiv von `llama-server` für die Plattform entpackt ist (F-I12-mac). Welches das ist, wählt `kb_llm::server_runtime_for_target` aus `models.toml` (ADR 0304): unter macOS (Apple Silicon) `llama-b12359-bin-macos-arm64.tar.gz` mit Metal, der Server liegt dann in `llama-b12359/llama-server` (ohne `.exe`); unter Windows `llama-b12359-bin-win-cpu-x64.zip` mit `llama-server.exe`.
 
-  Vor der Nutzung prüfen sie die SHA-256 gegen `models.toml` und scheitern bei einer falschen Datei. Fehlt eine Variable, melden sie „übersprungen“ mit ihrem Namen und bestehen. Fehlt ein wahlweises Modell, fällt nur dessen Teil weg. Nach jedem Lauf läuft kein `llama-server` mehr.
+  Vor der Nutzung prüfen sie die SHA-256 der Dateien, die `models.toml` im Archiv der Plattform führt, und der Modelle (`shasum` unter macOS, `certutil` unter Windows) und scheitern bei einer falschen Datei mit ihrem Pfad und dem Hinweis, welches Archiv die Variable nennen muss. Fehlt eine Variable, melden sie „übersprungen“ mit ihrem Namen und bestehen. Fehlt ein wahlweises Modell, fällt nur dessen Teil weg.
+
+  Außerhalb von Windows läuft der Server wie in der App unter dem Wächter `kb-llm-watchdog` (ADR 0303). Testhilfe und Messprogramm suchen ihn neben sich im Build-Ordner (`target/debug` bzw. `target/release`); fehlt er, scheitern sie mit dem Befehl, der ihn baut. `cargo test --workspace` baut ihn mit.
+
+  Nach jedem Lauf läuft kein `llama-server` dieses Laufs mehr. Gezählt werden nur eigene: `llama-server` und `kb-llm-watchdog` unterhalb des Test- bzw. Messprozesses und jeder Prozess, dessen Programm der Server aus `RAGOXIDE_TEST_LLAMA_SERVER_DIR` ist (auch wenn sein Wächter weg ist). Ein anderer `llama-server` auf dem Rechner, etwa aus Homebrew oder als Dienst des Benutzers, zählt nicht und wird nicht angefasst. Die Prozessliste kommt aus `ps` (macOS) bzw. `Win32_Process` (Windows). `tests/server_processes.rs` belegt die Regel, auch mit echten Ersatzprozessen namens `llama-server` als Kind und als fremder Prozess (macOS, Windows).
+
+macOS (zsh), Messort nach ADR 0300 (MacBook Pro M6, 32 GB):
 
 ```text
-cargo test -p kb-rag                                   # CI-Teil
-cargo test -p kb-rag --test real_models -- --nocapture # mit gesetzten Variablen
+export RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>/app-models
+export RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>/llama-mac     # darin llama-b12359/llama-server
+cargo test -p kb-rag                                          # CI-Teil
+cargo build -p kb-llm --bin kb-llm-watchdog
+cargo test -p kb-rag --test real_models -- --nocapture
+cargo build --release -p kb-llm --bin kb-llm-watchdog
+cargo run -p kb-rag --release --example measure-rag -- [threads=8] [fragen=52]
+```
+
+Windows (cmd), ohne Wächter:
+
+```text
+set RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>\app-models
+set RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>\llama-bin
+cargo test -p kb-rag --test real_models -- --nocapture
 cargo run -p kb-rag --release --example measure-rag -- [threads=8] [fragen=52]
 ```
 
@@ -178,14 +197,14 @@ cargo run -p kb-rag --release --example measure-rag -- [threads=8] [fragen=52]
 
 In I wird der Stand mit den Startwerten aus `PipelineConfig` gemessen, an einem kleinen Index aus drei Dokumenten: den 52 Fragen und 357 Passagen des Embedding-Tests aus `kb-index/testdata/embedding-test/`. Der Index ist `MockIndex` mit `vector_weight` 0,5 und den gespeicherten Vektoren. Der Mock fusioniert mit k = 60 und ohne Stammformen, die App mit k = 5 und deutscher Analyse; die Zahlen sind deshalb nicht die der App.
 
-- **Messprogramm:** `examples/measure.rs` gibt Markdown aus.
+- **Messprogramm:** `examples/measure.rs` gibt Markdown aus. Der Kopf nennt Prozessor (unter macOS `sysctl -n machdep.cpu.brand_string`), Maschine mit Arbeitsspeicher (`hw.model`, `hw.memsize`), System, Datum, Last und die Zahl anderer `llama-server` auf dem Rechner (Fremdlast). Nach den Antworten steht, mit welchen Schichten auf der GPU der laufende Server gestartet ist, gelesen aus seiner Befehlszeile (`-ngl`, `-ngld`; unter macOS `all`, alle Schichten über Metal, ADR 0301; unter Windows `0`, nur CPU).
   - Trefferquote (Belegstelle unter `Sources`, auf Platz 1, unter den ersten fünf) je 5, 10 und 20 Kandidaten (ADR 0200), je für `bge-reranker-v2-m3`, `gte-multilingual-reranker-base` und ohne Reranker.
   - Verteilung der Scores der richtigen und der besten falschen Stelle, mit Vorschlägen für `min_relevance` und `min_similarity`.
   - Zitatgenauigkeit und Zeiten nach I45.
 - **Nicht in I gemessen:** der Anteil der Zitate auf einer Belegstelle (Zielwert 95 %, ADR 0237) und der Fragenkatalog `corpus/questions.toml`, der Parser, Chunker und Index braucht. Den Katalog misst Paket N in Phase 2 mit `kb-eval` über die ganze Kette gegen die Zielwerte (richtige Fundstelle unter den ersten zehn bei mindestens 90 %, Zitate auf einer Belegstelle mindestens 95 %; ADR 0007, ADR 0237).
 - **Einstellen in Phase 2:** Chunk-Größe, Gewicht und Konstante der Fusion, `rerank_candidates`, `max_sources`, `prompt_token_budget`, `min_relevance` je Modell, `min_similarity`, den Prompt, die Temperatur und die Reserve von 128 Token (ADR 0081 bis 0083, ADR 0132, ADR 0183, ADR 0195, ADR 0197, ADR 0204).
-- **Stand:** Messwerte mit echten Modellen fehlen noch (offen, nur auf dem Windows-Rechner mit den Ordnern aus F-I12 messbar; `BERICHT.md`).
-- **Zielwerte für Tor 3:** Quellenliste nach höchstens 10 s, erstes Wort nach höchstens 60 s. Sie gelten auf dem Referenzgerät in Phase 2 (ADR 0078, ADR 0083).
+- **Stand:** Messwerte mit echten Modellen fehlen noch. Messort ist nach ADR 0300 das MacBook Pro M6 mit 32 GB und Metal (ADR 0301, I45-mac); gemessen wird gesammelt in B17 (`docs/mac-release-plan.md`).
+- **Zielwerte für Tor 3:** Quellenliste nach höchstens 10 s, erstes Wort nach höchstens 60 s (ADR 0078, ADR 0083). Für das Mac-Release gelten sie auf dem M6 (I45-mac).
 
 ## Abhängigkeiten
 
@@ -197,6 +216,7 @@ In I wird der Stand mit den Startwerten aus `PipelineConfig` gemessen, an einem 
 | `tokio` `=1.54.1` | dev | Laufzeiten der Tests, Zeitgeber, `RuntimeMetrics` | MIT |
 | `kb-models`, `kb-llm` | dev | echte Modelle (ADR 0202) | FSL-1.1-ALv2 (Workspace) |
 | `serde_json` (Workspace) | dev | Fragen und Passagen des Embedding-Tests | MIT OR Apache-2.0 |
+| `tempfile` `=3.27.0` | dev | eigene temporäre Ordner für die Ersatzprozesse der Prozessprüfung | MIT OR Apache-2.0 |
 
 Die Bibliothek startet keine eigene Laufzeit und keinen Task, hält keine Sperre über ein `await` und enthält kein `unsafe`.
 
@@ -207,4 +227,4 @@ Die Bibliothek startet keine eigene Laufzeit und keinen Task, hält keine Sperre
 - **Zählaufrufe:** Bis zu acht Aufrufe von `count_tokens` für das Budget, beim Kürzen bis zu 20 weitere, in Fall B einer je Turn und einer für die Frage. Jeder ist ein Weg zum Server.
 - **Nachlauf nach einem Abbruch:** Die nächste Frage wartet im Backend unter `ReadingSources`, nicht in `Waiting` (ADR 0171).
 - **Ein Chat, eine Frage:** Zwei gleichzeitige Fragen im selben Chat verlieren in der Fassade einen Turn; das sichert die Oberfläche.
-- **macOS:** nicht im Umfang des Produkts. Die Tests laufen nach ADR 0298 auch auf dem Mac.
+- **Plattformen:** macOS zuerst bis zum Release, Windows danach (ADR 0300). Die Bibliothek hat nichts Plattformabhängiges; nur die Testhilfe mit echten Modellen wählt Archiv, Wächter und Prozessliste je Plattform.

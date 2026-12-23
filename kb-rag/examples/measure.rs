@@ -10,7 +10,10 @@
 //!   `rel` passage and of answers with at least one citation (Fast).
 //! - I45: time to `Sources` (embedding, search, reranking) with 5, 10 and 20 candidates
 //!   per reranker, number and duration of the counting calls, time to the first `Delta`
-//!   and to `Done`, with eight full sources; processor, date and load.
+//!   and to `Done`, with eight full sources; processor, machine with memory, date,
+//!   load, other `llama-server` processes on the machine and the layers on the GPU as
+//!   the running server got them (`-ngl`, `-ngld`; `all` with Metal on macOS, `0` on
+//!   Windows; ADR 0301).
 //!
 //! The index is a `MockIndex` with `vector_weight` 0.5 (fusion constant 60, no
 //! stemming): the numbers are not those of the app's index. Needs the folders of F-I12
@@ -19,8 +22,12 @@
 //! ends. Run it with a warm file cache and nothing else heavy on the machine:
 //!
 //! ```text
+//! cargo build --release -p kb-llm --bin kb-llm-watchdog   # outside Windows
 //! cargo run --release -p kb-rag --example measure-rag -- [threads] [answered questions]
 //! ```
+//!
+//! Outside Windows the server runs under the watchdog of `kb-llm` as in the app
+//! (ADR 0303); the program finds it next to itself in the build folder.
 
 #[path = "../tests/real/mod.rs"]
 mod real;
@@ -416,6 +423,24 @@ async fn times(setup: &Setup) {
     }
 }
 
+/// The layers on the GPU as the running server got them: `-ngl` and `-ngld` from its
+/// command line (on macOS that of the watchdog, which holds the server's switches).
+fn gpu_layers(llama: &kb_llm::LlamaGenerator) {
+    let Some(pid) = llama.server_pid() else {
+        println!("\n- GPU-Schichten: kein Server geladen");
+        return;
+    };
+    let line = command_line(pid);
+    let model = switch_value(&line, "-ngl").unwrap_or("–");
+    let drafter = switch_value(&line, "-ngld").unwrap_or("–");
+    let note = match model {
+        "all" => "alle Schichten auf der GPU über Metal",
+        "0" => "nur CPU",
+        _ => "Schichten teilweise auf der GPU",
+    };
+    println!("\n- GPU-Schichten des Servers: `-ngl {model}`, `-ngld {drafter}` ({note})");
+}
+
 #[tokio::main(flavor = "multi_thread")]
 async fn main() {
     let mut args = std::env::args().skip(1);
@@ -427,8 +452,18 @@ async fn main() {
     };
     println!("# Messprotokoll kb-rag\n");
     println!("- Prozessor: {}", processor());
+    println!("- Maschine: {}", machine());
+    println!(
+        "- System: {} {}",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
     println!("- Datum: {}", today());
     println!("- Last vor dem Lauf: {}", system_load());
+    println!(
+        "- Andere llama-server auf dem Rechner (nicht aus diesem Lauf): {}",
+        foreign_servers()
+    );
     println!("- Threads: {threads}");
 
     {
@@ -447,9 +482,10 @@ async fn main() {
             rerankers.push((FALLBACK_RERANKER_ID, Some(timed(FALLBACK_RERANKER_ID))));
         }
         rerankers.push(("ohne Reranker", None));
-        let generator = Arc::new(RecordingGenerator::new(Arc::new(
-            env.generator(CONTEXT, threads),
-        )));
+        let llama = Arc::new(env.generator(CONTEXT, threads));
+        let generator = Arc::new(RecordingGenerator::new(
+            Arc::clone(&llama) as Arc<dyn Generator>
+        ));
         let setup = Setup {
             threads,
             embedder,
@@ -459,9 +495,10 @@ async fn main() {
         let index = passage_index(setup.embedder.space());
         retrieval(&setup, &index).await;
         citations(&setup, &index, answered).await;
+        gpu_layers(&llama);
         times(&setup).await;
         println!("\n- Last nach dem Lauf: {}", system_load());
     }
     assert_no_server_left();
-    println!("- Kein llama-server läuft mehr.");
+    println!("- Kein llama-server dieses Laufs läuft mehr.");
 }

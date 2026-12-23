@@ -137,3 +137,62 @@ Jede Probe: eine Stelle in `kb-rag/src/` per `perl` geändert, `cargo test -p kb
 - Windows lokal: nur über den CI-Lauf 51024268140.
 - Die Gegenproben 1 bis 34 des BERICHTS habe ich nicht wiederholt. Meine eigenen P01 bis P16 decken die zentralen Regeln unabhängig davon ab.
 - Ob ein Zitat die Aussage belegt, und der Fragenkatalog: gehören zu Paket N und Phase 2 (ADR 0202, ADR 0237).
+
+## Mac-Nacharbeit B11 (2026-12-23)
+
+Prüfer unabhängig vom Bau (ADR 0011), nichts korrigiert. Branch `mac-rag` bei `eddfa1d` gegen `origin/main` (`git diff origin/main...origin/mac-rag`). Grundlage: F-I12-mac, I45-mac, I48-mac in `docs/abnahme-kb-rag.md`, ADR 0300, 0301, 0303, 0304, Hinweise H2 und H3 oben.
+
+**Urteil: PASS** für den Code-Teil. Messungen mit echten Modellen gehören zu B17 und sind NICHT TESTBAR.
+
+### Umfang des Diffs
+
+Geändert sind nur `kb-rag/tests/real/mod.rs`, `kb-rag/tests/real_models.rs`, neu `kb-rag/tests/server_processes.rs`, `kb-rag/examples/measure.rs`, README, BERICHT, `kb-rag/Cargo.toml` (`tempfile =3.27.0` unter `[dev-dependencies]`) und `Cargo.lock` (nur die Abhängigkeitsliste von `kb-rag`, kein neues Paket). Unter `kb-rag/src/` und in anderen Paketen keine Änderung: Die Bibliothek ist unverändert. Keine Werkzeug- oder Benutzerpfade im Diff.
+
+### Kriterien
+
+| Nr. | Gegenstand | Urteil | Beleg |
+|---|---|---|---|
+| F-I12-mac | Archiv der Plattform, Prüfsummen | PASS (Code), Lauf mit echtem Archiv NICHT TESTBAR | Auswahl wie in `kb-llm/tests/common/real.rs`: Laufzeit über `kb_llm::server_runtime_for_target`, Programm über `kb_llm::server_file(runtime, OS)`, kein eigenes Namensmuster. `verify_server` prüft die SHA-256 jeder Datei mit `archive` der gewählten Laufzeit. Eigene Läufe von `measure-rag`: leerer Ordner → „…/llama-b12359/llama-server cannot be read: no file (RAGOXIDE_TEST_LLAMA_SERVER_DIR must name the folder the archive llama-b12359-bin-macos-arm64.tar.gz is unpacked into)“; falsche Datei an der Stelle → „… does not match models.toml: SHA-256 e0d2…, expected 6859…“ mit demselben Hinweis; Ordner im Windows-Aufbau (`llama-server.exe`) → wird nicht akzeptiert, Meldung nennt das macOS-Programm. Das entpackte macOS-Archiv und die Modelle liegen nicht vor. |
+| H2 (a) | Windows-Archiv und `llama-server.exe` | erledigt | siehe F-I12-mac. |
+| ADR 0303 | Wächter | PASS | `RealEnv::get` sucht außerhalb von Windows `kb-llm-watchdog` neben dem Programm, `generator()` setzt `config.watchdog`. Eigene Probe: `measure-rag` mit gesetzten Variablen ohne gebauten Release-Wächter → klare Meldung mit Baubefehl („kb-llm-watchdog not found next to …/measure-rag; build it first with `cargo build -p kb-llm --bin kb-llm-watchdog` (add --release …)“). |
+| H2 (b) | nur eigene Server zählen | PASS | siehe eigene Gegenproben unten. |
+| I45-mac | Messprotokoll unter macOS | PASS für die Kopfzeilen und `-ngl`, Messwerte NICHT TESTBAR (B17) | Kopf: Prozessor (`machdep.cpu.brand_string`), Maschine mit RAM (`hw.model`, `hw.memsize`), System, Datum, Last, Zahl fremder `llama-server`. Nach den Antworten `-ngl`/`-ngld` aus der Befehlszeile des laufenden Prozesses (unter macOS der Wächter, der den Server mit seinen Schaltern startet, `kb-llm/src/server.rs:409-420`). `the_machine_line_names_model_and_memory` und `the_switch_value_comes_from_the_command_line` grün. Mit echtem Server nicht gelaufen. |
+| I48-mac | CI auf `macos-latest` | NICHT TESTBAR | `.github/workflows/ci.yml` hat nur `windows-latest`; der Job auf `macos-latest` kommt mit B1 (`docs/mac-release-plan.md`). Lokal auf dem M6 alles grün (unten). |
+| I48 | lokale Läufe und CI | PASS (ohne Variablen) | siehe „Eigene Läufe“; Lauf mit Variablen NICHT TESTBAR (B17). |
+| H3 | Messort | PASS mit Hinweis H6 | README und BERICHT nennen den M6 mit 32 GB und Metal (ADR 0300, 0301) als Messort, macOS nicht mehr „außer Umfang“. |
+
+### Eigene Gegenproben zur Prozessprüfung
+
+Ersatzprozesse: Verweis `llama-server` → `/bin/sleep` in Ordnern mit Leerzeichen im Scratchpad. Für die Proben lag kurz eine eigene Testdatei in `kb-rag/tests/`, die `tests/real/mod.rs` einbindet; danach gelöscht, `git status` sauber. Den LaunchAgent `local.llama-server` habe ich nicht angefasst (lief während der Prüfung nicht, Port 8081 frei).
+
+| Nr. | Aufbau | Erwartung | Ergebnis |
+|---|---|---|---|
+| Q1 | fremder `llama-server` (über eine beendete Shell gestartet, Eltern-PID 1), keine Variable | nicht eigen, `foreign_servers() = 1`, `assert_no_server_left` besteht sofort | wie erwartet |
+| Q2 | zusätzlich eigenes Kind `llama-server` | `server_pids` = [Kind], fremder nicht enthalten; `assert_no_server_left` scheitert nach 10 s | wie erwartet (Panik nach 10,1 s) |
+| Q3 | Kind beendet, fremder läuft weiter | `assert_no_server_left` besteht | wie erwartet |
+| Q4 | Enkel: `sh` als Kind, darunter `llama-server` | Enkel zählt (Abstammung, wie Server unter dem Wächter) | wie erwartet |
+| Q5 | `RAGOXIDE_TEST_LLAMA_SERVER_DIR` auf einen Ordner mit `llama-b12359/llama-server`; daraus ein verwaister Prozess, dazu ein zweiter `llama-server` aus anderem Ordner | nur der aus der Variable zählt | wie erwartet (`server_pids` = [verwaister], `foreign_servers` = 1) |
+
+`ps -o comm=` zeigt unter macOS den Pfad wie beim Start übergeben (auch mit Leerzeichen, auch über einen Verweis), deshalb greift die Schreibweise „wie gegeben“ aus `program_spellings`.
+
+### Eigene Läufe (Mac M6, `TMPDIR=/tmp/p11-6355`)
+
+- `cargo fmt --all --check`: sauber.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` und `cargo clippy -p kb-rag --all-targets --all-features --locked -- -D warnings`: sauber.
+- `cargo test --workspace --locked`: 1.084 bestanden, 0 gescheitert, 4 ignoriert; kein zeitabhängiger Fehler. `server_processes`: 10 von 10 grün; `real_models`: drei Mal „übersprungen, RAGOXIDE_TEST_APP_MODELS_DIR ist nicht gesetzt“.
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`: sauber.
+- `measure-rag` (Release) ohne Variablen: „measure-rag: übersprungen, RAGOXIDE_TEST_APP_MODELS_DIR ist nicht gesetzt“ und „Die Messung braucht … (F-I12); nichts gemessen.“, Exit 0; nur mit Modellvariable: nennt `RAGOXIDE_TEST_LLAMA_SERVER_DIR`. Falsche Variablen: Meldungen unter F-I12-mac und ADR 0303 oben. Alle Meldungen nennen Pfad, Ursache und Abhilfe.
+- CI 51356808413 auf `eddfa1d` (`windows-latest`): beide Jobs grün; `server_processes` 9 von 9 (der Test zum Wächter ist dort ausgeschaltet), auch mit den Ersatzprozessen über `PING.EXE`; `real_models` dreimal „übersprungen“.
+
+### Hinweise (kein FAIL)
+
+- **H6 Restsatz im BERICHT:** `kb-rag/BERICHT.md:252` sagt noch über `b12359` „dieses ist ein Windows-Build“. Seit B5/B6 führt `models.toml` das macOS-Archiv; der Satz sollte lauten, dass das entpackte macOS-Archiv fehlt (wie in Zeile 86).
+- **H7 Mindestzahl Serverdateien:** `kb-llm/tests/common/real.rs` verlangt mindestens drei geprüfte Serverdateien (`checked < 3`), `kb-rag/tests/real/mod.rs::verify_server` nicht. Heute ohne Folge, weil `server_program` vorher das Programm verlangt und `models.toml` mehrere Dateien führt.
+- **H8 Gleicher Ordner wie der LaunchAgent:** Ein Prozess, dessen Programm der Server aus `RAGOXIDE_TEST_LLAMA_SERVER_DIR` ist, zählt als eigen (gewollt, für verwaiste Server). Zeigt die Variable auf denselben entpackten Ordner, aus dem der LaunchAgent `local.llama-server` startet, scheitern Tests und Messung nach 10 s. Für B17 einen eigenen Ordner nehmen oder den Dienst vorher anhalten.
+
+### Nicht geprüft
+
+- Alles mit echten Modellen und echtem Server (I22, I39 echter Teil, I43, I44, I45, I45-mac, I48 mit Variablen, `-ngl all` am laufenden Server): Modelle und entpacktes macOS-Archiv liegen nicht vor; Messung in B17.
+- I48-mac: kein CI-Job auf `macos-latest` vor B1.
+- Windows lokal: nur über CI 51356808413.
+- Die Gegenproben des BERICHTS zur Prozessprüfung habe ich nicht wiederholt; Q1 bis Q5 decken die Regel unabhängig ab.

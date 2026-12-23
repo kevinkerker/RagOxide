@@ -305,3 +305,88 @@ Bewertung: Die beiden im ersten Durchgang instabilen Tests sind jetzt robust. Ke
 - **CI auf `windows-latest`:** kein Push.
 - **Arena beim Reranker:** nicht nachgemessen; die Werte des Bau-Agenten (16 bis 44 % langsamer ohne Arena) habe ich übernommen.
 - **Netzbeobachtung:** in diesem Durchgang nicht wiederholt. Am Code für Netz und Telemetrie hat sich nichts geändert.
+
+## Nacharbeit paralleles Laden (2026-12-23)
+
+- Gegenstand: Branch `kb-models-load-serial`, Commit `215f5fb` (Basis `main` `7dba8eb`), Diff `origin/main...origin/kb-models-load-serial`: `kb-models/src/runtime.rs`, `kb-models/tests/parallel_load.rs` (neu), README, BERICHT
+- Maßstab: `docs/abnahme-kb-models.md` (C05, C10, C30, C34, F-C6, „Graph und Gewichte“), `kb-models/BERICHT.md`, „Sitzungen nacheinander erzeugen (2026-12-23)“
+- Prüfer: unabhängig (ADR 0011), nichts gebaut, nichts am Code korrigiert. Die Gegenprobe lief in einer Kopie der Testdatei, die Quelle ist danach per `git checkout` zurückgesetzt.
+- Rechner: MacBook Pro M6, 12 Kerne
+
+### Gesamtergebnis
+
+**PASS.** Kein FAIL, kein Blocker. Ohne Sperre zeigt der Test den Fehler zuverlässig, mit Sperre bleibt er aus. Executor, Tokenizer und Prüfungen sind nicht berührt. Ein Restrisiko liegt außerhalb von kb-models: Im Arbeitsprozess von docling.rs kann derselbe Fehler auftreten (Vorschlag 1).
+
+### Reproduktion und Gegenprobe
+
+Verglichen habe ich zwei Testprogramme aus demselben Stand. `pl_lock` ist der Commit `215f5fb`. `pl_nolock` ist gleich, nur wird die Sperre sofort wieder freigegeben (`drop(SESSION_CREATION.lock()…)` statt `let _creation = …`). Jeder Lauf ist `models_with_external_weights_load_in_parallel`: 8 Threads, 25 Runden.
+
+Als Last liefen 2 und später 6 Schleifen `cargo test -q -p kb-store`, in der dritten Stufe zusätzlich 4 × `yes`. Dazu kam die Fremdlast anderer Agenten.
+
+| Programm | Last (Load avg. 1 min) | Läufe | rot |
+|---|---|---|---|
+| ohne Sperre | 2 × kb-store, 2,3 | 40 | **8** |
+| ohne Sperre | 2 × kb-store, 4,7 | 100 | **42** |
+| ohne Sperre | 6 × kb-store + 4 × `yes`, 14,6 | 40 | **6** |
+| mit Sperre | 2 × kb-store, 3,4 | 100 | 0 |
+| mit Sperre | 2 × kb-store | 100 | 0 |
+| mit Sperre | 6 × kb-store + 4 × `yes`, 13,0 | 100 | 0 |
+| mit Sperre | 6 × kb-store + 4 × `yes`, 18,1 | 60 | 0 |
+
+Mit Sperre waren also 360 von 360 Läufen grün, ohne Sperre 56 von 180 rot. Die Meldungen ohne Sperre gleichen denen im Bericht, zum Beispiel:
+
+```
+round 5: model error: model tiny-embedding: cannot load model.onnx: Deserialize tensor proj failed.env.cc:538 OpenRandomAccessFile Random-access reads require a regular file: …/target/tmp/kb-models-gIKcuP/mooooooooooooooooooooooooooooooooooo
+round 6: … OpenRandomAccessFile … …/target/tmp/kb-models-wzzEbC/m
+```
+
+Der Pfad ist jeweils ein Modellordner ohne Dateinamen, und es ist nicht der Ordner des eigenen Ladevorgangs. Das bestätigt die Ursache im Bericht: Gewichte und Ordner zweier Ladevorgänge werden vermischt. Eine Runde dauert mit Sperre im Median 6,2 ms, ohne Sperre rund 2,8 ms (Debug-Bau, Testmodell). Die Größenordnung passt zum Bericht.
+
+### Sperre, Executor und Parallelität
+
+- **Umfang der Sperre:** Sie umfasst nur `commit_from_file`. `environment()` (`OnceLock`), der Aufbau des `SessionBuilder`, `load_tokenizer`, `check_special_tokens` und `check_io` laufen außerhalb. Im Embedder kommen Tokenizer und Sondertoken vor `load_session`, die Prüfung der Ein- und Ausgaben danach. Tokenizer und Prüfungen bleiben also parallel.
+- **Kein Deadlock:** Es gibt eine einzige Sperre, sie wird nicht verschachtelt genommen, und während sie gehalten wird, wird keine andere Sperre angefordert. Freigegeben wird sie beim Verlassen von `load_session` (RAII), auch im Fehlerfall.
+- **Executor (C05, F-C6):** `load_session` wird nur aus den Konstruktoren `OnnxEmbedder::with_format` und `OnnxReranker::with_format` aufgerufen. In der App rufen `OnnxLoader::build_embedder` und `build_reranker` die Konstruktoren auf (`app/src/lazy.rs:112-127`), und zwar nur über `tokio::task::spawn_blocking` in `Slot::acquire` (`lazy.rs:205`). Wer auf die Sperre wartet, ist also ein Blocking-Thread, kein Worker des Executors. Weitere Aufrufer gibt es nur in Tests und im Messprogramm (`kb-rag/tests/real`, `examples/measure.rs`). Die Arbeit mit einer fertigen Sitzung (`Session::run`) nimmt die Sperre nicht und bleibt parallel.
+- **Vergiftete Sperre:** Sie wird mit `unwrap_or_else(PoisonError::into_inner)` übernommen. Das ist richtig, weil der `Mutex<()>` keine Daten schützt. Nach einem Panic während des Erzeugens bleibt nur der Zustand von ONNX Runtime, und ob der sauber ist, kann keine Sperre klären. Das Muster ist dasselbe wie in `docling_onnx::creation_guard`. Getestet ist der Fall nicht, ein Panic in `commit_from_file` lässt sich nicht gezielt auslösen. Geprüft habe ich ihn durch Lesen.
+- **„Graph und Gewichte“:** Der Graph wird weiter aus seinem Pfad geladen (`commit_from_file`), nicht aus einem Puffer. Erfüllt.
+- **C10 und C30:** Laden beim Erzeugen, einmal je Embedder und Reranker, wie bisher. Im README steht die Sperre jetzt unter „Laden“ und „Bekannte Grenzen“. Die mögliche Wartezeit der zweiten Sitzung ist aus dem Messprotokoll abgeleitet, nicht mit echten Modellen gemessen. Für die Ladezeit gibt es keinen Zielwert. PASS.
+- **C34:** Für die neue Regel gibt es einen Test über die öffentliche Methode (`OnnxEmbedder::with_format`) und eine Gegenprobe mit Ergebnis im Bericht. Diese Gegenprobe habe ich selbst wiederholt (siehe oben). PASS.
+
+### Restrisiko docling.rs
+
+Die Aussage im Bericht stimmt für die App. Sie linkt docling.rs nicht (`app/Cargo.toml`, ADR 0312). docling.rs läuft nur in `kb-parse-worker`, also in einem eigenen Prozess, und dort gibt es keine Sitzungen von kb-models. Die Sperre in kb-models und die Sitzungen von docling können sich also nicht in die Quere kommen.
+
+**Der Arbeitsprozess selbst ist aber nicht sicher**:
+- `docling_onnx::creation_guard` (`docling-onnx/src/lib.rs`, Commit `f5934c7`) sperrt nur, wenn ein GPU-Provider aktiv ist. Auf der CPU erzeugen Seiten-Worker und OCR-Spuren ihre Sitzungen ausdrücklich parallel (`thread::scope`).
+- kb-parse startet den Worker mit `DOCLING_RS_PDF_WORKERS=2` (`kb-parse/src/parser.rs:20`, `:278`).
+- Externe Gewichte gibt es dabei: TableFormer `decoder_kv_layers.onnx` und `bbox.onnx` mit `.onnx.data` (`models.toml`). Außerdem schreibt der Graph-Cache von docling jedes Modell als Paar `<stem>-<hash>.onnx` und `.data`.
+
+Damit liegt dort dieselbe Lage vor, die der Test hier zeigt: mehrere gleichzeitige `commit_from_file` mit externen Gewichten in verschiedenen Ordnern (Modellordner, `tableformer/`, Cache-Ordner). Nachgewiesen habe ich den Fehler im Worker nicht. Die Folge wäre ein zufälliger Fehler beim Umwandeln einzelner PDFs. Für die Abnahme von kb-models ist das kein FAIL, weil es außerhalb des Pakets liegt. Die Formulierung „nicht im Prozess der App“ kann aber als „nicht betroffen“ gelesen werden.
+
+### Prüfbefehle mit Zahlen
+
+Alle Befehle im Worktree `RagOxide-wt/onnx` auf `215f5fb`, mit kurzem `TMPDIR` (`/tmp/oc-…`).
+
+| Befehl | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Exit 0 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | Exit 0 |
+| `cargo test -p kb-models -p kb-rag -p ragoxide-app --no-fail-fast` (Load 9) | Exit 0; 167 bestanden, 0 fehlgeschlagen (kb-models 57, kb-rag 70, ragoxide-app 35, Doc-Tests 5); Tests mit echten Modellen übersprungen, weil `RAGOXIDE_TEST_APP_MODELS_DIR` nicht gesetzt ist |
+| CI 51331247848 (`215f5fb`, `windows-2025-vs2026`) | success: „fmt, clippy, test, deny“ und „ui …“ grün, `parallel_load` ok |
+
+### Blocker, Vorschläge, Kleinigkeiten
+
+- **Blocker:** keine.
+- **Vorschläge:**
+  1. In `docs/todo.md` einen Punkt für Paket A aufnehmen: das gleichzeitige Erzeugen der CPU-Sitzungen in `kb-parse-worker` prüfen (2 Seiten-Worker, TableFormer mit `.onnx.data`, Graph-Cache mit `.data`). Tritt der Fehler auf, braucht es auch auf der CPU eine Sperre, etwa als Patch auf `creation_guard` in `patches/docling-rs`. Im README und im Bericht unter „Grenze“ „nicht im Prozess der App“ ergänzen um „ob der Arbeitsprozess selbst betroffen ist, ist offen“.
+  2. Die Ladezeit mit echten Modellen bei gleichzeitigem Laden von Embedder und Reranker nachmessen, sobald `RAGOXIDE_TEST_APP_MODELS_DIR` auf dem Mac gesetzt ist.
+- **Kleinigkeiten:**
+  - Der Doc-Kommentar von `models_with_external_weights_load_in_parallel` nennt als Beispiel `…/targedels/…/model.onnx_data`. Diese Meldung kommt im Bericht nicht vor. Besser wäre eine der belegten Meldungen („escapes model directory“ oder der Ordner ohne Dateinamen).
+
+### Was nicht geprüft wurde
+
+- **Echte Modelle:** Ladezeiten, und ob der Fehler mit dem echten Embedding-Modell (`model_quantized.onnx_data`) ohne Sperre auftritt. Auf dem Mac liegt kein Ordner der echten Modelle.
+- **Vergiftete Sperre:** nur durch Lesen geprüft, nicht im Test.
+- **docling.rs im Arbeitsprozess:** nur aus dem Code bewertet, nicht reproduziert.
+- **`cargo deny`:** nur in der CI (grün).

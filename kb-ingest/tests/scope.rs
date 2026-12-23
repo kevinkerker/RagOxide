@@ -11,7 +11,8 @@ use common::*;
 use kb_core::mock::fixtures::fixture_path;
 use kb_core::*;
 
-/// H06: one folder in seven spellings is checked and reported once, each file once.
+/// H06, H06-mac: one folder in seven spellings (on macOS: trailing `/`, `.` and `..`,
+/// other case, NFD) is checked and reported once, each file once.
 #[test]
 fn h06_a_folder_in_many_spellings_is_checked_and_read_once() {
     let lib = Lib::new();
@@ -30,6 +31,11 @@ fn h06_a_folder_in_many_spellings_is_checked_and_read_once() {
     spellings.extend([
         PathBuf::from(format!(r"\\?\{text}")),
         PathBuf::from(format!(r"{text}\.\sub\..")),
+    ]);
+    #[cfg(not(windows))]
+    spellings.extend([
+        PathBuf::from(format!("{text}/./sub/..")),
+        PathBuf::from(format!("{text}/../Ördner/.")),
     ]);
     spellings.extend([PathBuf::from(text.to_uppercase()), PathBuf::from(nfd)]);
     lib.update(move |s| s.watched_folders = spellings);
@@ -524,7 +530,8 @@ fn h13_supported_extensions_in_any_case_are_processed_others_get_nothing() {
     assert_eq!(lib.library().len(), supported.len());
 }
 
-/// H42: names with special characters, 200 characters and a path over 260 characters.
+/// H42, H42-mac: names with special characters, 200 characters (at most 255 bytes in
+/// UTF-8) and a path over 260 characters.
 #[test]
 fn h42_paths_in_every_spelling_are_read_and_handed_out_canonically() {
     let lib = Lib::build(|p| p.parser = Arc::new(FormatParser::new()), |i| i);
@@ -543,6 +550,8 @@ fn h42_paths_in_every_spelling_are_read_and_handed_out_canonically() {
         "W\\Prüfung NFC.md".to_owned(),
         "W\\Pru\u{308}fung NFD anders.md".to_owned(),
         format!("W\\{long_name}"),
+        // 200 characters, 227 bytes in UTF-8 (APFS allows 255).
+        format!("W\\{}{}.md", "ü".repeat(27), "n".repeat(170)),
         format!("{deep}\\tief.md"),
     ];
     for name in &names {

@@ -1,7 +1,7 @@
 //! ONNX Runtime and tokenizer loading shared by embedder and reranker.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use kb_core::{CancellationToken, Error, ModelRole, ResolvedModel, Result};
 use ort::environment::Environment;
@@ -114,10 +114,16 @@ fn join(dir: &Path, path: &str) -> PathBuf {
     joined
 }
 
+/// Serialises the creation of sessions in the process. ONNX Runtime 1.31 mixes up the
+/// paths of external weights (`model.onnx_data`) when two sessions are created at the
+/// same time, and the load fails with a garbled path; `tests/parallel_load.rs` shows it.
+static SESSION_CREATION: Mutex<()> = Mutex::new(());
+
 /// Loads the graph from its path, so that ONNX Runtime finds external weights next to
 /// it. One session per model, `threads` intra-op threads, one inter-op thread (F-C7),
 /// the CPU memory arena of ONNX Runtime on or off after `arena`; no profiling and no
-/// optimised model is written (F-C8).
+/// optimised model is written (F-C8). Only one session is created at a time in the
+/// process ([`SESSION_CREATION`]); tokenizers still load in parallel.
 pub(crate) fn load_session(id: &str, graph: &Path, threads: usize, arena: bool) -> Result<Session> {
     if threads == 0 {
         return Err(Error::InvalidInput(format!(
@@ -126,7 +132,7 @@ pub(crate) fn load_session(id: &str, graph: &Path, threads: usize, arena: bool) 
     }
     let name = file_name(graph);
     let fail = |e: String| Error::Model(format!("model {id}: cannot load {name}: {e}"));
-    Session::builder(environment()?)
+    let mut builder = Session::builder(environment()?)
         .map_err(|e| fail(e.to_string()))?
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(|e| fail(e.to_string()))?
@@ -135,7 +141,12 @@ pub(crate) fn load_session(id: &str, graph: &Path, threads: usize, arena: bool) 
         .with_inter_threads(1)
         .map_err(|e| fail(e.to_string()))?
         .with_execution_providers([ep::CPU::default().with_arena_allocator(arena).build()])
-        .map_err(|e| fail(e.to_string()))?
+        .map_err(|e| fail(e.to_string()))?;
+    // A panic while the lock is held leaves no state behind that a later load could see.
+    let _creation = SESSION_CREATION
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    builder
         .commit_from_file(graph)
         .map_err(|e| fail(e.to_string()))
 }
