@@ -311,6 +311,8 @@
     //   window.
     let windowUntil = 0;
     let movingAt = -Infinity;
+    /** When the user's last scroll event came (not an input that may scroll nothing). */
+    let scrolledAt = -Infinity;
     let endTop = 0;
     /** The end of the thread when following stopped. */
     let stopEnd = 0;
@@ -413,6 +415,7 @@
       const own = box.scrollTop === ownTop;
       if (inWindow() && !own) {
         movingAt = now();
+        scrolledAt = movingAt;
         scrolling = true;
         hold();
         judge();
@@ -423,11 +426,13 @@
     const onScrollEnd = () => {
       // WebKit (WKWebView on macOS) fires `scrollend` after every step of a smooth scroll,
       // not only at its end; following there would cut the user's scroll short. The end
-      // is a `scrollend` that no further scroll of the user follows for `SETTLE_MS`.
-      const at = movingAt;
+      // is a `scrollend` that no further scroll event of the user follows for `SETTLE_MS`;
+      // an input that scrolls nothing (a key in a menu, the wheel at the end) does not
+      // count, or `scrolling` would stay set and the next growth wait for the lapse.
+      const at = scrolledAt;
       clearTimeout(settling);
       settling = setTimeout(() => {
-        if (movingAt !== at) return;
+        if (scrolledAt !== at) return;
         scrolling = false;
         if (atEnd) follow();
       }, SETTLE_MS);

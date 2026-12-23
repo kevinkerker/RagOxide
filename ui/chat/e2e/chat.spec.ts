@@ -1590,3 +1590,45 @@ test("KC78 a very short click on the scroll bar track stops following", async ()
     await edge.close();
   }
 });
+
+test("KC78 an input that scrolls nothing just after scrollend: the last growth is followed at once", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 960, height: 800 });
+  await page.goto("/");
+  await openChat(page, "Wie hoch ist das Budget?");
+  await streamByHand(page);
+  await ask(page, "stream: Folgefrage");
+  const answer = page.locator("#answer article").nth(1);
+  await page.waitForFunction(() => "__paragraphs" in globalThis);
+  await page.evaluate(() =>
+    (globalThis as unknown as { __paragraphs: (n: number) => void }).__paragraphs(20),
+  );
+  await expect(answer).toContainText("Absatz 20:");
+  await expect.poll(async () => Math.round((await threadEnd(page)).distance)).toBe(0);
+  await page.waitForTimeout(1000);
+  // A small step up (kept), its scrollend, 20 ms later a key that scrolls nothing (as the
+  // wheel at the end or a touchpad's momentum after it), 40 ms later the last growth. The
+  // sequence is dispatched in the page, so that its timing holds in both browsers.
+  await page.evaluate(async () => {
+    let box = document.querySelector<HTMLElement>("#answer .thread");
+    while (box && !["auto", "scroll"].includes(getComputedStyle(box).overflowY)) {
+      box = box.parentElement;
+    }
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    box!.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+    const scrolled = new Promise((done) => box!.addEventListener("scroll", done, { once: true }));
+    box!.scrollTop -= 10;
+    await scrolled;
+    box!.dispatchEvent(new Event("scrollend"));
+    await pause(20);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await pause(40);
+    (globalThis as unknown as { __paragraphs: (n: number) => void }).__paragraphs(1);
+  });
+  await expect(answer).toContainText("Absatz 21:");
+  await page.waitForTimeout(1500);
+  // Followed with the small step kept (10 px), not only after the 5 s lapse.
+  expect(Math.round((await threadEnd(page)).distance)).toBeLessThanOrEqual(48);
+});
