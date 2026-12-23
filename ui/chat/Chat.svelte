@@ -236,6 +236,8 @@
   let moving: () => boolean = () => false;
   /** How long after the last of the user's scroll events following waits. */
   const MOVING_MS = 250;
+  /** How long after a `scrollend` no further scroll of the user may come for it to count. */
+  const SETTLE_MS = 50;
   /**
    * How long a small movement of the user (up to 48px) is kept while the view follows:
    * further small steps add to it. Five seconds without a movement and it lapses.
@@ -315,6 +317,7 @@
     let lapse: ReturnType<typeof setTimeout> | undefined;
     let closing: ReturnType<typeof setTimeout> | undefined;
     let catching: ReturnType<typeof setTimeout> | undefined;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     /** The user's scroll has not ended yet (`scrollend` still to come). */
     let scrolling = false;
     const now = () => performance.now();
@@ -413,8 +416,16 @@
       }
     };
     const onScrollEnd = () => {
-      scrolling = false;
-      if (atEnd) follow();
+      // WebKit (WKWebView on macOS) fires `scrollend` after every step of a smooth scroll,
+      // not only at its end; following there would cut the user's scroll short. The end
+      // is a `scrollend` that no further scroll of the user follows for `SETTLE_MS`.
+      const at = movingAt;
+      clearTimeout(settling);
+      settling = setTimeout(() => {
+        if (movingAt !== at) return;
+        scrolling = false;
+        if (atEnd) follow();
+      }, SETTLE_MS);
     };
     /** The user's scrolling is still going on: following waits for its end. */
     moving = () => now() - movingAt < MOVING_MS;
@@ -461,6 +472,7 @@
       clearTimeout(lapse);
       clearTimeout(closing);
       clearTimeout(catching);
+      clearTimeout(settling);
       box.removeEventListener("wheel", onInput);
       box.removeEventListener("touchstart", onTouchStart);
       box.removeEventListener("touchmove", onTouchMove);
