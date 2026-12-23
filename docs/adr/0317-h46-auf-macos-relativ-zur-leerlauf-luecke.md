@@ -1,7 +1,7 @@
 # 0317: H46 auf macOS relativ zur Leerlauf-Lücke
 
 - **Datum:** 2026-12-23 (Entscheidung des Inhabers vom selben Tag)
-- **Status:** angenommen, ergänzt [0258](0258-zeittests-unter-fremdlast.md) für macOS
+- **Status:** angenommen, ergänzt [0258](0258-zeittests-mit-fremdlast-als-parameter.md) für macOS
 
 ## Kontext
 
