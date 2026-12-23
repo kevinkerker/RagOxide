@@ -130,7 +130,7 @@ Gleich wie bei `MockStore`: Für einen Datensatz mit relativem Pfad (den der Ver
 
 ## Tests
 
-`cargo test -p kb-store`. Die Tests legen jede Datenbank in einem eigenen temporären Ordner an und entfernen ihn wieder, brauchen kein Netz und starten für die Sperre, den harten Abbruch und die Temp-Dateien Kindprozesse (das Testprogramm selbst). Tests mit Windows-Pfaden (`C:\…`, UNC) laufen nur unter Windows. Die Messwerte für den Bericht liefert `cargo test -p kb-store --test large -- --ignored --nocapture`.
+`cargo test -p kb-store`. Die Tests legen jede Datenbank in einem eigenen temporären Ordner an und entfernen ihn wieder, brauchen kein Netz und starten für die Sperre, den harten Abbruch und die Temp-Dateien Kindprozesse (das Testprogramm selbst). Tests mit Windows-Pfaden (`C:\…`, UNC) laufen nur unter Windows; die Schreibweisen unter macOS (G09-mac: Groß- und Kleinschreibung, `//`, abschließendes `/`, `.` und `..`, Umlaut in NFD) prüft `records_are_found_by_path_in_the_spellings_of_macos` außerhalb von Windows. Die Messwerte für den Bericht liefert `cargo test -p kb-store --test large -- --ignored --nocapture`.
 
 | Datei | Inhalt |
 | --- | --- |

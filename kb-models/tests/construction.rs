@@ -56,6 +56,47 @@ async fn the_folder_may_be_given_in_any_absolute_form() {
     }
 }
 
+/// The spellings of the folder on macOS (C07-mac): `/`, spaces, a trailing `/`, `.`
+/// and `..`, an umlaut in NFD although the folder was created in NFC. APFS treats
+/// both normal forms as the same name.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn the_folder_may_be_given_in_the_spellings_of_macos() {
+    let temp = temp_dir();
+    let parent = temp.path().join("Prüf Ordner");
+    let dir = parent.join("Modell Ordner");
+    std::fs::create_dir_all(&dir).unwrap();
+    copy_model("tiny-embedding", &dir);
+    let plain = dir.to_string_lossy().into_owned();
+    assert!(plain.contains("Pr\u{fc}f"), "created in NFC: {plain}");
+    let forms = [
+        plain.clone(),
+        format!("{plain}/"),
+        format!("{plain}//"),
+        format!("{}/./Modell Ordner", parent.display()),
+        format!("{}/Modell Ordner/../Modell Ordner/.", parent.display()),
+        plain.replace("Pr\u{fc}f", "Pru\u{308}f"),
+    ];
+    let reference = embedder_in(&dir)
+        .unwrap()
+        .embed_query("Würde")
+        .await
+        .unwrap();
+    for form in forms {
+        let embedder = embedder_in(Path::new(&form)).unwrap_or_else(|e| panic!("{form}: {e}"));
+        let vector = embedder.embed_query("Würde").await.unwrap();
+        assert_eq!(vector, reference, "{form}");
+    }
+    // The Windows spellings are relative paths here.
+    for form in [format!("\\\\?\\{plain}"), r"C:\Modelle".to_owned()] {
+        let result = embedder_in(Path::new(&form));
+        assert!(
+            matches!(result, Err(Error::InvalidInput(_))),
+            "{form}: {result:?}"
+        );
+    }
+}
+
 #[test]
 fn a_relative_folder_is_invalid_input() {
     for dir in [

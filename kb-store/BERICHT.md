@@ -277,3 +277,15 @@ Alle drei sind mit `kb-core` Fassung 11 umgesetzt (K41, K42, K43, K45; ADR 0147,
 - Netzlaufwerk als Datenordner: nicht geprüft; SQLite rät von Netzlaufwerken ab, der Datenordner der App ist lokal.
 - Dass gelöschte Bytes physisch vom Laufwerk verschwinden, ist nicht zugesagt (ADR 0128) und nicht geprüft.
 - Die CI (MSVC unter Windows) lief nicht; lokal baut `libsqlite3-sys` mit dem installierten MSVC.
+
+## macOS (B10, 2026-12-23)
+
+Nacharbeit nach `docs/mac-release-plan.md` (B10), ADR 0298 und 0300; nur Test und Doku, kein Produktcode.
+
+| Kriterium | Stand | Beleg |
+| --- | --- | --- |
+| G09-mac | erfüllt | `contract.rs::records_are_found_by_path_in_the_spellings_of_macos` (`#[cfg(not(windows))]`, rein lexikalisch über `path_key`): `/Users/Shared/Ablage/Prüfplan.PDF` wird gefunden mit anderer Groß- und Kleinschreibung (auch Umlaut), `//` innen und am Anfang, abschließendem `/`, `.` und `..`, Umlaut in NFD (auch zusammen mit Kleinschreibung); ein Eintrag unter `/Volumes/Daten/…` ebenso. Ohne Treffer `Ok(None)` (auch Elternordner und Unterordner). `Ablage/…`, `./…`, `C:\…`, `\\?\C:\…` und `\\nas\…` sind dort relativ und `InvalidInput`. Der Windows-Test G09 bleibt unverändert. |
+
+- **Gegenproben** (je eine Zeile in `kb-core/src/document.rs` geändert, Test laufen lassen, Datei zurückgeschrieben, SHA-256 danach gleich): `path_key` ohne NFC → rot; ohne Kleinschreibung → rot; `..` nicht aufgelöst (statt `pop` angehängt) → rot. Grün blieb `.` stehen lassen (`Component::CurDir` angehängt): Rusts `Path::components` liefert ein `.` innerhalb eines unix-Pfads gar nicht, der Zweig ist dort nicht erreichbar; der Test deckt `.` also über die Zerlegung der Standardbibliothek ab.
+- **Läufe auf macOS (M6):** `cargo test -p kb-store` 70 bestanden, 0 fehlgeschlagen, 2 ignoriert (die beiden Messungen für den Bericht).
+- Der Abschnitt „Was nicht geprüft werden konnte“ (andere Betriebssysteme) ist für macOS damit für G09 überholt; die Sperre im selben Prozess unter macOS ist hier nicht neu beobachtet.
