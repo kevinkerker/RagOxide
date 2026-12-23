@@ -19,6 +19,7 @@
     "docx": "Word",
     "pptx": "PowerPoint",
     "xlsx": "Excel",
+    "xlsb": "Excel",
     "html": "HTML",
     "markdown": "Markdown"
   },
