@@ -195,19 +195,19 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, Bau nach ADR 0315, siehe „Nacharbeit nach dem dritten Durchgang“; Größe in Byte):
+Dateien der `.app` (O23-mac, Bau nach dem vierten Durchgang; Größe in Byte):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 3644 | `56a0e6d669129b361a6a84da4128654d6b6b1f3bab6513a15a6f19d8b9360fd5` |
+| `Contents/_CodeSignature/CodeResources` | 3644 | `82eeddd71dbcf96adda440281405f940ee9b96bbe2bdebed030340819ccd2fcb` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239146432 | `c89e5b58e9be4dd62e4a6a28299244f043253e146d18854afec97e289b17858f` |
+| `Contents/MacOS/ragoxide` | 239146432 | `c15cbcd8b6a6f1761e530f028d3948d061090d9bbf3b4d5c61942c51b0110eef` |
 | `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
-| `Contents/Resources/llama-server/llama-server` | 20253360 | `85397aa0f66386a4cf770a7cd2a85f236777da2c37d97cada2841fc9b7c53f77` |
-| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1070907 | `89f3cf0f07c310e71960a7ef51c3df1bdfe22ffd5368dab15bc21a6ef3566d41` |
+| `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1088864 | `545ad7eabf16d765dccae9dd2d7f3b8f90cc0fe2146721c74e6c59fc675f7341` |
 
 `llama-server/` enthält seit ADR 0315 nur noch das selbst gebaute `llama-server` und die `LICENSE` von llama.cpp. `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `llama-server`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur, Bau); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
 
@@ -248,6 +248,23 @@ Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): Bau g
 Prüfbefehle nach dieser Nacharbeit: `cargo fmt --all --check` Exit 0; `cargo clippy` (Workspace, `--all-features`, `-p ragoxide-app` allein) Exit 0; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` Exit 0; `cargo deny check` ok; `cargo test --workspace --locked --no-fail-fast` 1114 grün, 1 rot: `kb-mcp` `stdio` `j25_program_ends_with_code_0_when_the_client_closes_both` (Ende nach 1,43 s unter Last; `kb-mcp` nicht berührt), einzeln dreimal wiederholt 3 von 3 grün; 4 ignoriert.
 
 Gegenproben: G7 ein Byte mehr im Quellarchiv → „… does not match models.toml: 38905966 bytes …“; G8 Web-Assets in `ui.cpp` → „the build embeds web assets“; die Schalterlisten in Skript und `models.toml` vergleicht ein Test.
+
+### Nacharbeit nach dem vierten Durchgang (B12 FAIL 8790fba)
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| Suche nach Herkunftsvermerken | systematisch | Alle Dateien, die in `llama-server` eingehen: übersetzte Quellen aus `ninja -t commands llama-server`, eingebundene Header aus `ninja -t deps` ohne SDK (zusammen 602), die eingebetteten Metal-Quellen. Darin `grep -iE` nach „adapted from“, „ported from“, „based on“, „derived from“, „taken from“, „borrowed from“, „inspired by“, „copied from“, „copyright“, „(c) <Jahr>“, „licen[cs]e“ (ohne `vendor/`, dessen Teile schon einzeln geprüft sind); 140 Treffer, jeder gelesen |
+| Aufgenommen | neu | **Arm optimized-routines** (`ggml-cpu/vec.h`, sechs `expf`/`silu`-Routinen, Zweig `__ARM_NEON && __aarch64__`): `arm-optimized-routines.LICENSE` (LICENSE des Repos ARM-software/optimized-routines, Stand Commit 189dfef, MIT OR Apache-2.0 WITH LLVM-exception, „Copyright (c) 1999-2022, Arm Limited“). **Pillow** (`tools/mtmd/mtmd-image.cpp`, Resampling, im Programm `img_tool::resize_pillow`): `pillow.LICENSE` (HPND/MIT-CMU, LICENSE von python-pillow/Pillow, Stand Commit 7c12163). **whisper.cpp** (`tools/mtmd/mtmd-audio.cpp`, „some of the code here is copied from whisper.cpp“; MIT der ggml-Autoren wie llama.cpp): Vermerk. **DRY-Sampler** (`src/llama-sampler.cpp`, „Ported from Koboldcpp … (Original author: pi6am)“): Vermerk mit der MIT-Freigabe des Autors (unten). **Unicode-Daten** (`src/unicode-data.cpp`, erzeugt aus der Unicode-Datenbank, H33): `unicode.LICENSE` (Unicode License v3, aus `unicode-ident` 1.0.27) |
+| Begründet weggelassen | | `ggml-cpu/vec.h` Z. 1109 „borrowed from … openvino“ (`exp_ps_sve`): nur unter `__ARM_FEATURE_SVE`, der Bau hat keine SVE-Schalter (`ninja -t commands`: 0 × `sve`), Apple-Chips kennen kein SVE. Reine Verfahren ohne übernommenen Code: Z-Algorithmus (Vermerk „public domain“), SentencePiece-Viterbi („based on … algorithm“), Abramowitz-Stegun, Aufbau von Modellen nach Referenzen in transformers/torchvision (`llama4.cpp`, „approach suggested by Acly“), „Inspired by hf apply_chat_template“. Übernahmen innerhalb von llama.cpp selbst („copied from qwen2“, „adapted from deepseek32.cpp“, `copied from common_tokenize`) |
+| DRY-Sampler (H32) | recherchiert, **offen für den Inhaber** | Der Code kam mit llama.cpp PR #9702 (wwoodsTM, gemergt 2024-10-25) aus koboldcpp (AGPL-3.0, PR LostRuins/koboldcpp#982, Autor pi6am). In derselben PR schreibt pi6am am 2024-10-18: „I don't have any objections to porting any or all of my DRY implementation from koboldcpp into llama.cpp. I officially give permission to incorporate it into llama.cpp under the MIT license.“ (https://github.com/ggml-org/llama.cpp/pull/9702#discussion_r1805786189); wwoodsTM bestätigt das am selben Tag und führt pi6am als Mitautor. Nach der Quelle ist der Teil damit unter MIT in llama.cpp; ob eine Freigabe in einem PR-Kommentar genügt, entscheidet der Inhaber. Bis dahin steht ein Vermerk mit Link in der Hinweisdatei |
+| H31 Pfade im Programm | erledigt | `-ffile-prefix-map` für Quell- und Bauordner (C, C++, Objective-C); das Skript bricht ab, wenn der Bauordner im Programm steht. `strings -a llama-server \| grep -c /Users/` → 0 (vorher 279). Zweiter Bau aus frischem Bauordner: gleiche SHA-256 `37f89f9a…2582dee`, also auf derselben Xcode-Fassung bytegleich. Eine Prüfsumme in `models.toml` bleibt trotzdem aus (der CI-Runner hat eine andere Clang-Fassung) |
+| H39 Tests | erledigt | `verify_server` in `kb-llm/tests/common/real.rs` und `kb-rag/tests/real/mod.rs`: für ein Programm ohne Prüfsumme zusätzlich `--version`, erwartet „build 12359, commit b1b770d90“ aus Version und Commit in `models.toml`. Gegenprobe: Ordner mit `/usr/bin/true` als `llama-server` → kb-llm und kb-rag „… is not the build of models.toml: expected "build 12359, commit b1b770d90", got """; mit dem Bau aus dem DMG besteht die Prüfung, danach Abbruch an den fehlenden Modellen |
+| H37 README | erledigt | Voraussetzungen (Command Line Tools, CMake, Ninja), Schreibort `target/llama-server-build/`, Satz zu 13.3 ersetzt; den Abschnitt „Handbuch: macOS“ (B16) nicht angefasst |
+| H35 Abnahmetexte | erledigt, eigener Commit | F-O7-mac, F-O12-mac, O23-mac, O33-mac (`docs/abnahme-app.md`), F-F12-mac, F40-mac, F-F1-mac, F44-mac (`docs/abnahme-kb-llm.md`) auf ADR 0315 |
+
+Prüfbefehle: `cargo fmt --all --check` Exit 0; `cargo clippy` (Workspace, `--all-features`) Exit 0; `cargo doc` mit `-D warnings` Exit 0; `cargo deny check` ok; `cargo test --workspace --locked --no-fail-fast` 1115 grün, 0 rot, 4 ignoriert.
+
+Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): DMG 114.631.176 Byte, SHA-256 `e47fc152…59cf9d325`; Hinweisdatei 1.088.864 Byte, `545ad7ea…675f7341`; `llama-server` 20.236.848 Byte. Start aus dem gemounteten DMG `ready after 195 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 5 grün; in der Hinweisdatei je mindestens ein Treffer für „Arm Limited“, „Secret Labs“ (Pillow), „pi6am“, „UNICODE LICENSE V3“, „whisper.cpp“; DMG ausgehängt, PID beendet. Entpackte App 305.803.846 Byte.
 
 ### Offen und Hinweise
 

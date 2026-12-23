@@ -100,15 +100,17 @@ size_bytes = 1459200
 #   LLAMA_BUILD_SERVER=ON LLAMA_BUILD_APP=OFF LLAMA_CONNECT=OFF LLAMA_BUILD_NUMBER=12359
 #   LLAMA_BUILD_COMMIT=b1b770d90
 # and only the target llama-server: one static program that loads only system
-# frameworks (Metal, Accelerate), with an empty table of web assets and without TLS.
+# frameworks (Metal, Accelerate), with an empty table of web assets and without TLS. C, C++
+# and Objective-C are compiled with -ffile-prefix-map for source and build folder, so no
+# path of the build machine is in the program.
 #
 # The source archive is pinned by SHA-256 and size (GitHub's archive of the commit,
 # https://codeload.github.com/ggml-org/llama.cpp/tar.gz/<commit>; computed locally on
 # 2026-12-23, equal for both addresses of GitHub). It has no source entry: the schema
 # knows only release assets and Hugging Face files. The built program has no checksum:
-# the build is not byte for byte reproducible across Xcode versions and machines (the
-# Mach-O carries a UUID and the toolchain's code); the SHA-256 of every build is in the
-# file list of the package (app-files.sha256, app/BERICHT.md).
+# the compiler and the SDK of the Xcode version are part of the program, and the CI
+# runner changes Xcode on its own, so a fixed checksum would break builds; the SHA-256
+# of every build is in the file list of the package (app-files.sha256, app/BERICHT.md).
 [[runtimes]]
 id = "llama-server-macos-arm64"
 name = "llama.cpp llama-server (own Metal build for macOS arm64, without web interface)"

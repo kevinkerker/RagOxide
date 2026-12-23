@@ -169,6 +169,11 @@ section(
     ["tinyBLAS of llamafile (ggml/src/ggml-cpu/llamafile/sgemm.cpp)", "llamafile-sgemm.LICENSE"],
     ["YaRN (ggml CPU operations and Metal shaders)", "yarn.LICENSE"],
     ["BPE tokenizer adapted from ggllm.cpp", "ggllm.LICENSE"],
+    ["expf routines adapted from Arm optimized-routines (ggml-cpu/vec.h)", "arm-optimized-routines.LICENSE"],
+    ["Image resampling adapted from Pillow (tools/mtmd/mtmd-image.cpp)", "pillow.LICENSE"],
+    ["Audio code copied from whisper.cpp (tools/mtmd/mtmd-audio.cpp)", "whisper.cpp.LICENSE"],
+    ["DRY sampler ported from koboldcpp (src/llama-sampler.cpp)", "dry-koboldcpp.LICENSE"],
+    ["Unicode data (src/unicode-data.cpp, from the Unicode Character Database)", "unicode.LICENSE"],
   ].map(([title, file]) => `${title}:\n\n${read(join(llamaParts, file))}`),
 );
 

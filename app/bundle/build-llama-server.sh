@@ -73,14 +73,19 @@ sha=$(shasum -a 256 "$work/$archive" | cut -d' ' -f1)
   die "$archive does not match models.toml: $size bytes, SHA-256 $sha; expected $want_size bytes, $want_sha"
 
 # A fresh build when source or switches change; the stamp holds both.
-stamp="$sha ${switches[*]}"
+stamp="$sha ${switches[*]} file-prefix-map"
 if [[ "$(cat "$work/stamp" 2>/dev/null)" != "$stamp" || ! -x "$work/build/bin/llama-server" ]]; then
   rm -rf "$work/src" "$work/build" "$work/stamp"
   mkdir -p "$work/src"
   tar -xzf "$work/$archive" -C "$work/src" --strip-components 1
   # Below the repo, cmake would take the commit of RagOxide for the build info; the
   # switches name build and commit, and git stops above the source.
-  GIT_CEILING_DIRECTORIES=$work cmake -S "$work/src" -B "$work/build" -G Ninja "${switches[@]}"
+  # Without the paths of the build machine in the program (file names in asserts and
+  # logs): source and build folder become relative, so the build depends only on the
+  # source, the switches and the Xcode version.
+  map="-ffile-prefix-map=$work/src=. -ffile-prefix-map=$work/build=build"
+  GIT_CEILING_DIRECTORIES=$work cmake -S "$work/src" -B "$work/build" -G Ninja "${switches[@]}" \
+    "-DCMAKE_C_FLAGS=$map" "-DCMAKE_CXX_FLAGS=$map" "-DCMAKE_OBJC_FLAGS=$map"
   cmake --build "$work/build" --target llama-server
   echo "$stamp" >"$work/stamp"
 fi
@@ -101,6 +106,9 @@ if nm "$program" | grep -q 'EVP_\|_SSL_new'; then
   die "llama-server links a TLS library"
 fi
 "$program" --version 2>&1 | grep -q 'build 12359, commit b1b770d90' || die "unexpected version"
+if strings -a "$program" | grep -q "$work"; then
+  die "llama-server holds paths of the build folder"
+fi
 
 mkdir -p "$dest"
 cp "$program" "$dest/llama-server"

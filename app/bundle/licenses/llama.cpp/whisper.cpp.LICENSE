@@ -1,0 +1,4 @@
+Audio preprocessing in tools/mtmd/mtmd-audio.cpp, "some of the code here is copied
+from whisper.cpp" (https://github.com/ggml-org/whisper.cpp, MIT License, by the ggml
+authors like llama.cpp). The text of the MIT License is in the section of llama.cpp
+above (LICENSE).
