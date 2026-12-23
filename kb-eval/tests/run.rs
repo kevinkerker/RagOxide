@@ -875,13 +875,15 @@ async fn usage_errors() {
     }
     // There is no command to rate citations (ADR 0227).
     assert_eq!(run(&["rate"], &factory).await.code, exit_code::USAGE);
-    // Build errors: 1, the data folder of a running app named in the message.
+    // Build errors: 1, the data folder of a running app named in the message and by its
+    // kind (`kb-core` version 13, ADR 0280).
     let ran = run(
         &strs(&testdata_args(data.path(), out.path())),
-        &FailingFactory(|| Error::Store("database is in use by another process".into())),
+        &FailingFactory(|| Error::ResourceBusy("database is in use by another process".into())),
     )
     .await;
     assert_eq!(ran.code, exit_code::FAILURE);
+    assert!(ran.stderr.contains("error: resource_busy: "));
     assert!(ran.stderr.contains("in use by another process"));
 }
 
