@@ -93,6 +93,7 @@ Bau (E63, Hinweis für Paket O): erster Bau von `kb-index` in leerem Bauordner m
   - Messprogramm `target/release/examples/measure 5000,100000` (E50): 99 Abfragen in 16 s (rund alle 160 ms), keine Verbindung, kein Endpunkt.
   - Kontrollen, dass die Probe Verbindungen sieht: `sleep 1` → keine Zeile, Exit 0; Python mit Listener auf `127.0.0.1` → eine Zeile `TCP 127.0.0.1:<port> (LISTEN)`, Exit 0 (erlaubt); derselbe Listener in einem Enkelprozess (`sh -c 'python3 …'`) → gesehen; Python mit TCP-Verbindung zu `example.com:80` → Zeile `… -> <adresse>:80 (ESTABLISHED)`, Exit 1; `sh -c 'exit 7'` → Exit 7.
   - Grenze wie unter Windows: Verbindungen kürzer als ein Abfrageschritt (hier 160 bis 210 ms) können fehlen; UDP ohne Endpunkt zwischen zwei Abfragen ebenso.
+  - Vorschläge für `docs/todo.md`: (1) Das Messprogramm schreibt unter macOS `processor unknown`, weil es nur `PROCESSOR_IDENTIFIER` liest; für B17 `sysctl -n machdep.cpu.brand_string` ergänzen. (2) `tools/netzprobe.sh` taugt auch für die anderen Nachweise ohne Netz unter macOS (etwa C36 in `kb-models`); dafür ggf. an einen gemeinsamen Ort verschieben.
 
 ## Abhängigkeiten
 
