@@ -43,17 +43,6 @@ struct Attributes {
     package: bool,
 }
 
-/// Whether a name that starts with `.` counts as hidden: the rule of macOS, off on
-/// Windows. Starts with the rule of the current platform.
-#[derive(Clone, Copy)]
-struct DotNamesHidden(bool);
-
-impl Default for DotNamesHidden {
-    fn default() -> Self {
-        Self(cfg!(not(windows)))
-    }
-}
-
 #[derive(Default)]
 struct FilesState {
     /// Existing files by path key.
@@ -66,7 +55,9 @@ struct FilesState {
     attributes: BTreeMap<String, Attributes>,
     /// Path keys of directories that cannot be read, with everything below them.
     unreachable: BTreeSet<String>,
-    dot_names_hidden: DotNamesHidden,
+    /// Rule for names that start with `.`, if set; otherwise that of the platform
+    /// ([`MockFiles::dot_names_hidden`]).
+    dot_names_hidden: Option<bool>,
     /// Number of content hashes computed so far.
     hashes: usize,
 }
@@ -104,6 +95,12 @@ pub(crate) struct DirEntry {
 impl FilesState {
     fn covered(&self, key: &str) -> bool {
         self.unreachable.iter().any(|u| key_within(key, u))
+    }
+
+    /// Whether a name that starts with `.` counts as hidden: the rule of macOS, off on
+    /// Windows unless set.
+    fn dot_names_hidden(&self) -> bool {
+        self.dot_names_hidden.unwrap_or(cfg!(not(windows)))
     }
 
     fn below_link(&self, key: &str) -> bool {
@@ -436,13 +433,13 @@ impl MockFiles {
     /// hidden, as on macOS (ADR 0313). The default is `false` on Windows, where only the
     /// attribute counts, and `true` on every other platform.
     pub fn dot_names_hidden(&self) -> bool {
-        self.lock().dot_names_hidden.0
+        self.lock().dot_names_hidden()
     }
 
     /// Switches the rule of [`MockFiles::dot_names_hidden`], to test the rule of the
     /// other platform. Takes effect with the next listing.
     pub fn set_dot_names_hidden(&self, hidden: bool) {
-        self.lock().dot_names_hidden = DotNamesHidden(hidden);
+        self.lock().dot_names_hidden = Some(hidden);
     }
 
     fn add_link(&self, path: &Path, target: &Path, kind: LinkKind) -> Result<()> {
@@ -578,7 +575,7 @@ impl MockFiles {
                 entry.hidden = attributes.hidden || attributes.package;
                 entry.system = attributes.system;
             }
-            if state.dot_names_hidden.0 && entry.name.as_encoded_bytes().starts_with(b".") {
+            if state.dot_names_hidden() && entry.name.as_encoded_bytes().starts_with(b".") {
                 entry.hidden = true;
             }
         }
