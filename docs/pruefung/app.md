@@ -826,3 +826,135 @@ Wortweiser Vergleich gelesen. Keine Abschwächung über ADR 0315 hinaus: F-O7-ma
 ### Aufgeräumt
 
 App nur über die eigene PID 40694 beendet und per `kill -0` bis zum Ende gewartet, `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog, kb-parse-worker leer, DMG ausgehängt (`disk7` ejected). Exporte mit eigenem `target/` und Bauordner, eigenes `HOME`, `TMPDIR`, Test-`TMPDIR` (`/tmp/p125-0f584c`, `/tmp/p125-186089-t`, `/tmp/p125-40d950`) gelöscht. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
+
+## Mac-Nacharbeit B12, sechster Durchgang (2026-12-23)
+
+- Commit/Bereich: Branch `mac-dmg`, Kopf `d82eacb` (gleich `origin/mac-dmg`). Neu seit dem fünften Durchgang: `app/bundle/scan-llama-notices.sh`, `licenses/llama.cpp/` `fp16`, `ijg`, `miniaudio-parts`, `nlohmann-json-parts` (neu), `sha256` (Crypto++-Satz), `notices.mjs`, Einordnung aller 549 Treffer in `app/BERICHT.md`.
+- Prüfort: MacBook Pro M6, macOS 27.2.1. Eigener Bauort: Export `git archive HEAD` nach `/tmp/p126-441a81/a` (eigenes `target/`, eigener `target/llama-server-build/`).
+- Gesamtergebnis: **PASS**. Die beiden FAILs des fünften Durchgangs sind behoben: FP16 und die Teile in nlohmann/json stehen mit richtigem Lizenztext in der Hinweisdatei des selbst gebauten DMG. Das Skript läuft wiederholbar und liefert in zwei Bauorten dieselben 549 Zeilen wie der BERICHT. Es hat zwei Lücken (eine Metal-Datei fehlt in der Dateiliste, einige Schreibweisen von Herkunftsvermerken fehlen in den Mustern). Meine erweiterte Suche findet dadurch aber keinen gelinkten Teil mit eigenem Lizenz- oder Copyright-Vermerk, der in der Hinweisdatei fehlt. Deshalb nur Hinweise (H42–H45).
+
+### Prüfbefehle
+
+| Befehl | Ergebnis |
+|---|---|
+| `git pull` | „Already up to date“, Kopf `d82eacb` |
+| `mise exec pnpm@12.6.0 -- bash app/bundle/build-macos.sh` (Export, kalt) | Exit 0, alle Prüfschritte des Skripts bestanden. `llama-server` `37f89f9a…2582dee` (gleich Worktree und fünfter Durchgang). DMG 114.658.558 Byte, `bb54191f…5d20d27` (= `SHA256SUMS`); Hinweisdatei 1.118.153 Byte, `677ea1cc…8070e017`, **gleich dem BERICHT** |
+| `app/bundle/scan-llama-notices.sh` im Worktree, zweimal | je 549 Zeilen, `cmp` gleich; Laufzeit 27 s |
+| dasselbe im Export (anderer Pfad) | 549 Zeilen, `cmp` gleich mit dem Worktree |
+| Schlüssel (Datei, Zeile) der Tabelle in `app/BERICHT.md` gegen die Ausgabe | 549 = 549, `diff` leer |
+| `hdiutil attach -nobrowse -readonly -mountpoint …/mnt` | `RagOxide.app`, `Applications` → `/Applications`, `LICENSE.md` (`cmp` = Repo), `THIRD-PARTY-NOTICES.txt` (`cmp` = Datei des Baus) |
+| `codesign --verify --deep --strict --verbose=2`; `codesign -dv`; `lipo -archs` | „valid on disk“, „satisfies its Designated Requirement“; App, Worker, Wächter `0x10002(adhoc,runtime)`, `llama-server` `0x20002(adhoc,linker-signed)`, alle `Signature=adhoc`, alle `arm64` |
+| `spctl -a -vv` | `rejected` (erwartet, ad hoc, ADR 0302) |
+| Probe: `ragoxide` aus dem gemounteten DMG mit eigenem `HOME` (`/tmp/p126-441a81/home`) und `TMPDIR` (`/tmp/p126-a1-t`); vorher `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog, kb-parse-worker leer | Protokoll `start, version 0.1.0`, `ready after 176 ms`; `vmmap` der PID 93920: als `__TEXT` außer System nur `…/RagOxide.app/Contents/MacOS/ragoxide`. Ende über `NSRunningApplication.terminate` nur dieser PID, gewartet per `kill -0`: `shutdown done after 0 ms`. Danach `TMPDIR` leer, `pgrep -x` leer, `.app` unverändert (SHA-256 aller Dateien vor/nach gleich). Auf stderr eine Zeile `sandbox_extension_issue_file_to_process failed … (Operation not permitted)` (WebKit, ohne Folgen) |
+| `RAGOXIDE_TEST_APP_BUNDLE=<mnt>/RagOxide.app cargo test -p ragoxide-app --locked --test bundle` | 5 passed |
+| `cargo fmt --all --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`; `-p ragoxide-app --all-targets` ohne und mit `--features mock-backend` | je Exit 0 |
+| `TMPDIR=/tmp/p126-tf1ab/ cargo test -p ragoxide-app --locked` | Exit 0, 47 passed, 0 failed |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Exit 0 |
+| `cargo deny check` | advisories ok, bans ok, licenses ok, sources ok |
+| `gh run view 51394111332` | Workflow CI, Kopf `d82eacb`, Ereignis `push`, `success`: „llama-server for macOS (own build)“, „fmt, clippy, test, deny“, „ui lint, typecheck, test, build, e2e“ |
+| Release-Workflow | nicht ausgelöst |
+
+### Dateiliste der `.app` (O23-mac)
+
+| Datei | Größe | SHA-256 eigener Bau | gegen `app/BERICHT.md` |
+|---|---|---|---|
+| `Contents/_CodeSignature/CodeResources` | 3644 | `f7893ade…60e96f` | gleich |
+| `Contents/Info.plist` | 964 | `70591b7a…6df0d3` | gleich |
+| `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e60…413eee` | gleich |
+| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e…40197f` | gleich |
+| `Contents/MacOS/ragoxide` | 239146432 | `be303fa7…165955` | Größe gleich, Hash anders (H28, angekündigt) |
+| `Contents/Resources/icon.icns` | 16064 | `fb58a40c…0c50c5` | gleich |
+| `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbe…f1d010d` | gleich |
+| `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a…2582dee` | gleich |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118153 | `677ea1cc…8070e017` | gleich |
+
+9 = 9 Pfade, 8 bytegleich, nur `ragoxide` abweichend wie angekündigt. `app-files.sha256` des Baus stimmt mit der eigenen Liste überein.
+
+### Skript `scan-llama-notices.sh`
+
+**Dateiliste.** Nachgebaut aus `ninja -t commands llama-server` (263 Befehle: 211 mit `-c`, dazu Archiv-, Link-, UI- und Metal-Einbettungsschritte) und `ninja -t deps` (2489 Pfade; außerhalb des Bauordners nur `/Library/Developer/CommandLineTools` und `/Applications/Xcode.app`, also SDK/Toolchain; `otool -L` zeigt nur System-Bibliotheken). `vendor/` ist enthalten. Die Ausgabe enthält keine `build/..`-Pfade oder Doppel.
+
+- **Lücke (H42):** Die Metal-Einbettung (`ggml-metal-embed-*.metal`) entsteht per `cat kernels/common.h [kernels/dequantize.h|quantize.h] kernels/<x>.metal` plus `ggml-common.h` und `ggml-metal-impl.h`. Das Skript nimmt nur `*.metal` (`find -name '*.metal'`); `ggml-common.h` und `ggml-metal-impl.h` kommen über die Abhängigkeitsdateien, **`kernels/common.h`, `kernels/dequantize.h` und `kernels/quantize.h` fehlen**. Mit dem Muster des Skripts ergibt das 3 fehlende Treffer, alle in `kernels/common.h`: Z. 25 `ref:` Metal-Spezifikation, Z. 93/94 Abramowitz-Stegun und johndcook-`erf` (dieselbe Methode, die in `ggml.h` Z. 1003 schon eingeordnet ist). Keine Folge für die Hinweisdatei. Abhilfe: alle Dateien unter `ggml-metal/kernels/` nehmen oder die erzeugten `build/…/autogenerated/ggml-metal-embed-*.metal` durchsuchen.
+- Sonst vollständig: Jede Quelldatei aus den `-c`-Aufrufen und jede Datei aus den Abhängigkeitsdateien im Quell- oder Bauordner steht in der Liste. Die Web-Oberfläche ist mit `BUILD_UI=OFF` ausgeschaltet (`ui-assets.cmake`).
+
+**Muster.** In einer Kopie außerhalb des Repos (Scratchpad, `repo` fest, `pattern` aus der Umgebung, optional `kernels/*` dazu) zuerst mit dem Originalmuster: Ausgabe `cmp`-gleich mit dem Original. Dann erweitert um `\(c\)` ohne Jahr, `copr.`, `author`, `originally`, `original (code|implementation|…)`, `written by`, `contributed by`, `courtesy`, `credit`, `thanks to`, `code (from|by)`, `implementation (from|by|of)`, `port of`, `translated from`, `modified from`, `lifted from`, `public domain`, `unlicense`, `permission is hereby`, `redistribution and use`, `warranty`, `apache`, `gpl`, `bsd`, `mozilla`, `cc0`, `boost`, `reference implementation`, `algorithm (by|from|of)`, `source:`, `origin`, alle `https?://` und `stackoverflow`. Ergebnis 2318 statt 549 Zeilen; **alle 549 alten sind enthalten, 1769 neu**. Die neuen habe ich nach fremden Urhebern gefiltert und die verbleibenden rund 150 Zeilen gelesen, dazu jede neue URL außerhalb von ggml-org/ggerganov (rund 70 verschiedene).
+
+- Neue Lizenztexte ohne SPDX: keine. Die Treffer zu `Permission is hereby`, `Redistribution and use`, `public domain` und `warranty` liegen alle in Teilen, die schon aufgenommen sind (sgemm/tinyBLAS, base64.hpp, subprocess.h, stb_image, miniaudio, sha1/sha256) oder nicht gelinkt sind (xxHash).
+- **Herkunftsvermerke, die das Skript nicht findet (H43):**
+  - `vendor/cpp-httplib/httplib.cpp` Z. 755: „This code came up with the following stackoverflow post: …/questions/180947/base64-decode-snippet-in-c“. **Gelinkt** (`nm`: `httplib::detail::base64_encode`), rund 20 Zeilen.
+  - `vendor/nlohmann/json.hpp` Z. 2916 („inspired from https://stackoverflow.com/a/26745591“), Z. 9839 („@note from https://stackoverflow.com/a/1001328/266378“) und Z. 20355 („ObjectType trick from https://stackoverflow.com/a/9860911“): nur Templates bzw. Doku.
+  - `json.hpp` Z. 10640/12197 „code from RFC 7049, Appendix D, Figure 3“ (CBOR-Halbgenauigkeit): **nicht gelinkt** (`nm`: 0 × `binary_reader`/`cbor`).
+  - `stb_image.h` Z. 6550 (GIF-Lader „public domain by Jean-Marc Lienher“) und Z. 7085 (HDR „originally by Nicolas Schulz“): gelinkt (`stbi__gif_*`, `stbi__hdr_*`), aber Beiträge zu stb und unter dessen Lizenz, die aufgenommen ist.
+  - `xxhash.h` Z. 3827 (@easyaspi314) und Z. 4927 (highwayhash): nicht gelinkt.
+  - Außerhalb von `vendor/`: `mtmd-image.cpp` Z. 1463/1565 „port of load_image / safe_resize / … from inference/image_processor.py“ (DeepSeek), `mtmd-image.h` Z. 45 „implementation of LLaVA-UHD“, `qwen3a.cpp` Z. 4 „Ref implementation: …Qwen3-ASR…“, `llama-sampler.cpp` Z. 1920 (typical sampling, transformers), `llama-context.cpp` Z. 2582 (Selection Sort nach Wikipedia), `ngram-cache.h` Z. 42 (Fibonacci-Hashing, Blog). Das sind Nachbauten von Python-Referenzen bzw. bekannte Verfahren, derselbe Fall wie die schon als „Methode/Referenz“ eingeordneten transformers-, gemma_pytorch- und segment-anything-Verweise.
+
+  Maßstab wie im fünften Durchgang: Ein FAIL gab es dort für gelinkten Code mit eigenem Copyright- oder SPDX-Vermerk und Lizenz, die den Vermerk verlangt (FP16, Loitsch, Hoehrmann). Keiner der neuen Funde hat das. Das Stack-Overflow-Stück in httplib ist ein Teil von cpp-httplib (MIT, aufgenommen) und steht dort seit Jahren ohne eigenen Vermerk. Wie im fünften Durchgang bei `ggml-impl.h` Z. 49 deshalb kein FAIL. Ob für Stack-Overflow-Teile (CC BY-SA) eine Nennung gewünscht ist, entscheidet der Inhaber. Das Skript sollte die Muster `inspired from`, `code from`, `came up with`, `originally by`, `port of`, `public domain` und `stackoverflow.com` mitnehmen, sonst ist es für spätere Versionen von llama.cpp nicht abschließend.
+
+### Einordnung im BERICHT (Stichprobe)
+
+Gelesen und gegen Quelle bzw. Programm geprüft: alle 58 „Methode/Referenz“, alle 4 „Methode“, alle 20 „nicht gelinkt“, die eine Zeile „nicht übersetzt“, alle 20 „Text im Code“ ohne „based on“, rund 100 „based on“-Zeilen, alle 29 „Verweis innerhalb …“ ohne ggml-org-URL, dazu 10 Quellstellen im Zusammenhang (`llama-vocab.cpp` Z. 1055, `ggml.h` Z. 2195, `llama-context.cpp` Z. 276, `server-schema.cpp` Z. 243, `amx/mmq.cpp` Z. 200, `mtmd-audio.cpp` Z. 338, `phi2.cpp` Z. 85, `mtmd-image.cpp` Z. 1455–1568, `mtmd.cpp` Z. 2854, `httplib.h` Z. 1–6). Zusammen weit über 40 Zeilen.
+
+- **nicht gelinkt / nicht übersetzt, mit eigenem `nm` belegt:** `XXH` 0 (xxHash, 20 Zeilen), `exp_ps_sve` 0 (OpenVINO, `vec.h` Z. 1109), `ggml_tile_config_init` 0 (Intel-AMX-Beispiel), `binary_reader`/`cbor` 0. **Richtig.**
+- **Methode/Referenz:** inhaltlich richtig. Verweise auf Spezifikationen (Metal, OCP-MX, RIFF/WAV/WebP, Hugging-Face-Cache), Paper und Python-Referenzen, an denen Formeln oder Verhalten nachgebaut sind (z. B. `phi2.cpp`: ein `ggml_scale`; `llama-context.cpp` Z. 276: YaRN-mscale mit eigenen Variablen; `server-schema.cpp` Z. 243: nur Format der DRY-Sequence-Breakers). Kein übernommener Text gefunden.
+- **Text im Code:** fast alle richtig (Wortgebrauch „based on“, „derived from“). **Falsch beschriftet, inhaltlich ohne Folge (H44):** `httplib.h` Z. 5 „MIT License“ und `miniaudio.h` Z. 2 „Choice of public domain or MIT-0“ sind Lizenzvermerke (Teile aufgenommen). `llama-vocab.cpp` Z. 1055 (SentencePiece-Viterbi), `llama.h` Z. 1317 (hf `apply_chat_template`), `deepseekocr.cpp` Z. 3/26 („approach suggested by Acly“) und `ggml.h` Z. 1003 (Abramowitz-Stegun) sind Herkunftsvermerke für Methoden, gehören also zu „Methode/Referenz“. Ebenso sind `mtmd-image.cpp` Z. 1467/1476/1510/1523 und `mtmd-subcontext.cpp` Z. 1389 (`ref:` auf Funktionen in DeepSeeks `image_processor.py`) als „Verweis innerhalb von llama.cpp“ beschriftet. Es sind externe Referenzen, gleich eingeordnet wie `mtmd-image.h` Z. 184/200.
+- **aufgenommen:** Die Zuordnung je Zeile stimmt mit den Einträgen in `notices.mjs` überein. **Zu viel aufgenommen, ohne Schaden (H45):** Tonic (Pink Noise) und MurmurHash3 aus miniaudio sind im Programm nicht vorhanden. `mtmd-helper.cpp` setzt `MA_NO_GENERATION`, `MA_NO_ENGINE` und `MA_NO_RESOURCE_MANAGER`, und `nm` findet 0 × `ma_noise` und 0 × `ma_hash`. Der Eintrag schadet nicht.
+
+### Hinweisdatei: neu aufgenommene Teile
+
+Alle im DMG selbst geprüft (`THIRD-PARTY-NOTICES.txt` aus dem gemounteten DMG; jede neue `.LICENSE` steht wörtlich darin):
+
+| Teil | Abschnitt | Lizenztext geprüft gegen | Ergebnis |
+|---|---|---|---|
+| FP16 (Maratyszcza) | „FP16 conversion after Maratyszcza/FP16 (ggml-impl.h)“ | `gh api repos/Maratyszcza/FP16/contents/LICENSE?ref=ba1d31f` | `diff` gleich (MIT; Facebook, Georgia Tech, Google) |
+| Hoehrmann (UTF-8-Decoder) | „Parts of other authors in nlohmann/json …“ | `json.hpp` Z. 17609, 19869 | Copyright-Zeile wörtlich, MIT; der MIT-Text steht beim Eintrag nlohmann/json und in der LICENSE von llama.cpp |
+| Grisu2 (Loitsch) | dito | `json.hpp` Z. 17635, 17663 | wörtlich, MIT |
+| Hedley (Evan Nemerson) | dito, mit COPYING | `nemequ/hedley` `COPYING` @ `24576ef` | `diff -wB` gleich (CC0-1.0) |
+| Abseil (`integer_sequence`) | dito, mit LICENSE | `abseil/abseil-cpp` `LICENSE` @ `10cb35e` (Commit wie in `json.hpp` Z. 3233) | `diff -wB` gleich (Apache-2.0) |
+| range-v3 (`priority_tag`, `static_const`) | dito, mit LICENSE.txt | `ericniebler/range-v3` `LICENSE.txt` @ `7ed3da0` | `diff -wB` gleich (BSL-1.0 mit den libc++-, Stepanov/McJones- und SGI-Teilen) |
+| Xiang Fan (`is_complete_type`) | dito | `json.hpp` Z. 3886/3887 | Vermerk wörtlich („agreed to using it in this library“), keine weitere Lizenz verfügbar |
+| Tonic, MurmurHash3, dr_libs | „Parts named inside miniaudio …“ | `miniaudio.h` Vermerke | public domain bzw. Lizenz von miniaudio; im Programm nicht vorhanden (H45) |
+| IJG | „Independent JPEG Group (IDCT in stb_image)“ | IJG-README, Bedingung 3 | geforderter Satz „This software is based in part on the work of the Independent JPEG Group.“ vorhanden (H41 erledigt) |
+| Crypto++ | Eintrag SHA-256 | `sha256.c` Z. 2/3 | Satz zu Wei Dai/Crypto++ (public domain) vorhanden |
+
+Zählung im DMG: `Georgia Institute` 2, `Maratyszcza` 1, `Hoehrmann` 3, `Loitsch` 3, `Evan Nemerson` 1, `Abseil` 4, `range-v3` 3, `Xiang Fan` 1, `Tonic` 3, `MurmurHash3` 4, `Independent JPEG Group` 2, `Crypto++` 1. Die FAIL-Reproduktion des fünften Durchgangs (`grep -cE 'Maratyszcza|Loitsch|Hoehrmann'` → 0) ergibt jetzt 7.
+
+**DRY-Sampler (H32):** unverändert, Verweis auf die Freigabe im PR vorhanden. Ob ein PR-Kommentar als Freigabe genügt, bleibt **Frage an den Inhaber** (kein FAIL).
+
+### Kriterien
+
+| ID | Ergebnis | Nachweis |
+|---|---|---|
+| F-O7-mac | **PASS** | eigener Bau, `llama-server` bytegleich in Worktree und Export; im Bundle nur `llama-server` und `LICENSE`; alles arm64, nur System-Bibliotheken |
+| F-O12-mac | **PASS** | FP16, Loitsch, Hoehrmann, Hedley, Abseil, range-v3, Xiang Fan, IJG, Crypto++ mit korrektem Text im DMG; Skript wiederholbar; erweiterte Suche ohne fehlenden Teil mit eigenem Vermerk (H42, H43 als Hinweise) |
+| O23-mac | **PASS** | Dateiliste 9 = 9, 8 bytegleich mit dem BERICHT, `ragoxide` wie angekündigt |
+| O33-mac | **PASS** | wie F-O12-mac; Hinweisdatei bytegleich mit dem BERICHT |
+| F-F12-mac | **PASS** (echte Läufe NICHT TESTBAR) | unverändert seit dem fünften Durchgang (`llama-server` gleich, Rust-Code unverändert) |
+| F40-mac | **PASS** | unverändert seit dem fünften Durchgang |
+| O43-mac | **PASS** | unverändert; `app/README.md` nur ein Wort geändert (Verweis auf das Skript) |
+| O21/22/25/29/30-mac | **PASS** | DMG 114.658.558 Byte < 150 MB; Signatur ad hoc gültig; `spctl` `rejected` wie erwartet; Start aus dem DMG mit eigenem `HOME`/`TMPDIR` |
+| O41-mac | **PASS** für CI, Release **NICHT TESTBAR** | CI 51394111332 auf `d82eacb` grün; Release nicht ausgelöst |
+| ADR 0315 | **PASS** | Bau, Schalter, Quelle, Pfadfreiheit, Hinweise |
+
+### Hinweise (kein FAIL)
+
+- **H42 Skript, Dateiliste:** `ggml-metal/kernels/common.h`, `dequantize.h` und `quantize.h` (in jede Metal-Einbettung kopiert) fehlen. Folge heute: 3 Treffer, alle Methode/Referenz.
+- **H43 Skript, Muster:** Schreibweisen wie „inspired from“, „code from“, „came up with … stackoverflow“, „originally by“, „port of“ und „public domain by“ fehlen. Gelinkt und nicht in der Hinweisdatei ist dadurch nur `httplib::detail::base64_encode` (Stack Overflow, CC BY-SA, als Teil von cpp-httplib unter MIT). Ob dafür eine Nennung gewünscht ist, entscheidet der Inhaber. Die DeepSeek-/LLaVA-UHD-Ports in `mtmd-image.*` sind Nachbauten von Python-Referenzen wie die schon akzeptierten transformers-Fälle.
+- **H44 Beschriftung:** etwa 12 Zeilen im BERICHT haben die falsche Klasse (siehe oben), inhaltlich ohne Folge.
+- **H45 Zu viel aufgenommen:** Tonic und MurmurHash3 sind im Programm nicht vorhanden (`MA_NO_GENERATION`; `nm` 0). Der Eintrag schadet nicht.
+- **H41 erledigt** (IJG-Satz vorhanden), **H40 erledigt** (Hedley, Abseil).
+- **H32 DRY:** Frage an den Inhaber.
+- H19, H20, H24, H27, H28, H34, H36, H38 bleiben offen wie zuvor.
+
+### Nicht geprüft
+
+- O31-mac, F-O13-mac, Installation und Start auf macOS 14 (B14).
+- Lauf des Release-Workflows (nach Auftrag nicht ausgelöst).
+- Echte Läufe von kb-llm/kb-rag mit Modellen (keine Modelle auf dem Gerät).
+- Ganzer Workspace-Test: nicht wiederholt, weil der Rust-Code seit dem fünften Durchgang unverändert ist (dort 1115 passed). Geprüft wurden `-p ragoxide-app` und der CI-Lauf.
+- Rechtliche Bewertung von Stack-Overflow-Teilen und PR-Freigaben (beim Inhaber).
+- Sichtprüfung des DMG-Fensters (kein sichtbarer Bildschirm).
+
+### Aufgeräumt
+
+App nur über die eigene PID 93920 beendet und per `kill -0` bis zum Ende gewartet. `pgrep -x` auf ragoxide, llama-server, kb-llm-watchdog und kb-parse-worker vorher und nachher leer, DMG ausgehängt (`disk7` ejected). Gelöscht: Export mit eigenem `target/` und Bauordner sowie eigenem `HOME` (`/tmp/p126-441a81`), `TMPDIR` der Probe (`/tmp/p126-a1-t`) und Test-`TMPDIR` (`/tmp/p126-tf1ab`, `/tmp/p126-bt`). Die Skriptkopie liegt nur im Scratchpad außerhalb des Repos. Im Worktree nur Bauergebnisse unter `target/` (ignoriert); `git status` vor dem Bericht sauber.
