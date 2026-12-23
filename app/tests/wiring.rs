@@ -389,3 +389,42 @@ async fn missing_programs_do_not_end_the_start() {
     assert_eq!(error.kind(), ErrorKind::Generator, "{error}");
     wired.shutdown().await;
 }
+
+/// F-O7-mac, ADR 0303: the answer model gets `llama-server` and, outside Windows, the
+/// watchdog of the package; without it the server would outlive a hard kill of the app.
+#[test]
+fn the_answer_model_runs_under_the_watchdog_of_the_package() {
+    use ragoxide_app::paths::{AppPaths, Programs};
+    let manifest =
+        kb_core::ModelManifest::from_toml_str(ragoxide_app::wiring::MODELS_TOML).unwrap();
+    let paths = AppPaths::new("data");
+    let contents = Path::new("RagOxide.app").join("Contents");
+    let programs = Programs::for_os(&contents.join("MacOS"), "macos");
+    let config = ragoxide_app::wiring::generator_config(
+        &manifest,
+        &paths,
+        &programs,
+        kb_core::HardwareTier::Supported,
+        5120,
+        4,
+    );
+    assert_eq!(config.server, programs.llama_server);
+    assert_eq!(
+        config.watchdog.as_deref(),
+        Some(contents.join("MacOS").join("kb-llm-watchdog").as_path())
+    );
+    assert_eq!(config.model_dir, paths.models_dir);
+    assert_eq!(config.threads, 4);
+
+    // The package of the platform this test runs on.
+    let here = Programs::in_folder(Path::new("prog"));
+    let config = ragoxide_app::wiring::generator_config(
+        &manifest,
+        &paths,
+        &here,
+        kb_core::HardwareTier::Supported,
+        5120,
+        4,
+    );
+    assert_eq!(config.watchdog.is_some(), !cfg!(windows));
+}

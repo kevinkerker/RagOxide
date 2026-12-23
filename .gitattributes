@@ -15,3 +15,6 @@ ui/shell/fonts/** -text
 ui/viewer/testdata/*.pdf binary
 ui/viewer/testdata/*.tif binary
 ui/viewer/testdata/*.png binary
+
+# License texts of third-party parts for the notices file stay as published upstream.
+app/bundle/licenses/** -text
