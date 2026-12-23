@@ -8,7 +8,8 @@
 // (Apache-2.0, section 4 d), where the source of MPL-2.0 crates is (MPL-2.0, section
 // 3.2), the license files of docling-pdf's data, the npm packages of the interface
 // (`pnpm licenses list --prod`), the pdf.js parts from the report of package M, Literata,
-// the license files of the llama.cpp archive and ONNX Runtime. A missing file is an
+// the license of llama.cpp with the parts of other authors in its own build and ONNX
+// Runtime. A missing file is an
 // error, never a gap in the notices.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -149,33 +150,25 @@ const llamaLicenses = readdirSync(llamaDir)
   .filter((n) => /^(LICEN[CS]E|COPYING|NOTICE)/i.test(n))
   .sort();
 if (llamaLicenses.length === 0) throw new Error(`no license file in ${llamaDir}`);
-// Parts built into llama-server and its libraries whose texts the archive does not
-// carry: vendor/ and licenses/ of llama.cpp b12359 (commit b1b770d90) and BoringSSL
-// 0.20261105.0 (with fiat-crypto), which the build of the archive fetches for
-// cpp-httplib, YaRN in the Metal shaders, and the web interface of tools/ui
-// (webui/THIRD-PARTY.txt from webui/collect.mjs). Found in the libraries with nm and
-// strings (app/BERICHT.md, Nacharbeit B12).
+// Parts of other authors in the own build of llama-server (ADR 0315; commit b1b770d90 of
+// llama.cpp b12359), found with nm and strings in the program and in the compiled
+// sources (app/BERICHT.md, Nacharbeit B12). Without TLS and without web interface.
 const llamaParts = join(repo, "app", "bundle", "licenses", "llama.cpp");
 section(
-  "llama.cpp (llama-server and its libraries)",
+  "llama.cpp (llama-server, own build)",
   ...llamaLicenses.map((n) => `${n}:\n\n${read(join(llamaDir, n))}`),
   ...[
-    ["cpp-httplib (HTTP server; libllama-common, libllama-server-impl)", "cpp-httplib.LICENSE"],
-    ["BoringSSL 0.20261105.0 (TLS of cpp-httplib; libllama-common, libllama-server-impl)", "boringssl.LICENSE"],
-    ["fiat-crypto in BoringSSL (third_party/fiat)", "boringssl-fiat.LICENSE"],
-    ["nlohmann/json (libllama-common)", "nlohmann-json.LICENSE"],
-    ["miniaudio (libmtmd)", "miniaudio.LICENSE"],
-    ["stb_image (libmtmd)", "stb_image.LICENSE"],
-    ["subprocess.h by sheredom (libllama-common, libllama-server-impl, libmtmd)", "subprocess.LICENSE"],
-    ["SHA-256 by Igor Pavlov (vendor/hash; libmtmd)", "sha256.LICENSE"],
-    ["rotate-bits (vendor/hash)", "rotate-bits.LICENSE"],
-    ["SHA-1 by Steve Reid (vendor/hash)", "sha1.LICENSE"],
-    ["xxHash (vendor/hash)", "xxhash.LICENSE"],
-    ["YaRN (Metal shaders of ggml; libggml-metal)", "yarn.LICENSE"],
-    [
-      "Web interface of llama-server (tools/ui, built into libllama-server-impl)",
-      "webui/THIRD-PARTY.txt",
-    ],
+    ["cpp-httplib (HTTP server)", "cpp-httplib.LICENSE"],
+    ["nlohmann/json", "nlohmann-json.LICENSE"],
+    ["miniaudio (multimodal input)", "miniaudio.LICENSE"],
+    ["stb_image (multimodal input)", "stb_image.LICENSE"],
+    ["subprocess.h by sheredom", "subprocess.LICENSE"],
+    ["SHA-256 by Igor Pavlov (vendor/hash)", "sha256.LICENSE"],
+    ["rotate-bits (vendor/hash, used by SHA-256)", "rotate-bits.LICENSE"],
+    ["base64.hpp (common/base64.hpp)", "base64.LICENSE"],
+    ["tinyBLAS of llamafile (ggml/src/ggml-cpu/llamafile/sgemm.cpp)", "llamafile-sgemm.LICENSE"],
+    ["YaRN (ggml CPU operations and Metal shaders)", "yarn.LICENSE"],
+    ["BPE tokenizer adapted from ggllm.cpp", "ggllm.LICENSE"],
   ].map(([title, file]) => `${title}:\n\n${read(join(llamaParts, file))}`),
 );
 

@@ -41,7 +41,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
 
-      # Downloads llama-server from models.toml and checks every checksum (F-O7-mac),
+      # llama-server is built from source with CMake and Ninja (ADR 0315).
+      - name: Install Ninja
+        run: brew list ninja > /dev/null 2>&1 || brew install ninja
+
+      # Builds llama-server from the pinned source of models.toml (F-O7-mac, ADR 0315),
       # builds worker, watchdog and app in separate cargo calls (ADR 0312), signs ad hoc,
       # checks architecture, libraries and signature, and writes the DMG.
       - name: build

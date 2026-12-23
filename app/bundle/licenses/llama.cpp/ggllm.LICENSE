@@ -1,0 +1,4 @@
+BPE tokenizer in src/llama-vocab.cpp of llama.cpp, "adapted from
+https://github.com/cmp-nct/ggllm.cpp [MIT License]" (comment in the source).
+
+The text of the MIT License is in the section of llama.cpp above (LICENSE).

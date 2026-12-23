@@ -124,13 +124,15 @@ pub fn verify_file(path: &Path, expected: &str) -> Result<(), String> {
     }
 }
 
-/// Checks the files of the server release that `models.toml` lists inside the archive of
-/// the platform's runtime (F40, F40-mac).
+/// Checks the files of the server that `models.toml` lists for the platform's runtime
+/// (F40, F40-mac): on Windows every file of the release archive against its SHA-256; on
+/// macOS the program of the own build (ADR 0315), which has no checksum, only that it is
+/// there.
 pub fn verify_server(manifest: &ModelManifest, env: &RealEnv) -> Result<(), String> {
     let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
-    if kb_llm::server_file(runtime, std::env::consts::OS).is_none() {
+    let Some(program) = kb_llm::server_file(runtime, std::env::consts::OS) else {
         return Err(format!("runtime {} lists no llama-server", runtime.id));
-    }
+    };
     let mut checked = 0;
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
@@ -140,8 +142,12 @@ pub fn verify_server(manifest: &ModelManifest, env: &RealEnv) -> Result<(), Stri
         verify_file(&relative(&env.server_dir, &file.path), expected)?;
         checked += 1;
     }
-    if checked < 3 {
+    if program.archive.is_some() && checked < 3 {
         return Err(format!("only {checked} server files listed in models.toml"));
+    }
+    let path = relative(&env.server_dir, &program.path);
+    if !path.is_file() {
+        return Err(format!("{} cannot be read: no file", path.display()));
     }
     Ok(())
 }

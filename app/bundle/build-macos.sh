@@ -4,12 +4,11 @@
 #
 #   app/bundle/build-macos.sh
 #
-# Needs macOS on arm64 with Xcode command line tools, the Rust toolchain of the repo,
-# protoc, Node 24 with pnpm 12 (ui/package.json) and cargo-about. Writes only below
-# target/macos-bundle and target/release:
+# Needs macOS on arm64 with Xcode command line tools, CMake and Ninja, the Rust toolchain
+# of the repo, protoc, Node 24 with pnpm 12 (ui/package.json) and cargo-about. Writes only below
+# target/macos-bundle, target/llama-server-build and target/release:
 #
-#   download/                 the llama.cpp archive of models.toml (kept as a cache)
-#   llama-server/             llama-server, its libraries and the archive's licenses
+#   llama-server/             llama-server (own build, ADR 0315) and the LICENSE of llama.cpp
 #   bin/                      kb-parse-worker and kb-llm-watchdog for the Tauri bundler
 #   THIRD-PARTY-NOTICES.txt   the notices file (F-O12, ADR 0272)
 #   RagOxide_<v>_aarch64.dmg  the DMG: app, link to /Applications, LICENSE.md, notices
@@ -32,7 +31,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 # Fixed: app/bundle/tauri.macos-release.json names these folders.
 out=$repo/target/macos-bundle
 target_triple=aarch64-apple-darwin
-# The runtime of llama-server for macOS arm64 (kb_llm::server_runtime_id, ADR 0304).
+# The runtime of llama-server for macOS arm64 (kb_llm::server_runtime_id, ADR 0304, 0315).
 runtime_id=llama-server-macos-arm64
 
 # No LTO: thin LTO fails to link the app (___isPlatformVersionAtLeast from the CoreML part
@@ -60,87 +59,11 @@ mkdir -p "$out"
 
 # ---------------------------------------------------------------- llama-server (F-O7-mac)
 
-# The files of the runtime as "path sha256 size archive" lines; the archive itself has
-# no archive. Format of models.toml: kb-core/src/config.rs (RuntimeEntry, RuntimeFile).
-runtime_files() {
-  awk -v want="$runtime_id" '
-    function flush() { if (inrt && path != "") print path, sha, size, (archive == "" ? "-" : archive); path = sha = size = archive = "" }
-    /^\[\[runtimes\]\]/ { flush(); inrt = 0; seen = 1; infile = 0; next }
-    /^\[\[runtimes\.files\]\]/ { flush(); infile = 1; next }
-    /^\[/ { flush(); inrt = 0; seen = 0; infile = 0; next }
-    seen && !infile && /^id = / { gsub(/"/, "", $3); inrt = ($3 == want); next }
-    infile && /^path = / { gsub(/"/, "", $3); path = $3 }
-    infile && /^sha256 = / { gsub(/"/, "", $3); sha = $3 }
-    infile && /^size_bytes = / { size = $3 }
-    infile && /^archive = / { gsub(/"/, "", $3); archive = $3 }
-    END { flush() }
-  ' "$repo/models.toml"
-}
-
-check_file() { # path sha256 size
-  [[ -f "$1" && ! -L "$1" ]] || die "$1 is missing or a link"
-  local size sha
-  size=$(stat -f %z "$1")
-  sha=$(shasum -a 256 "$1" | cut -d' ' -f1)
-  [[ "$size" == "$3" && "$sha" == "$2" ]] ||
-    die "$1 does not match models.toml: $size bytes, SHA-256 $sha; expected $3 bytes, $2"
-}
-
-step "llama-server: $runtime_id from models.toml"
-files=$(runtime_files)
-archive_line=$(awk '$4 == "-"' <<<"$files")
-[[ $(wc -l <<<"$archive_line") -eq 1 && -n "$archive_line" ]] || die "no single archive for $runtime_id in models.toml"
-read -r archive archive_sha archive_size _ <<<"$archive_line"
-awk '$4 != "-" {print $1}' <<<"$files" | grep -q '/llama-server$' || die "models.toml lists no llama-server for $runtime_id"
-version_tag=$(sed -n 's/^llama-\(b[0-9]*\)-.*/\1/p' <<<"$archive")
-[[ -n "$version_tag" ]] || die "cannot read the release from $archive"
-
-mkdir -p "$out/download"
-if [[ ! -f "$out/download/$archive" ]]; then
-  curl --fail --location --silent --show-error --output "$out/download/$archive.part" \
-    "https://github.com/ggml-org/llama.cpp/releases/download/$version_tag/$archive"
-  mv "$out/download/$archive.part" "$out/download/$archive"
-fi
-check_file "$out/download/$archive" "$archive_sha" "$archive_size"
-
-unpacked=$(mktemp -d "$out/unpacked.XXXXXX")
-trap 'rm -rf "$unpacked"' EXIT
-tar -xzf "$out/download/$archive" -C "$unpacked"
+# Built from the pinned source of llama.cpp with Metal and without the web interface
+# (ADR 0315); the source archive is checked against models.toml there.
+step "llama-server: own build of $runtime_id"
 rm -rf "$out/llama-server"
-mkdir -p "$out/llama-server"
-while read -r path sha size from; do
-  [[ "$from" == "$archive" ]] || continue
-  check_file "$unpacked/$path" "$sha" "$size"
-  name=${path##*/}
-  # Libraries go under the name the loader asks for (@rpath/libggml.1.dylib), so the
-  # bundle needs no symbolic links and the files stay byte-identical to models.toml.
-  if [[ "$name" == *.dylib ]]; then
-    name=$(otool -D "$unpacked/$path" | sed -n '2s|^@rpath/||p')
-    [[ -n "$name" && "$name" != */* ]] || die "unexpected install name of $path"
-  fi
-  cp "$unpacked/$path" "$out/llama-server/$name"
-done <<<"$files"
-# Every license file of the archive (F-O7-mac), under its path in the archive.
-while IFS= read -r license; do
-  rel=${license#"$unpacked"/*/}
-  [[ "$rel" == */* ]] && die "license file in a subfolder of the archive: $rel"
-  cp "$license" "$out/llama-server/$rel"
-done < <(find "$unpacked" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \))
-ls "$out/llama-server"/LICENSE* >/dev/null 2>&1 || die "the archive has no license file"
-rm -rf "$unpacked"
-trap - EXIT
-
-# Every library a program of the folder loads lies in the folder or in the system.
-for bin in "$out/llama-server"/*; do
-  file -b "$bin" | grep -q Mach-O || continue
-  while read -r dep _; do
-    case "$dep" in
-      /System/* | /usr/lib/*) ;;
-      @rpath/*) [[ -f "$out/llama-server/${dep#@rpath/}" ]] || die "${bin##*/} needs $dep, which is not in the folder" ;;
-      *) die "${bin##*/} needs $dep outside the bundle and the system" ;;
-    esac
-  done < <(otool -L "$bin" | tail -n +2)
-done
+"$repo/app/bundle/build-llama-server.sh" "$out/llama-server"
 
 # ---------------------------------------------------------------- worker and watchdog
 

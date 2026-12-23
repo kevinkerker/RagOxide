@@ -81,6 +81,26 @@ jobs:
       - name: cargo deny
         run: cargo deny check
 
+  llama-server-macos:
+    # The own build of llama-server for the macOS package (ADR 0315): pinned source,
+    # Metal, no web interface, no TLS; the script checks all of that. Runs next to the
+    # other jobs; the build folder is cached per script and models.toml.
+    name: llama-server for macOS (own build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/cache@v4
+        with:
+          path: target/llama-server-build
+          key: llama-server-${{ hashFiles('app/bundle/build-llama-server.sh', 'models.toml') }}
+
+      - name: Install Ninja
+        run: brew list ninja > /dev/null 2>&1 || brew install ninja
+
+      - name: build and check
+        run: app/bundle/build-llama-server.sh "$RUNNER_TEMP/llama-server"
+
   ui:
     name: ui lint, typecheck, test, build, e2e
     runs-on: windows-latest

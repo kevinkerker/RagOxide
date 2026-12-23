@@ -43,9 +43,11 @@ pub fn server_runtime_for_target(manifest: &ModelManifest) -> Result<&RuntimeEnt
     server_runtime(manifest, std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// The program `llama-server` among the files of `runtime`: the file inside an archive
-/// whose last path part is `llama-server` with the program suffix of `os` (`.exe` on
-/// Windows). Its path is relative to the folder the archive is unpacked into.
+/// The program `llama-server` among the files of `runtime`: the file whose last path
+/// part is `llama-server` with the program suffix of `os` (`.exe` on Windows). On Windows
+/// it lies in the release archive and its path is relative to the folder the archive is
+/// unpacked into; on macOS it is the program of the project's own build (ADR 0315) and
+/// its path is relative to the folder the build puts it in.
 pub fn server_file<'a>(runtime: &'a RuntimeEntry, os: &str) -> Option<&'a RuntimeFile> {
     let name = if os == "windows" {
         "llama-server.exe"
@@ -55,7 +57,7 @@ pub fn server_file<'a>(runtime: &'a RuntimeEntry, os: &str) -> Option<&'a Runtim
     runtime
         .files
         .iter()
-        .find(|f| f.archive.is_some() && f.path.rsplit('/').next() == Some(name))
+        .find(|f| f.path.rsplit('/').next() == Some(name))
 }
 
 /// The value of `-ngl` and `-ngld` for `os`: all layers on the GPU through Metal on
@@ -87,15 +89,36 @@ mod tests {
         let mac = server_runtime(&manifest, "macos", "aarch64").unwrap();
         assert_eq!(mac.id, "llama-server-macos-arm64");
         assert_eq!(mac.version.as_deref(), Some("b12359"));
+        // Windows: the program lies in a release archive of the same runtime, every file
+        // with checksum.
+        let archive = server_file(windows, "windows")
+            .unwrap()
+            .archive
+            .as_ref()
+            .unwrap();
+        let asset = windows.files.iter().find(|f| &f.path == archive).unwrap();
+        assert!(asset.source.is_some() && asset.sha256.is_some());
+        assert!(windows.files.iter().all(|f| f.sha256.is_some()));
+        // macOS (ADR 0315): the program of the own build, next to the pinned source
+        // archive of the same commit; the program has no checksum (not reproducible).
         let server = server_file(mac, "macos").unwrap();
-        assert_eq!(server.path, "llama-b12359/llama-server");
-        // The archive of each runtime is a release asset of the same runtime.
-        for (runtime, os) in [(windows, "windows"), (mac, "macos")] {
-            let archive = server_file(runtime, os).unwrap().archive.as_ref().unwrap();
-            let asset = runtime.files.iter().find(|f| &f.path == archive).unwrap();
-            assert!(asset.source.is_some() && asset.sha256.is_some());
-            assert!(runtime.files.iter().all(|f| f.sha256.is_some()));
-        }
+        assert_eq!(server.path, "llama-server");
+        assert!(server.archive.is_none() && server.sha256.is_none());
+        assert!(
+            mac.source
+                .contains("b1b770d90d94cad9e9ea5b993bdbc383a522fb28")
+        );
+        let source = mac
+            .files
+            .iter()
+            .find(|f| f.path.ends_with(".tar.gz"))
+            .unwrap();
+        assert!(
+            source
+                .path
+                .contains("b1b770d90d94cad9e9ea5b993bdbc383a522fb28")
+        );
+        assert!(source.sha256.is_some() && source.size_bytes.is_some());
         // No server for other platforms.
         for (os, arch) in [
             ("macos", "x86_64"),

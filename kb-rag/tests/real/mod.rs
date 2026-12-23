@@ -241,10 +241,17 @@ fn server_program(manifest: &ModelManifest, dir: &Path) -> std::result::Result<P
 }
 
 /// Checks the server files that `models.toml` lists inside the archive of this
-/// platform's runtime (`kb_llm::server_runtime_for_target`).
+/// platform's runtime (`kb_llm::server_runtime_for_target`); on macOS the program of
+/// the own build (ADR 0315) has no checksum and only has to be there.
 fn verify_server(manifest: &ModelManifest, dir: &Path) -> std::result::Result<(), String> {
     let runtime = kb_llm::server_runtime_for_target(manifest).map_err(|e| e.to_string())?;
-    server_program(manifest, dir)?;
+    let program = server_program(manifest, dir)?;
+    if !program.is_file() {
+        return Err(format!(
+            "{} cannot be read: no file ({SERVER_VAR} must name the folder of llama-server)",
+            program.display()
+        ));
+    }
     for file in runtime.files.iter().filter(|f| f.archive.is_some()) {
         let expected = file
             .sha256

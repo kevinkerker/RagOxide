@@ -195,31 +195,21 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, Bau des zweiten Durchgangs unten; Größe in Byte):
+Dateien der `.app` (O23-mac, Bau nach ADR 0315, siehe „Nacharbeit nach dem dritten Durchgang“; Größe in Byte):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 6352 | `00b959783297ca79e43783037697fb9596a72ac32e926a64930c0d1487df6f60` |
+| `Contents/_CodeSignature/CodeResources` | 3644 | `56a0e6d669129b361a6a84da4128654d6b6b1f3bab6513a15a6f19d8b9360fd5` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239130064 | `2d286a2150e460dec7681641a2cb12a73c99c5580d012cbb8ae14f80200ac6f9` |
+| `Contents/MacOS/ragoxide` | 239146432 | `c89e5b58e9be4dd62e4a6a28299244f043253e146d18854afec97e289b17858f` |
 | `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
-| `Contents/Resources/llama-server/libggml-base.1.dylib` | 770760 | `27921afe159a36c5fdfd293da51beee0ae83587db99a8434241cd92fd4478e6a` |
-| `Contents/Resources/llama-server/libggml-blas.1.dylib` | 58776 | `8bfc2b86400db027c4d85571e838c149bd09e66093d707405f9be37fd51bdccc` |
-| `Contents/Resources/llama-server/libggml-cpu.1.dylib` | 959168 | `d33d9aba808ea37e279cfc696fcaf4ba63a4133f6e7559748148c5b961d2a319` |
-| `Contents/Resources/llama-server/libggml-metal.1.dylib` | 5688296 | `e6cca52435be9682e2473ffa43123549590710c0e8d586e3e12360de80097e7f` |
-| `Contents/Resources/llama-server/libggml-rpc.1.dylib` | 243488 | `565efd05cd9960542218c74b6249db43d18d30c81331ee6ce151e692f0096146` |
-| `Contents/Resources/llama-server/libggml.1.dylib` | 60016 | `7d3702e5e30ba6a7b342bee26496a018bc289d44c90c6c5627b75dd9862b2cde` |
-| `Contents/Resources/llama-server/libllama-common.1.dylib` | 8175368 | `2a944a59202b6577e694b8d0feb7ecb00d0e48d66ebeb38d6df5d793b0e18aa0` |
-| `Contents/Resources/llama-server/libllama-server-impl.dylib` | 10016120 | `1f027d62af4fb070413fe20b6e07e7c95520196592e58fceb2a2d84c6a992449` |
-| `Contents/Resources/llama-server/libllama.1.dylib` | 3806816 | `dfc60f3c5001e4cd75fd09dca393c4f825dcce3856709ff0faed57344aab6215` |
-| `Contents/Resources/llama-server/libmtmd.1.dylib` | 1728064 | `6707bc4f3e7c403b9416a1a1f18a694de4bfab0fbdd81156c91e776aac883c29` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
-| `Contents/Resources/llama-server/llama-server` | 49984 | `685941b8df982e4e205fd20492f9aaa9418f2d1224ba3d311a686abd0edb0439` |
-| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1700527 | `dc09c1f378a4d0922d5b6953ed372463d300c4249655f438d519b262dae7d46d` |
+| `Contents/Resources/llama-server/llama-server` | 20253360 | `85397aa0f66386a4cf770a7cd2a85f236777da2c37d97cada2841fc9b7c53f77` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1070907 | `89f3cf0f07c310e71960a7ef51c3df1bdfe22ffd5368dab15bc21a6ef3566d41` |
 
-Die elf Dateien unter `llama-server/` außer `LICENSE` stimmen mit `models.toml` überein (Ladename statt `….1.0.0.dylib`). `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
+`llama-server/` enthält seit ADR 0315 nur noch das selbst gebaute `llama-server` und die `LICENSE` von llama.cpp. `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `llama-server`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur, Bau); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
 
 ### Nacharbeit nach dem zweiten Durchgang (B12 FAIL, `docs/pruefung/app.md` 737d29a)
 
@@ -235,9 +225,33 @@ Entscheidung des Koordinators (Option 1): Lizenztexte der eingebauten Web-Oberfl
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): Bau grün; DMG 120.932.873 Byte, SHA-256 `a6464566…a4c96cfb`; Hinweisdatei 1.700.527 Byte, `dc09c1f3…62dae7d46d`. Start aus dem gemounteten DMG `ready after 225 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, PID beendet. Dateiliste oben auf diesen Bau aktualisiert (geändert: `ragoxide`, `CodeResources`, Hinweisdatei).
 
+### Nacharbeit nach dem dritten Durchgang (B12 FAIL 65a53a4; ADR 0315, 0316)
+
+Der Inhaber hat entschieden: `llama-server` auf macOS selbst bauen, aus `b12359`, mit Metal, ohne Weboberfläche (ADR 0315); das Größenziel gilt für das DMG (ADR 0316). `origin/main` (bb34e78) ist gemergt. Damit sind das offizielle macOS-Archiv, die zehn Bibliotheken, `webui/THIRD-PARTY.txt`, `webui/collect.mjs` und die Texte zu BoringSSL, fiat-crypto, xxHash und SHA-1 entfallen; die Abschnitte oben zu Archiv, Ladenamen und Web-Oberfläche beschreiben den früheren Stand.
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| Bauskript | `bundle/build-llama-server.sh` | Quelle: GitHubs Archiv des Commits `b1b770d90d94cad9e9ea5b993bdbc383a522fb28` (Tag `b12359`) von `codeload.github.com`, SHA-256 `ae855667…ddde1acb4`, 38.905.965 Byte; lokal über beide Adressen von GitHub gleich. Prüfung gegen `models.toml`, sonst Abbruch (G7). Gebaut wird nur das Ziel `llama-server`, Zwischenstand und Quelle in `target/llama-server-build/` mit Stempel (Prüfsumme der Quelle und Schalter); rund 75 s auf dem M6 |
+| CMake-Schalter | fest, im Skript und in `models.toml` | `CMAKE_BUILD_TYPE=Release`, `CMAKE_OSX_ARCHITECTURES=arm64`, `CMAKE_OSX_DEPLOYMENT_TARGET=14.0`, `BUILD_SHARED_LIBS=OFF`, `GGML_NATIVE=OFF`, `GGML_METAL=ON`, `GGML_METAL_EMBED_LIBRARY=ON`, `GGML_BLAS=ON`, `GGML_RPC=OFF`, `GGML_CCACHE=OFF`, `LLAMA_BUILD_UI=OFF`, `LLAMA_USE_PREBUILT_UI=OFF`, `LLAMA_OPENSSL=OFF`, `LLAMA_BUILD_TESTS=OFF`, `LLAMA_BUILD_EXAMPLES=OFF`, `LLAMA_BUILD_TOOLS=ON`, `LLAMA_BUILD_SERVER=ON`, `LLAMA_BUILD_APP=OFF`, `LLAMA_CONNECT=OFF`, `LLAMA_BUILD_NUMBER=12359`, `LLAMA_BUILD_COMMIT=b1b770d90`. Begründung je Schalter: Weboberfläche kommt nach `scripts/ui-assets.cmake` aus `tools/ui/dist`, aus `npm` (`LLAMA_BUILD_UI`, Standard aus) oder als Download vom HF-Bucket (`LLAMA_USE_PREBUILT_UI`, Standard **an**), deshalb beide aus; `LLAMA_OPENSSL` (Standard an) fände sonst das OpenSSL von Homebrew und linkte es dynamisch, die App spricht den Server nur über HTTP auf 127.0.0.1 an; `GGML_NATIVE=OFF`, damit kein `-mcpu=native` des Bau-Rechners (M6) auf älteren Apple-Chips fehlt; statisch, damit keine Bibliotheken und kein `@rpath` nötig sind; Build-Nummer und Commit fest, weil das Archiv kein Git hat (und `GIT_CEILING_DIRECTORIES` verhindert, dass CMake den Commit von RagOxide nimmt). Der Test `the_llama_server_build_follows_models_toml` vergleicht die Listen in Skript und `models.toml` |
+| Belege des Baus | im Skript geprüft und selbst nachgesehen | `ui.cpp` mit `std::array<llama_ui_asset, 0>`; im Programm 0 gzip-Teile über 1 kB (vorher 60), 0 Treffer für `_app/immutable`, `workbox`, `mermaid`, `EVP_`, `boringssl`; `otool -L` nur Accelerate, Foundation, Metal, MetalKit, CoreFoundation, `libSystem`, `libc++`, `libobjc`; `lipo` arm64, `minos 14.0`; `--version` `build 12359, commit b1b770d90`; `--list-devices` `MTL0: Apple M6`. Gegenprobe G8: `ui.cpp` mit drei Assets → Abbruch „the build embeds web assets“ |
+| `models.toml` | umgestellt | Eintrag `llama-server-macos-arm64` (Id und Version unverändert): `source` auf den Commit, Datei 1 das Quellarchiv mit SHA-256 und Größe (ohne `source`-Feld: das Schema kennt nur Release-Assets und Hugging Face), Datei 2 `llama-server` ohne Prüfsumme; Schalter und Begründung im Kommentar |
+| Prüfsummen der gebauten Datei | entschieden | Nicht in `models.toml`: Der Bau ist über Xcode-Fassungen und Rechner nicht bytegleich (Mach-O-UUID, Code des Compilers), eine feste Prüfsumme bräche jeden Bau in der CI. Festgehalten werden stattdessen die Prüfsumme der Quelle und die Schalter (`models.toml`) und die SHA-256 jedes Baus in `app-files.sha256` (Artefakt) und in der Dateiliste dieses Berichts. Dieser Bau: `85397aa0…b7c53f77`, 20.253.360 Byte |
+| kb-llm | angepasst | `server_file` sucht das Programm am Namen, auch ohne Archiv (Windows unverändert im Archiv). Test `the_runtime_follows_the_platform`: macOS-Programm `llama-server` ohne Archiv und Prüfsumme, Quellarchiv des Commits mit SHA-256 und Größe. `tests/common/real.rs` `verify_server`: prüft weiter jede Archivdatei (Windows), unter macOS nur, dass das Programm da ist. `real_server` mit `RAGOXIDE_TEST_LLAMA_SERVER_DIR` auf `Contents/Resources/llama-server` im gemounteten DMG: Prüfung der Serverdateien besteht, dann wie vorher Abbruch „the model of Fast with drafter is required“ (keine Modelle) |
+| kb-rag | angepasst | `tests/real/mod.rs` `verify_server`: das Programm muss da sein, Archivdateien wie bisher (Windows); `measure` nutzt dieselbe Prüfung |
+| kb-core | **nicht betroffen** | `kb-core/tests/manifest.rs` (gesperrt) prüft für `llama-server-macos-arm64` nur Id und Version `b12359`, beide unverändert; `every_pinned_file_keeps_its_measured_values` führt den Eintrag nicht. 26 grün, keine Änderung nötig |
+| Lizenzen | nur noch der eigene Bau | Gesucht mit `nm`/`strings` im Programm und mit `grep` nach Copyright-, Lizenz- und Public-Domain-Vermerken in allen 158 kompilierten Quelldateien (aus den Objektdateien des Baus, dazu die Unity-Dateien von `src/` und `tools/mtmd/` und die Metal-Kernels). Enthalten und aufgenommen: `LICENSE` von llama.cpp, cpp-httplib (`httplib`), nlohmann/json, miniaudio (`ma_decoder`), stb_image (`stbi_`), subprocess.h, SHA-256 aus `vendor/hash` (`hash_sha256_hex`) mit rotate-bits (Header), neu `common/base64.hpp` (Unlicense), tinyBLAS von llamafile (`ggml-cpu/llamafile/sgemm.cpp`, MIT, Mozilla Foundation), YaRN (CPU und Metal), der aus ggllm.cpp übernommene BPE-Tokenizer (MIT, Vermerk in `src/llama-vocab.cpp`). Nicht enthalten und entfernt: Weboberfläche, BoringSSL/fiat-crypto, xxHash und SHA-1 aus `vendor/hash` (keine Symbole; das SHA-1 im Programm ist das von cpp-httplib) |
+| Release-Workflow, CI | angepasst | Release: Ninja installieren, Bau über `build-macos.sh`. CI: neuer Job „llama-server for macOS (own build)“ auf `macos-latest`, parallel zu den Windows-Jobs, mit Cache von `target/llama-server-build` je Skript und `models.toml`; führt das Bauskript samt aller Prüfungen aus |
+| O22-mac (ADR 0316) | erfüllt | DMG 114.670.108 Byte (114,7 MB, 109,4 MiB) < 150 MB; entpackte App 305.802.401 Byte (305,8 MB), davon `llama-server` 20,3 MB statt vorher 31,6 MB in elf Dateien |
+
+Neuer Bau und Probe (eigenes `HOME`/`TMPDIR`, beendet nur die eigene PID): Bau grün; DMG SHA-256 `641500e9…38d06a62`; Hinweisdatei 1.070.907 Byte, `89f3cf0f…ef3566d41`. Start aus dem gemounteten DMG `ready after 212 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, App `Signature=adhoc`, `llama-server` `adhoc,linker-signed`; `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 5 grün (Worker wandelt, Wächter startet `llama-server --version` aus dem Bundle); DMG ausgehängt, PID beendet.
+
+Prüfbefehle nach dieser Nacharbeit: `cargo fmt --all --check` Exit 0; `cargo clippy` (Workspace, `--all-features`, `-p ragoxide-app` allein) Exit 0; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` Exit 0; `cargo deny check` ok; `cargo test --workspace --locked --no-fail-fast` 1114 grün, 1 rot: `kb-mcp` `stdio` `j25_program_ends_with_code_0_when_the_client_closes_both` (Ende nach 1,43 s unter Last; `kb-mcp` nicht berührt), einzeln dreimal wiederholt 3 von 3 grün; 4 ignoriert.
+
+Gegenproben: G7 ein Byte mehr im Quellarchiv → „… does not match models.toml: 38905966 bytes …“; G8 Web-Assets in `ui.cpp` → „the build embeds web assets“; die Schalterlisten in Skript und `models.toml` vergleicht ein Test.
+
 ### Offen und Hinweise
 
-- **O22-mac über Zielwert:** 317 MB statt 150 MB. Hebel: Fat-LTO (nicht versucht; Thin-LTO brachte nichts), `opt-level = "s"`, Funktionen von LanceDB/DataFusion abschalten, ONNX Runtime ohne CoreML. Entscheidung des Inhabers nötig (ADR 0253 gilt für Windows mit WebView2).
+- **O22-mac:** nach ADR 0316 erfüllt (DMG 114,7 MB). Frühere Notiz: entpackt 317 MB statt 150 MB. Hebel: Fat-LTO (nicht versucht; Thin-LTO brachte nichts), `opt-level = "s"`, Funktionen von LanceDB/DataFusion abschalten, ONNX Runtime ohne CoreML. Entscheidung des Inhabers nötig (ADR 0253 gilt für Windows mit WebView2).
 - Die Daten der Web-Ansicht liegen unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide` (F-O6-mac; Ordner nach dem Start vorhanden).
 - Die Hinweise zum Entwurf des Release schneidet der Workflow aus dem Abschnitt „Installation unter macOS“ des `README.md` (seit der Nacharbeit nach der Prüfung).
 - Lokal braucht das Skript pnpm 12; im Worktree löste `pnpm` auf 9.15.9 auf (mise), deshalb `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh`.

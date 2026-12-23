@@ -158,3 +158,57 @@ fn the_programs_of_a_built_app_run_from_the_bundle() {
     assert!(output.status.success(), "{}: {text}", output.status);
     assert!(text.contains("build 12359"), "{text}");
 }
+
+/// ADR 0315: the build script of llama-server uses the pinned commit, the CMake switches
+/// that `models.toml` lists, and no web interface and no TLS.
+#[test]
+fn the_llama_server_build_follows_models_toml() {
+    let script =
+        std::fs::read_to_string(app_dir().join("bundle").join("build-llama-server.sh")).unwrap();
+    let manifest = std::fs::read_to_string(app_dir().join("..").join("models.toml")).unwrap();
+
+    let in_script: Vec<String> = script
+        .split("switches=(\n")
+        .nth(1)
+        .unwrap()
+        .split("\n)")
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .map(|s| s.trim_start_matches("-D").to_owned())
+        .collect();
+    let in_manifest: Vec<String> = manifest
+        .split("with these CMake switches")
+        .nth(1)
+        .unwrap()
+        .split("# and only the target")
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .filter(|w| w.contains('='))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(in_script, in_manifest);
+    for wanted in [
+        "GGML_METAL=ON",
+        "LLAMA_BUILD_UI=OFF",
+        "LLAMA_USE_PREBUILT_UI=OFF",
+        "LLAMA_OPENSSL=OFF",
+        "GGML_NATIVE=OFF",
+        "CMAKE_OSX_ARCHITECTURES=arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET=14.0",
+    ] {
+        assert!(in_script.iter().any(|s| s == wanted), "{wanted}");
+    }
+
+    let manifest = kb_core::ModelManifest::from_toml_str(&manifest).unwrap();
+    let runtime = kb_llm::server_runtime(&manifest, "macos", "aarch64").unwrap();
+    let commit = runtime.source.rsplit('/').next().unwrap();
+    assert!(script.contains(&format!("commit={commit}\n")), "{commit}");
+    assert!(
+        runtime
+            .files
+            .iter()
+            .any(|f| f.path == format!("llama.cpp-{commit}.tar.gz") && f.sha256.is_some())
+    );
+}

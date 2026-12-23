@@ -1,6 +1,7 @@
-YaRN (rope_yarn in the Metal shaders of ggml, built into libggml-metal), based on
+YaRN (rope_yarn in ggml: CPU operations ggml/src/ggml-cpu/ops.cpp and Metal shaders
+ggml/src/ggml-metal/kernels/rope.metal, built into llama-server), based on
 LlamaYaRNScaledRotaryEmbedding.py from https://github.com/jquesnelle/yarn:
 
 MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng.
 
-The text of the MIT License is in the section of llama.cpp above (LICENSE of the archive).
+The text of the MIT License is in the section of llama.cpp above (LICENSE).
