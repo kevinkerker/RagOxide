@@ -1,0 +1,42 @@
+# Prüfbericht Mac-Release B1 und B2 (Branch `mac-ci-hub`)
+
+## Erster Durchgang (2026-12-23)
+
+- Bereich: `git diff main...mac-ci-hub`, HEAD `39d6314` (= `origin/main` eingemergt), 15 Dateien (490+/49−). Bericht des Baus: `kb-hub/BERICHT.md`, Abschnitt „Nacharbeit macOS, B2“; Plan: `docs/mac-release-plan.md`, B1 und B2.
+- Maßstab: K03-mac (`docs/abnahme-kb-core.md`), S14-mac (`docs/abnahme-schnittstelle.md`), H46-mac (`docs/abnahme-kb-ingest.md`, ADR 0317), F-D1/2/7/16-mac und D07/08/28/35/39/46-mac (`docs/abnahme-kb-hub.md`); dazu die übrigen CI-Kriterien `-mac` („CI läuft zusätzlich auf `macos-latest` grün“).
+- Umgebung: MacBook Pro M6, macOS, Rust 1.96.0, eigenes `TMPDIR=/tmp/b2r`. CI-Lauf 51400964704 (Push, `39d6314`, erster Versuch).
+- Arbeitsweise: Gegenproben im Worktree selbst, je Datei nach dem Lauf mit `git checkout --` zurückgesetzt (Prüfsumme bzw. `git status` danach sauber). Angelegt nur dieser Bericht.
+- **Gesamtergebnis: PASS**
+
+### Kriterien
+
+| Kriterium | Urteil | Beleg |
+| --- | --- | --- |
+| K03-mac | PASS | Job „macOS rust and ui“ auf `macos-latest`: `cargo fmt`, `cargo clippy` (Workspace, `--all-features`, und App ohne Mock), `cargo test --workspace --no-fail-fast` grün. `cargo deny check` läuft im Windows-Job (Schritt 14, grün). |
+| S14-mac | PASS | Im macOS-Job grün: `pnpm lint`, `pnpm check`, `pnpm test` (26 Dateien, 468 Tests), `pnpm build`, App mit eingebetteter Oberfläche, E2E. E2E lief wirklich in beiden Engines: `pnpm e2e` ist `playwright test --project=chromium`, der Schritt ergänzt `--project=webkit`; „Running 388 tests“, je 238 Zeilen `[chromium]` und `[webkit]`, 378 bestanden, 10 übersprungen (26,8 min). Die 10 sind erklärt: 3 × KC78 (Overlay-Scrollleisten, `test.skip` außerhalb von `win32`) und 2 Messungen (`VIEWER_MEASURE`), je mal 2 Engines; Windows überspringt dieselben 2 Messungen. Kein Schritt mit `conclusion=skipped`. |
+| H46-mac | PASS | `h46_limit` = 50 ms unter Windows, sonst `max(50 ms, 2 × Leerlauf-Lücke)`; die Leerlauf-Lücke wird jetzt vor der Arbeit gemessen, Lastregel (`TimeChecks`) bleibt. CI: `h46_the_executor_is_never_blocked` grün auf macOS und Windows. Lokal: Lücken 13,9 / 13,8 / 13,8 ms, Leerlauf 13,8 ms, Grenze 50 ms, Last 5 %. Gegenprobe: `std::thread::sleep(120 ms)` am Anfang von `FileIngestor::sync` → rot („listing took 135.2 ms, limit 50ms“). Siehe Hinweis H1. |
+| F-D2-mac, D07-mac | PASS | `construct.rs::hardware_reports_…` vergleicht unter unix mit `sysctl -n hw.memsize` und `sysctl -n hw.logicalcpu`, Zeitgrenze 100 ms; grün lokal und in der CI (macOS). README nennt `hw.memsize`/`hw.logicalcpu`, keine GPU-Erkennung; Stufe weiter nur über `HardwareTier::from_total_ram`. |
+| D08-mac | PASS | `storage_names_…` ergänzt unter unix abschließendes `/`, `//`, `.`/`..`, Leerzeichen; neu `storage_of_a_folder_with_an_umlaut_in_nfd_keeps_its_name` (NFD, auch mit `/` am Ende). `free_bytes` gegen `df -k` (Spalte „Available“) ≤ 100 MB. Grün lokal und in der CI. |
+| F-D7-mac, D28-mac | PASS | `is_disk_full`: Windows-Codes 112/39 nur unter `cfg!(windows)`, sonst über `ErrorKind::StorageFull`/`QuotaExceeded` (Std-Zuordnung von `ENOSPC`/`EDQUOT`). Tests: `download.rs` `a_full_disk_112_…`/`_39_…`, `after_storage_full_…`, `an_endless_stream_…` mit `ENOSPC` 28 und `EDQUOT` 69 über die Naht; `EIO` 5 → `Io`; Modultest `enospc_and_edquot_…` (Windows-Codes ergeben dort `Io`). Unter Windows weiter 112/39/23 und `a_full_disk_on_windows_is_storage_full` (CI grün). Gegenprobe: Zuordnung über `kind()` entfernt → beide `a_full_disk_…` rot. |
+| F-D16-mac, D35-mac | PASS | `open_exclusive` unter unix: `File::try_lock` nach dem Öffnen, `WouldBlock` → `is_held` → nach 2 s `ResourceBusy`; kein `unsafe` (Workspace-Lint `deny`). `process.rs::a_file_fetched_by_another_process_…` läuft jetzt auf allen Plattformen: Kindprozess hält die Teil-Datei, Aufruf endet mit `ResourceBusy` („another process“), Länge und Änderungszeit unverändert, nur eine Anfrage; nach `kill` (SIGKILL) und nach normalem Ende gelingt der Aufruf. Gegenprobe: `try_lock` ausgelassen → `process.rs` rot (Aufruf gelingt) und `files::tests::a_partial_file_is_held_exclusively_…` rot. Zur Fehlerart siehe Hinweis H3. |
+| (F-D15 mit F-D16-mac) | PASS | `remove_orphans` prüft unter unix vorher die Sperre; `provide.rs::an_orphaned_partial_file_held_by_another_process_is_not_deleted` grün (bleibt gehalten, wird nach Freigabe entfernt). |
+| F-D1-mac, D39-mac | PASS | `download.rs::a_server_with_an_untrusted_certificate_is_network_without_resume` grün auf macOS. `cargo tree --target aarch64-apple-darwin`: `reqwest` 0.13.5 → `rustls-platform-verifier` 0.7.1 → `security-framework` 3.7.0 (Schlüsselbund); `reqwest` mit Feature `system-proxy` → `hyper-util` `client-proxy-system` → `system-configuration` 0.7.0. Quelltext `hyper-util` 0.1.21 `client/proxy/matcher.rs` `mac::with_system` gegengelesen: liest `HTTPEnable/Proxy/Port` und `HTTPSEnable/Proxy/Port` über `SCDynamicStore`, keine Ausnahmeliste, kein SOCKS/PAC – wie im Bericht und README beschrieben. Der Bericht beschreibt die Proxy-Prüfung (Quelltext, `scutil --proxy`, Umgebungsvariablen-Tests) wie gefordert. |
+| D46-mac | PASS | CI-Lauf 51400964704 auf `macos-latest` grün im ersten Versuch; 143 Testprogramme, 1151 bestanden, 0 fehlgeschlagen, 4 ignoriert. Netz nur zum Bauen: die Netztests melden „skipped: RAGOXIDE_TEST_NETWORK / _APP_MODELS_DIR / _RELEASE_DOWNLOAD is not set“. Lokal `cargo test -p kb-hub --locked`: 84 bestanden, 0 fehlgeschlagen; `cargo fmt --all --check` sauber, `cargo clippy -p kb-hub -p kb-ingest --all-targets --all-features -D warnings` sauber, `cargo doc -p kb-hub` mit `-D warnings` sauber. |
+| Windows-CI bleibt grün | PASS | „fmt, clippy, test, deny“ (21 min, 143 Programme, 1173 bestanden, 0 fehlgeschlagen, 4 ignoriert, `cargo deny check` grün) und „ui lint, typecheck, test, build, e2e“ (192 bestanden, 2 übersprungen) grün im ersten Versuch. |
+| übrige CI-Kriterien `-mac` (A61, C33, E51, F41, I48, J44, N37 sowie „bestehender Workflow“ aus O41) | PASS | Derselbe grüne Workspace-Lauf auf `macos-latest`; `protoc` 37.1 über `taiki-e/install-action` installiert (E51-mac); Tests mit echten Modellen/Servern laufen dort nicht (F41-mac, A61-mac). Inhaltliche Teile dieser Kriterien (z. B. J21-mac für J44-mac) gehören zu ihren eigenen Paketen und sind hier nicht geprüft. |
+
+### Hinweise
+
+- **H1 (H46-mac, Schärfe auf dem Runner):** Die Gegenprobe „120 ms Blockade → rot“ hält nur, solange die Leerlauf-Lücke unter rund 60 ms liegt (Grenze `2 × Lücke`). Lokal (14 ms) ist das erfüllt. Auf dem macOS-Runner lag die Lücke laut todo bei 55–109 ms, die Grenze dann bei 110–218 ms; dort bliebe eine Blockade von 120 ms meist unentdeckt. Das folgt aus ADR 0317 und ist kein Fehler des Baus. Die CI-Ausgabe zeigt die gemessenen Werte nicht (ohne `--nocapture`), die Grenze des grünen Laufs ist also nicht belegt.
+- **H2 (Stabilität):** Grün ist bisher ein einziger Lauf. Der vorherige Lauf 51366797547 (`521f285`, vor dem Merge) scheiterte im macOS-Job an E2E `chat.spec.ts:1207` „KC78 small steps of the wheel … (960 px)“ („one step of 30 px“, 162 statt ≤ 48), zeitabhängig. Im geprüften Lauf grün. Beobachten.
+- **H3 (D35-Wortlaut):** D35/D35-mac nennen `Error::Io`; Code und Test liefern `ResourceBusy`. Das folgt ADR 0280/0287 und gilt unter Windows ebenso; der Wortlaut der Abnahme ist nicht nachgezogen.
+- **H4 (Laufzeit):** macOS-Job 1 h 18 min 44 s bei `timeout-minutes: 120` (Rust-Tests 23 min, Clippy 16 min, E2E 26,8 min bei Grenze 50 min). Reserve rund 40 min; Warteschlangen der macOS-Runner kommen dazu (nicht in der Jobzeit).
+- **H5 (Doku):** `docs/todo.md` (Eintrag B1/B2) nennt „UI mit E2E in Chromium“; die CI läuft auch WebKit. Damit ist nebenbei der CI-Teil von KC68-mac (ganze Suite in WebKit) abgedeckt; die Sichtung in der Desktop-App gehört nicht zu B1.
+- **H6:** `remove_orphans` öffnet unter unix eine verwaiste Teil-Datei mit `create(true)`, um die Sperre zu prüfen; der Pfad stammt aus `read_dir`, ein Anlegen tritt also nur bei einem Rennen mit gleichzeitigem Löschen auf und wird sofort wieder gelöscht. Unschädlich.
+
+### Nicht geprüft
+
+- E2E (Chromium und WebKit) und `cargo test --workspace` lokal nicht wiederholt; Beleg ist der CI-Lauf auf `macos-latest`.
+- Echte volle Platte und echtes Kontingent (nur über die Naht `WriteFault`).
+- Proxy aus den Netzwerkeinstellungen und eigenes Stammzertifikat im Schlüsselbund: würde Systemeinstellungen ändern; nur am Quelltext und an der Abhängigkeitskette geprüft.
+- Dateisysteme ohne `flock` (Netzlaufwerke).
