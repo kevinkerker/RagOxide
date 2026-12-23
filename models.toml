@@ -315,7 +315,7 @@ source = "https://huggingface.co/BAAI/bge-reranker-v2-m3"
 path = "model_int8.onnx"
 # tag: OPEN - the first release, models-1, does not exist yet (ADR 0079, ADR 0090)
 source = { kind = "github_release", repo = "kevinkerker/RagOxide", asset = "model_int8.onnx" }
-sha256 = "ba1439bf4e36e81efff0e89a32aa12bf9680fa196c6f54e0d74428d1dd3a7ca2"
+sha256 = "71b1e8e8106af620fe34c5c88d8c9d951de7ab74813d1482ae3958ba4f6f1950"
 size_bytes = 568992063
 
 [[models.files]]
