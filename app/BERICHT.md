@@ -120,6 +120,8 @@ Vordergrund nach dem zweiten Start: nicht eindeutig messbar. In 2 von 4 Versuche
 | `ui/`: eslint, prettier, svelte-check, vitest | grün; svelte-check 530 Dateien ohne Fehler und Warnungen, vitest 26 Dateien, 465 Tests (`ui/` unverändert) |
 | gebaute App | `scripts/check-lifecycle-macos.sh`, drei Läufe, Ergebnis oben |
 
+CI (Windows): Lauf 51277163736 (810ca10) rot in Clippy: `menu::Shown` wird unter Windows nie gelesen (`dead_code`); behoben in 2bc8ba5 (Prüfung „schon gezeigt“ im gemeinsamen Teil). Lauf 51278972499 (2bc8ba5): Clippy grün, UI-Job grün; im Check-Job war `kb-llm --test lifecycle`, `the_old_server_ends_before_the_new_one_starts` rot („the watcher saw every server“, 0 statt 10), bekannt als V7 in `docs/todo.md`, `kb-llm` nicht berührt; Wiederholung mit `gh run rerun --failed`: beide Jobs grün.
+
 ## Vorschläge für docs/todo.md
 
 Nicht committet (Punkt 7):
