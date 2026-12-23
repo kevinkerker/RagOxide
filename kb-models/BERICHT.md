@@ -51,6 +51,7 @@ Schlussläufe der Nacharbeit (`CARGO_BUILD_JOBS=6`):
 | C05 | erfüllt | `concurrency.rs::c05_calls_do_not_block_the_executor` (Testmodelle, Laufzeit mit einem Thread, Ticker alle 2 ms): `embed_documents` 20 Chunks 150 Ticks in 1,52 s, `rerank` 20 64 Ticks in 0,60 s, `count_tokens` 1 MB 118 Ticks in 1,38 s. Echt (`real_models.rs::c05…`, Ticker alle 10 ms): 967 Ticks in 16,4 s, 718 in 12,2 s, 391 in 6,8 s. Gegenprobe rot. |
 | C06 | erfüllt | Kein `unsafe` (Workspace-Lint, Clippy grün); keine eigene Laufzeit, nur `Handle::spawn_blocking` der Laufzeit des Aufrufers. |
 | C07 | erfüllt | `construction.rs`: alle Pfadformen (mit `/`, Leerzeichen, abschließendem Trenner, `\\?\`, kleiner Laufwerksbuchstabe) ergeben bitgleiche Vektoren; relative Ordner (auch `\x`) `InvalidInput`; `space()` = `id` und `dimension`, unverändert über Aufrufe; falsche Rolle `InvalidInput` (Embedder und Reranker, `new` und `with_format`). |
+| C07-mac | erfüllt (macOS, 2026-12-23) | `construction.rs::the_folder_may_be_given_in_the_spellings_of_macos` (nur macOS): Ordner `…/Prüf Ordner/Modell Ordner` mit `/`, Leerzeichen, abschließendem `/` und `//`, `.` und `..`, Umlaut in NFD (Ordner in NFC angelegt) ergeben bitgleiche Vektoren; `\\?\…` und `C:\…` sind dort relativ und `InvalidInput`. Abschnitt „macOS (B10)“. |
 | C08 | erfüllt | `construction.rs`: fehlender Graph, fehlende Gewichte (`model.onnx_data`), fehlender Tokenizer, zwei `.onnx`, kein Graph im Eintrag, Zufallsbytes, ungültiges JSON, falsche Ein-/Ausgaben, falsche Ausgabeform, fehlende Sondertoken: `Error::Model` mit `id` und Dateiname. Schreibgeschützter Ordner funktioniert; Modellordner, Zielordner und Arbeitsordner unverändert (Namen, Größen, Zeitstempel). |
 | C09 | erfüllt | Testmodell und echt: `dimension` 0, 769, 1024 ergeben `Error::Model` mit beiden Zahlen; 768/512/256 haben genau diese Länge; Abweichung zu den neu normierten ersten Werten höchstens 1e-6. Gegenprobe rot. |
 | C10 | erfüllt | Laden beim Erzeugen: `construction.rs::files_are_loaded_once_when_built` benennt die Ordner nach dem Erzeugen um, alle Aufrufe gelingen weiter. Ladezeiten unten. |
@@ -227,3 +228,11 @@ Keiner ist nötig; der Vertrag ließ sich ohne Änderung erfüllen. Kandidaten n
 - **Speicher nach 2.048-Token-Eingaben** (1,45 GB, bleibt in der Arena): zur Entscheidung für Paket I bzw. Phase 2.
 - **C28 unter Fremdlast:** Die 0,5 s gelten nur, solange ein Chunk etwa 0,3 s dauert. Unter 37 bis 76 % Fremdlast war die Antwort zweimal langsamer (742 und 500 ms). Abhilfe wäre, den laufenden Dokumentlauf für eine Anfrage zu stoppen und danach zu wiederholen (verworfene Arbeit höchstens ein Chunk); das ginge über ADR 0165 hinaus und ist nicht gebaut. Entscheidung beim Inhaber.
 - **Netznachweis** nur durch Abfrage alle 200 ms, nicht durch eine Firewall-Sperre (dafür fehlen Administratorrechte).
+
+## macOS (B10, 2026-12-23)
+
+Nacharbeit nach `docs/mac-release-plan.md` (B10), ADR 0298 und 0300; nur Test und Doku, kein Produktcode.
+
+- **C07-mac:** neuer Test `the_folder_may_be_given_in_the_spellings_of_macos` (`#[cfg(target_os = "macos")]`, weil die Gleichheit von NFC und NFD eine Eigenschaft von APFS ist, nicht von unix). Der Test C07 für Windows bleibt unverändert.
+- **Gegenproben** (je eine Zeile in `src/runtime.rs` geändert, Test laufen lassen, Datei zurückgeschrieben, SHA-256 danach gleich): Ordner mit abschließendem `/` abgelehnt → rot; Ordner mit `..` abgelehnt → rot; Ordner mit U+0308 (NFD) abgelehnt → rot.
+- **Läufe auf macOS (M6):** `cargo test -p kb-models --all-features` 56 bestanden, 0 fehlgeschlagen. Ein erster Lauf parallel zu anderen Agenten hatte einen Fehlschlag in einem zeitabhängigen Test; vier Wiederholungen grün (welcher Test, ging im gefilterten Protokoll verloren).

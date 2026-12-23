@@ -13,6 +13,13 @@ cargo run -p kb-cli --features mock -- search "Prüffristen" --limit 3
 cargo build -p kb-cli --features mock   # Programm unter target\debug\kb-cli.exe
 ```
 
+```zsh
+cargo run -p kb-cli --features mock -- search "Prüffristen" --limit 3
+cargo build -p kb-cli --features mock   # Programm unter target/debug/kb-cli
+```
+
+Unter macOS liegen die Testdokumente der Mocks in `/Ablage` statt `C:\Ablage` (`kb_core::mock::fixtures::fixture_path`, ADR 0298); die Ausgaben unten sind in Windows-Form, unter macOS steht dort `/Ablage/…`. Hinweise zu zsh unter „zsh unter macOS“.
+
 Ohne das Feature baut `cargo build -p kb-cli` nur die Bibliothek.
 
 ## Befehle
@@ -31,6 +38,10 @@ Macht jeden Ordner gegen das aktuelle Verzeichnis absolut, meldet ihn mit `add_f
 
 ```powershell
 kb-cli ingest C:\Ablage .\weitere
+```
+
+```zsh
+kb-cli ingest /Ablage ./weitere
 ```
 
 ```text
@@ -52,6 +63,10 @@ indexed 7, unchanged 0, removed 0, failed 1, folders unavailable 1 in 0.01 s
 kb-cli search "Prüffristen" --limit 2 --mode hybrid
 ```
 
+```zsh
+kb-cli search "Prüffristen" --limit 2 --mode hybrid
+```
+
 ```text
 1. pruefordnung.pdf | page 1, page 2 | retrieval 0.0068 | vector 0.0000 | rerank 1.0000
    Prüfordnung für Kühl- und Gefriergeräte > § 2 Prüffristen
@@ -67,6 +82,10 @@ kb-cli search "Prüffristen" --limit 2 --mode hybrid
 
 ```powershell
 kb-cli ask "Wie oft wird ein Gerät geprüft?" --level balanced
+```
+
+```zsh
+kb-cli ask 'Wie oft wird ein Gerät geprüft?' --level balanced
 ```
 
 stdout nach `Done`:
@@ -151,6 +170,21 @@ Get-Content treffer.jsonl -Encoding UTF8 | ForEach-Object { $_ | ConvertFrom-Jso
 ```
 
 Eine Pipe, deren Leser früh schließt (`kb-cli search x | Select-Object -First 1`), beendet das Programm ruhig mit Exit-Code 0, ohne Panik und ohne weitere Ausgabe; laufende Arbeit wird über das Token beendet.
+
+## zsh unter macOS
+
+Das Programm schreibt UTF-8, das Terminal von macOS und zsh lesen UTF-8; Umleiten mit `>` und Pipes ändern die Kodierung nicht, `--output` ist dort nur für das atomare Schreiben nötig (siehe „Ausgabedatei“). `jq` liegt ab macOS 15 bei (`/usr/bin/jq`).
+
+```zsh
+kb-cli status --json | jq .counts
+kb-cli search "Prüffristen" --json --output treffer.jsonl
+jq -r '.hits[].chunk.id' treffer.jsonl
+kb-cli search "Prüffristen" | head -n 1; echo $pipestatus   # 0 0
+```
+
+- **Anführungszeichen:** zsh deutet `?`, `*` und `[…]` in Wörtern ohne Anführungszeichen als Muster und bricht mit `no matches found` ab, bevor `kb-cli` startet. Fragen und Suchtexte daher in Anführungszeichen setzen, mit `!` oder `$` darin in einfache (`'Was kostet $x?'`).
+- **Exit-Code:** `echo $?` nach dem Befehl, in einer Pipeline `echo $pipestatus` (ein Wert je Glied).
+- Eine Pipe, deren Leser früh schließt (`| head -n 1`), beendet das Programm wie unter Windows ruhig mit Exit-Code 0. Strg+C wirkt wie dort (Exit-Code 130).
 
 ## Ausgabedatei (F-N5)
 
