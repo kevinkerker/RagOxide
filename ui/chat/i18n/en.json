@@ -212,6 +212,7 @@
     "model_missing": "The answer model of this level is missing.",
     "generator": "The answer model stopped unexpectedly and starts anew with the next question.",
     "store": "The chat could not be saved.",
+    "resource_busy": "Another program is using a file it needs right now. Try again later.",
     "config": "The settings could not be read.",
     "io": "A file or folder could not be read or written."
   }

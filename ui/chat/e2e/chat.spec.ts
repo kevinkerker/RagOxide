@@ -5,7 +5,7 @@
 // (KC63), the three widths in light and dark (KC65), English (KC66).
 // SCREENSHOT_DIR=<folder> also saves screenshots of every state.
 import { join } from "node:path";
-import { chromium, expect, test, type Page } from "@playwright/test";
+import { chromium, expect, test, type Locator, type Page } from "@playwright/test";
 import de from "../i18n/de.json" with { type: "json" };
 import en from "../i18n/en.json" with { type: "json" };
 
@@ -642,15 +642,82 @@ for (const width of [700, 800, 1100]) {
         (menu) => [...menu.children].filter((item) => item.clientHeight < item.scrollHeight).length,
       );
     expect(squeezed, "960 x 600").toBe(0);
-    // With its button scrolled out of the answer column, the menu is not left floating.
+    // With its button scrolled out of the answer column, the menu closes instead of
+    // floating; the focus goes back to the button without scrolling it into view.
+    const again = failed.getByRole("button", { name: de.again.button });
+    await page.getByRole("menuitem").first().focus();
     const thread = page.locator("#answer .thread");
     const box = (await thread.boundingBox())!;
     // Right edge of the column: the menu overlays its left part and would take the wheel.
     await page.mouse.move(box.x + box.width - 6, box.y + box.height / 2);
     await page.mouse.wheel(0, -2000);
-    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(again).toHaveAttribute("aria-expanded", "false");
+    await expect(again).toBeFocused();
+    expect(await outOfColumn(again), "button still scrolled away").toBe(true);
     await page.mouse.wheel(0, 2000);
-    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    // The keys still work from there.
+    await expect(again).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(again).toBeFocused();
+  });
+}
+
+/** Whether the element lies fully outside the visible part of its scrolling column. */
+function outOfColumn(locator: Locator) {
+  return locator.evaluate((el) => {
+    let area = el.parentElement;
+    while (area && !/(auto|scroll)/.test(getComputedStyle(area).overflowY)) {
+      area = area.parentElement;
+    }
+    const box = el.getBoundingClientRect();
+    const column = area!.getBoundingClientRect();
+    return box.bottom <= column.top || box.top >= column.bottom;
+  });
+}
+
+// Low windows (fourth addendum to the review, finding 2): the level menu stays inside
+// the window above the input, scrolls within itself, and every level can be reached.
+for (const [width, height] of [
+  [700, 500],
+  [1440, 400],
+  [560, 600],
+] as const) {
+  test(`KC65 the level menu of the input fits a low window (${width} x ${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await openChat(page, QUESTION);
+    await stepper(page).click();
+    await expect(page.getByRole("menuitemradio", { name: /Schnell/ })).toBeFocused();
+    expect(await menuShown(page), "menu shown").toBe(true);
+    const fit = await fits(page);
+    expect(fit.page).toBeLessThanOrEqual(0);
+    expect(fit.outside).toBe(0);
+    const layout = await page.getByRole("menu").evaluate((menu) => ({
+      squeezed: [...menu.children].filter((item) => item.clientHeight < item.scrollHeight).length,
+      bottom: menu.getBoundingClientRect().bottom,
+    }));
+    expect(layout.squeezed).toBe(0);
+    const button = (await stepper(page).boundingBox())!;
+    expect(layout.bottom, "above the input").toBeLessThanOrEqual(button.y);
+    // Every level is reachable: the last one comes into the menu's view with End.
+    await page.keyboard.press("End");
+    const last = page.getByRole("menuitemradio", { name: /Gründlich/ });
+    await expect(last).toBeFocused();
+    expect(
+      await last.evaluate((item) => {
+        const box = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(box.x + 12, box.y + box.height / 2));
+      }),
+      "last level visible",
+    ).toBe(true);
+    await shot(page, `level-menu-${width}x${height}`);
   });
 }
 
