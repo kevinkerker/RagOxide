@@ -149,6 +149,15 @@ Entwicklungsabhängigkeiten: `kb-core` mit Feature `mock`, `tokio` (Laufzeiten f
 
 Der Vergleich aus Schritt 1 (ADR 0112) steht in `fts-vergleich.md`; das Vergleichsprogramm ist entfernt.
 
+**Netzprobe unter macOS (E60-mac):** `tools/netzprobe.sh <befehl> [argumente…]` startet den Befehl, fragt alle 100 ms (plus Laufzeit von `lsof`) mit `lsof -nP -i -a -p <pids>` die Verbindungen des Prozesses und aller Nachfahren ab und endet mit 1, wenn ein Ende weder Loopback noch `*` ist, sonst mit dem Exit-Code des Befehls. Kürzere Verbindungen als ein Abfrageschritt können fehlen.
+
+```zsh
+cargo test -p kb-index --locked --no-run
+kb-index/tools/netzprobe.sh cargo test -p kb-index --locked --offline
+cargo build --release -p kb-index --example measure --locked
+kb-index/tools/netzprobe.sh target/release/examples/measure 5000
+```
+
 ## Hybrid gegen Einzelsuchen (E48)
 
 357 Passagen und 52 Fragen des Embedding-Tests mit ihren Vektoren, `limit` 10, `vector_weight` 0,5, gezählt werden Fragen mit einer richtigen Passage unter den ersten zehn:
