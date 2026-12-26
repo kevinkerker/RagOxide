@@ -1,12 +1,60 @@
 # Bericht Paket O (app/): Verdrahtung
 
-Stand 2026-12-22, Nacharbeit B13 vom 2026-12-23 (Abschnitt unten), Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
+Stand 2026-12-22, Nacharbeit B13 vom 2026-12-23, Stufe 2 MCP vom 2026-12-26 (Abschnitte unten), Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
 
 ## Umfang und Richtungswechsel
 
 Gebaut wurde die Verdrahtung nach F-O1 bis F-O9 mit Tests. Während des Baus kam die Vorgabe des Inhabers über den Koordinator: macOS zuerst bis zum Release, Windows danach; keine Arbeit an Windows-Installer, WebView2, Visual-C++-Laufzeit, Release-Workflow oder Paketierung, bis das ADR zur macOS-Paketierung da ist. Deshalb gibt es kein `runtimes.toml`, keinen Installer- oder Release-Workflow, keine Hinweisdatei, kein Skript für Offline-Paket oder Smoke-Test und kein Job-Objekt. Vor dem Richtungswechsel geladene Dateien (WebView2-Laufzeit, Visual-C++-Installationsprogramm) sind gelöscht, nichts davon ist im Repo.
 
 Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und deshalb echt, Antworten (I) als Platzhalter `PendingAnswerer`. Nach dem Merge von I nach `main` (b26fd4f) hat der Koordinator den Austausch freigegeben, soweit die Abnahme ihn zulässt: ADR 0238 setzt Stufe 2 nach dem Zusammenführen von H und I an, und O14 verlangt ab Stufe 2 keine Platzhalter mehr. `origin/main` ist gemergt, `RagAnswerer` verdrahtet, `pending.rs` entfernt. Die Verdrahtung ist damit Stufe 2; die Kriterien mit [Stufe 2] sind deshalb nicht automatisch erfüllt, sondern hier je Kriterium bewertet.
+
+## Stufe 2: MCP (2026-12-26)
+
+Branch `paket-o-mcp` auf `main` 283cc46. Auftrag: `kb-mcp` (J, auf `main`) in die App einbinden (ADR 0248, 0284, 0305; F-O22, O52, F-O7-mac). Gebaut und geprüft auf dem MacBook Pro M6.
+
+### Was gebaut wurde
+
+- **`app/src/mcp.rs`:** `McpChannel` über einem Klon der `KnowledgeBase` (gleiche Schlange wie die App, ADR 0062). Endpunkt unter unix `kb_mcp::socket_path_in(<Datenordner>)` = `~/Library/Application Support/dev.kerker.ragoxide/mcp/mcp.sock` (der Datenordner der App ist `app_local_data_dir()`, also genau der Ort, an dem `ragoxide-mcp` sucht, ADR 0305), unter Windows `kb_mcp::pipe_name()`. Schalter in `mcp.json` im Datenordner (`{"enabled":true|false}`), atomar geschrieben (temporäre Datei, `sync_all`, `rename`); fehlt, unlesbar oder kaputt → aus.
+- **Öffnen erkennen:** `serve_socket_at`/`serve_pipe_named` von J öffnen und bedienen in einem Future und haben keinen getrennten Schritt „offen“. Die App treibt das Future bis zu `OPEN_WAIT` (200 ms) selbst: endet es in dieser Zeit, ist das der Fehler beim Öffnen (Länge, Rechte, erste Instanz, Bind sind lokale Schritte, die sofort enden); läuft es noch, gilt der Kanal als offen und das Future wird als Task weitergeführt. Kein Eingriff in `kb-mcp`. Folge: Einschalten dauert immer rund 200 ms.
+- **Lebenszyklus in `lib.rs` (Naht aus Stufe 1):** `start_mcp` nach der Verdrahtung (auch mit `mock-backend`) und vor `set_ready`, damit der erste Befehl den Kanal findet; ein Fehler beim Öffnen am Start kommt nur mit seiner Art ins Protokoll (ADR 0247), der Schalter bleibt an. In `shutdown` schließt die App den Kanal zuerst (Token, Task abwarten; J schließt in ≤ 1 s und entfernt die Socket-Datei) und lässt den Server fallen, damit `Wired::shutdown` die letzten Referenzen auf die Komponenten hält.
+- **Befehl `set_mcp_enabled(McpEnabledArgs { enabled }) -> null`:** an: öffnen, dann schreiben; scheitert das Öffnen, Fehler des Befehls und Schalter aus geschrieben. Aus: schreiben, schließen. Fehlerart: `AddrInUse` → `resource_busy`, Ende der App → `cancelled`, sonst `io` mit der Meldung von J (Rechte des Ordners, Pfad zu lang). Nach dem Ende der App öffnet nichts mehr, der Schalter bleibt unverändert. Kein Ereignis.
+- **Schnittstelle:** 30 Befehle (neu `set_mcp_enabled`, ADR 0284 sieht ihn vor), 6 Ereignisse unverändert; `ui/api/bindings.ts` neu erzeugt, `ui/README.md` (Befehlstabelle), Mock der Oberfläche mit `set_mcp_enabled` (keine Wirkung, ein Test). Keine Seite in der Oberfläche: Der Schalter in den Einstellungen gehört nach F-O22 zu Phase 2, O52 verlangt ihn nicht.
+- **Bundle (B12 erweitert, F-O7-mac):** `ragoxide-mcp` in eigenem `cargo build --release -p kb-mcp --bin ragoxide-mcp`, `externalBin` in `bundle/tauri.macos-release.json` → `Contents/MacOS/ragoxide-mcp`, ad-hoc signiert durch den Bundler; Prüfung im Skript (Datei vorhanden, arm64, keine Bibliothek außerhalb), `cargo about` zusätzlich für `kb-mcp/Cargo.toml` in die Hinweisdatei, Prüfung auf `kb-core/mock` auch für `-p kb-mcp`. Keine neuen Crates außerhalb des Lockfiles (`Cargo.lock` nur um die Kante `ragoxide-app → kb-mcp` gewachsen); `scan-llama-notices.sh` nicht betroffen (nur llama.cpp).
+- **CI:** `--test mcp` in beiden Schritten mit `mock-backend`; Prüfung auf `kb-core/mock` für `ragoxide-app` und `kb-mcp` (H8 der Prüfung, soweit es die getrennten Bauaufrufe betrifft).
+
+### Tests
+
+`app/tests/mcp.rs` (8, braucht `mock-backend`, plattformneutral; Socket-Teile nur unter unix, unter Windows je Test eine eigene Pipe): ohne Datei aus und kein Socket; unlesbare Inhalte und Ordner statt Datei → aus; an schreibt `{"enabled":true}`, öffnet, `initialize` über den Socket liefert `serverInfo`, zweimal an hält einen Kanal; aus schreibt `false`, schließt, Socket-Datei weg; belegter Endpunkt → `AddrInUse`/`resource_busy`, Schalter `false`, danach frei → an geht; falsche Rechte des Ordners (`0755`) → `io` mit Grund; Neustart (neuer Kanal) übernimmt an und aus; Fehler am Start lässt den Schalter an; nach dem Ende `cancelled` und Schalter unverändert; `Settings` vorher = nachher. Gegenprobe: ohne Ausschreiben nach gescheitertem Öffnen rot (`left: None, right: Some("{\"enabled\":false}")`). `tests/bundle.rs`: `ragoxide-mcp` unter den `externalBin` und neben der Programmdatei; mit `RAGOXIDE_TEST_APP_BUNDLE` beantwortet das Programm aus dem Bundle `initialize` und endet mit 0.
+
+### Kriterien (Stand des Baus)
+
+| Kriterium | Stand |
+|---|---|
+| O52 | erfüllt: Tests oben; `kb-core` (inkl. `Settings` und Bindings) unverändert (`git diff main -- kb-core` leer) |
+| F-O22 | gebaut bis auf den Schalter in den Einstellungen (Phase 2); Dateiname `mcp.json`, Format oben |
+| F-O7-mac | `ragoxide-mcp` in `Contents/MacOS/`, auch im DMG (Prüfläufe unten); Start in der Umgebung nach F-O13-mac ist B14 |
+| O30-mac | `ragoxide-mcp` ad-hoc signiert, `codesign --verify --deep --strict` grün (Prüfläufe unten) |
+| O02 | `cargo tree -p kb-mcp -e normal,features -i kb-core`: kein `mock`; Skript und CI prüfen es |
+| F-O19 | MCP-Anfragen laufen über dieselbe `KnowledgeBase` und dieselben Hüllen, zählen damit als Nutzung (kein eigener Code) |
+| F-O7, O30 (Windows, `ragoxide-mcp.exe`) | ZURÜCKGESTELLT (Windows, ADR 0300); der Kanal selbst übersetzt unter Windows (Named Pipe), die CI zeigt es |
+
+### Prüfläufe (lokal, macOS, 2026-12-26)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `cargo fmt --all --check` | grün |
+| `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo clippy -p ragoxide-app --all-targets --locked -- -D warnings` | grün |
+| `cargo test --workspace --locked --no-fail-fast` (`TMPDIR=/tmp/o2m`, Ersatzserver und Worker gesetzt) | 1121 bestanden, 0 fehlgeschlagen, 4 ignoriert; kein Flake |
+| `cargo test --workspace --locked --features ragoxide-app/mock-backend --test backend --test shutdown --test mcp --test bindings` | 25 + 3 + 8 + 2 bestanden |
+| `ui/`: `pnpm lint`, `pnpm check`, `pnpm test` (pnpm 12.6.0) | grün; vitest 26 Dateien, 469 Tests |
+| `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh` | DMG 115,2 MB (`894e1055…`), App 293 MiB entpackt; alle Prüfungen des Skripts grün |
+| Bundle | `Contents/MacOS/ragoxide-mcp` (917 kB), `arm64`, lädt nur `libiconv` und `libSystem`, `Signature=adhoc`; `codesign --verify --deep --strict` „valid on disk“, „satisfies its Designated Requirement“; Hinweisdatei nennt das Programm. Im DMG ebenso; `RAGOXIDE_TEST_APP_BUNDLE=<DMG>/RagOxide.app cargo test -p ragoxide-app --test bundle` 5 bestanden (Programm beantwortet `initialize`) |
+| Probe mit laufender App (aus `target/release/bundle`, Datenordner vorher nicht vorhanden, danach gelöscht; `mcp.json` mit `enabled: true` vorab) | Protokoll `mcp channel open`, Ordner `mcp` `drwx------`, Socket `srw-------`. Über `ragoxide-mcp` aus dem Bundle: `initialize` → `ragoxide 0.1.0`, `tools/list` → `search`, `ask`, `get_document`, `list_documents`; `tools/call list_documents` → `total 0`, kein Fehler (also von der App beantwortet); `search` → `model_missing` (keine Modelle). Beenden über AppleScript: `shutdown done after 0 ms`, Socket-Datei entfernt; danach antwortet das Programm `unavailable` |
+
+### Anträge
+
+1. **Lesebefehl für den Schalter:** Für den Schalter in den Einstellungen (Phase 2) braucht die Oberfläche den gespeicherten Wert; kein Kriterium und kein ADR sieht dafür einen Befehl vor (O52 nennt nur `set_mcp_enabled`). Vorschlag: `get_mcp_state() -> { enabled, open }` oder ein Feld in `SetupState`. Nicht gebaut.
+2. **Fehler am Start sichtbar machen:** Ist der Schalter an und der Kanal am Start nicht zu öffnen (etwa belegt), steht das nur im Protokoll. Der README von J verlangt, dass die App `AddrInUse`, `PermissionDenied` und `InvalidInput` anzeigt; ohne Ereignis oder Lesebefehl geht das in der Oberfläche nicht. Mit Antrag 1 zu entscheiden (z. B. `open: false` mit Fehlerart).
 
 ## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
 
