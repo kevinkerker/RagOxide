@@ -26,6 +26,10 @@ Smoke-Test des DMG in einer frischen macOS-VM mit Tart (ADR 0307). Drei Skripte,
 
 Ohne Person (`--batch`) stehen die Fragen als MANUELL im Protokoll. `--clear-quarantine` ersetzt die App nach den Prüfungen von Gatekeeper durch eine Kopie ohne Kennzeichen und startet `syspolicyd` neu (siehe unten), damit die übrigen Schritte die App starten können; spätere Kopien aus dem DMG bekommen dann kein Kennzeichen. `--simulate-quarantine` setzt das Kennzeichen auf Kopien der DMGs wie Safari nach einem Download; die Probe gilt dann nicht für O31-mac (F-O13-mac verlangt den Download mit einem Browser). `--dry-run` prüft nur Argumente und Freigabe. Alle Optionen: `smoke-macos.sh --help`.
 
+Lokaler Probelauf auf dem Rechner (`--apps` und `--home` in einem leeren Ordner, `--batch --no-shots`, ohne den Schritt `gatekeeper`): Das Skript beendet und startet nur die Kopie unter `--apps` (Aufforderung zum Beenden und `kill` per PID dieser Kopie) und bricht ab, wenn schon eine RagOxide läuft, weil beide denselben Socket der Einzelinstanz in `/tmp` nutzen. Die WKWebView schreibt trotzdem unter das echte HOME (`~/Library/WebKit/dev.kerker.ragoxide`, `~/Library/Caches/dev.kerker.ragoxide`). Mit Quarantäne (Schritt `gatekeeper`) nur in der VM laufen lassen: Der Dialog von Gatekeeper erschiene sonst auf dem Rechner.
+
+Test von `prepare-host.sh` ohne echten Bau: `test-prepare-host.sh` baut eine kleine ad hoc signierte App im DMG und prüft, dass nach einem Lauf und nach einem Fehler nichts in `TMPDIR` bleibt (läuft in der CI).
+
 Ohne zweite echte Fassung leitet `prepare-host.sh` aus dem geprüften DMG eine „neuere“ ab (nur `CFBundleShortVersionString` +0.0.1, ad hoc neu signiert): Aktualisieren und Zurück prüfen damit Ersetzen und Daten, keine Umstellung der Datenbank. Das Modellpaket entsteht aus `--models` (Ordner im Aufbau des Offline-Pakets) und `--release-assets` (Dateien des Release `models-1`, zugeordnet über `asset` in `models.toml`); übernommen wird nur, was in Größe und SHA-256 zu `models.toml` passt.
 
 ## Anleitung: VM mit Tart

@@ -45,7 +45,17 @@ done
 mkdir -p "$out/dmg" "$out/models"
 out=${out:A}
 work=$(mktemp -d "${TMPDIR:-/tmp/}ragoxide-prepare.XXXXXX")
-trap 'for m in $work/mnt*(N); do hdiutil detach -quiet -force "$m" 2>/dev/null; done; rm -rf "$work"' EXIT
+# Must not stop early: under set -e a failing detach (folder already detached) would end the
+# trap before rm -rf and leave the unpacked app (about 300 MB) behind.
+cleanup() {
+  setopt local_options no_err_exit
+  local m
+  for m in $work/mnt*(N); do
+    hdiutil detach -quiet -force "$m" 2>/dev/null || true
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
 manifest=$out/MANIFEST.txt
 note() { print -r -- "$*" | tee -a "$manifest"; }
 

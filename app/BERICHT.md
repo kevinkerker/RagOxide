@@ -914,6 +914,20 @@ Lauf mit Fenster (`tart run` ohne `--no-graphics`, Anleitung in `smoke/macos/REA
 
 Aufgeräumt: VM-Klone gelöscht (`tart list` zeigt nur `ragoxide-base`). Bleibt: Basis `ragoxide-base` (28 GB) und der Image-Cache, laut `du` zusammen 52 GB unter `~/.tart` (entfernen: `tart delete ragoxide-base` und `tart prune --entries=caches`); Tart bleibt installiert.
 
+### Nacharbeit nach der Prüfung (B14 FAIL, `docs/pruefung/mac-smoke-b14.md` 8f252b1)
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| FAIL: `prepare-host.sh` lässt `$TMPDIR/ragoxide-prepare.*` (rund 293 MB) liegen | behoben | Der EXIT-Trap ist eine Funktion mit `no_err_exit`, `hdiutil detach … \|\| true` je Einhängepunkt, danach immer `rm -rf`; ebenso in `smoke-macos.sh` und `run-in-tart.sh`. Neuer Test `smoke/macos/test-prepare-host.sh` (kleine ad hoc signierte App im DMG, Lauf mit Erfolg und Lauf mit Fehler nach dem Anlegen des Arbeitsordners, je `TMPDIR` danach leer, kein Image eingehängt): vor der Behebung 2 FAIL („TMPDIR nach dem Lauf leer“, „… nach dem Fehler leer“), danach alle grün; läuft in der CI (Job „llama-server for macOS“) |
+| Reste des Baus | gelöscht | drei `ragoxide-prepare.*` (je 293 MB), `ragoxide-smoke.LwakXC`, `ragoxide-askpass.vUsq7O`; nach den neuen Läufen kein `ragoxide-*` des Skripts in `TMPDIR` |
+| Hinweis 3: „Erster Start blockiert“ | umgesetzt | PASS nur, wenn ein Prozess der App vor dem Start wartet (von Gatekeeper gehalten), sonst FAIL „die App startet nicht“; ohne Person dazu „Gegenstück: Start ohne Kennzeichen“ (PASS nur, wenn dieselbe App ohne Quarantäne startet) |
+| Hinweis 4: Einrichtung im Netzschritt, Bildschirmfotos | umgesetzt | eigene Zeilen: „Einrichtung im Netzmitschnitt“ NICHT TESTBAR, „Bildschirmfoto <name>“ MANUELL |
+| Hinweis 5: Meldung von `codesign` im FAIL | umgesetzt | FAIL „Signatur“ nennt die ersten Zeilen von `codesign --verify` |
+| Lokaler Probelauf beendet fremde RagOxide | abgesichert | Mit `--home` zählen nur Prozesse der Kopie unter `--apps` (Beenden per PID über `NSRunningApplication`, `kill_held` nur unter diesem Pfad); läuft schon eine RagOxide, bricht das Skript ab (gemeinsamer Socket der Einzelinstanz); Warnung in `smoke/macos/README.md` |
+| Beobachtet beim lokalen Lauf | abgefangen | Ein `open` direkt nach dem Ende erreichte einmal nichts (kein Start in 60 s); `stop_app` wartet nun 1 s nach dem Ende, `start_ready` öffnet nach 15 s ohne Start einmal erneut |
+
+Läufe nach der Nacharbeit: lokal (`--apps`/`--home`, ohne `gatekeeper`) 22 PASS, 0 FAIL, 8 MANUELL, 2 NICHT TESTBAR; VM ohne Netz 27 PASS, 0 FAIL, 14 MANUELL (davon 6 Bildschirmfotos), 3 NICHT TESTBAR; VM mit Netz (Leerlauf 120 s; 600 s gilt aus dem ersten Lauf) 12 PASS, 0 FAIL, 1 MANUELL, 2 NICHT TESTBAR (neu: Einrichtung NICHT TESTBAR, Gegenstück PASS), keine Verbindung der App oder der WKWebView. Klone gelöscht, `TMPDIR` ohne Reste.
+
 ## Vorschläge für docs/todo.md (nicht committet)
 
 - F-O9-mac in der Abnahme berichtigen: Unter macOS kommt die Aufforderung zum Beenden als `RunEvent::Exit` ohne `ExitRequested` an.

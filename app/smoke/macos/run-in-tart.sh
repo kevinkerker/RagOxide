@@ -37,6 +37,7 @@ net_flags=()
 [[ $network == off ]] && net_flags=(--net-host)
 
 cleanup() {
+  setopt local_options no_err_exit
   if [[ -n ${run_pid:-} ]] && kill -0 "$run_pid" 2>/dev/null; then
     tart stop "$vm" >/dev/null 2>&1 || true
     while kill -0 "$run_pid" 2>/dev/null; do sleep 1; done

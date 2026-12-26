@@ -121,6 +121,11 @@ apps=${apps:A}
 mkdir -p "$home" && home=${home:A}
 custom_home=0
 [[ $home != ${HOME:A} ]] && custom_home=1
+# A local trial run shares the single-instance socket in /tmp with an installed RagOxide:
+# the test would talk to that one. Refuse instead of touching it.
+if (( custom_home )) && pgrep -f "/$app_name/Contents/MacOS/ragoxide\$" >/dev/null; then
+  die "a RagOxide is running on this computer; quit it before a local trial run (--home)"
+fi
 
 app=$apps/$app_name
 binary=$app/Contents/MacOS/ragoxide
@@ -155,7 +160,15 @@ mkdir -p "$out/shots" "$out/tmp" || die "cannot create $out"
 out=${out:A}
 # Mount points and DMG copies stay on the local disk (the shared folder may lack xattrs).
 work=$(mktemp -d "${TMPDIR:-/tmp/}ragoxide-smoke.XXXXXX")
-trap 'for m in $work/mnt-*(N); do hdiutil detach -quiet -force "$m" 2>/dev/null; done; rm -rf "$work"' EXIT
+cleanup() {
+  setopt local_options no_err_exit
+  local m
+  for m in $work/mnt-*(N); do
+    hdiutil detach -quiet -force "$m" 2>/dev/null || true
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
 if (( simulate_quarantine )); then
   mkdir -p "$work/dmg"
   for f in old new; do
@@ -209,18 +222,21 @@ shot() {
   if screencapture -x "$file" 2>/dev/null && [[ -s $file ]]; then
     say "  Bildschirmfoto: shots/${file:t}"
   else
-    say "  Bildschirmfoto nicht möglich (Terminal braucht \"Bildschirmaufnahme\" in den Einstellungen der VM)"
+    record "Bildschirmfoto $1" MANUELL "nicht möglich (ohne Fenster, oder Terminal ohne \"Bildschirmaufnahme\")"
   fi
 }
 quarantine_of() { xattr -p com.apple.quarantine "$1" 2>/dev/null || print -- -; }
 # Also finds a copy that macOS started from App Translocation (quarantined app).
-pid_of() { pgrep -f "/$app_name/Contents/MacOS/ragoxide\$" | head -1; }
+# In a local trial run (--home) only the copy under --apps counts, never an installed app
+# of the host; App Translocation exists only for quarantined copies in the VM.
+bundle_pattern() { (( custom_home )) && print -r -- "^$app/Contents/" || print -r -- "/$app_name/Contents/"; }
+pid_of() { pgrep -f "$(bundle_pattern)MacOS/ragoxide\$" | head -1; }
 starts() { lines "start, version"; }
 # Ends processes held at their start (a quarantined bundle waits in dyld_start for the
 # answer to the Gatekeeper dialog) and those still running from the bundle.
 kill_held() {
   local p held=""
-  for p in $(pgrep -f "/$app_name/Contents/"); do held+="$(ps -o comm= -p "$p" | xargs basename 2>/dev/null) "; kill -9 "$p" 2>/dev/null; done
+  for p in $(pgrep -f "$(bundle_pattern)"); do held+="$(ps -o comm= -p "$p" | xargs basename 2>/dev/null) "; kill -9 "$p" 2>/dev/null; done
   print -r -- "$held"
 }
 # Replaces the installed app by a copy without the quarantine flag (--clear-quarantine).
@@ -243,8 +259,11 @@ launch() {
     open "$app"
   fi
 }
+# Sends the quit event (as ⌘Q) only to the process of the copy under test, by PID.
 terminate() {
-  osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationsWithBundleIdentifier('$id'); for (var i = 0; i < a.count; i++) a.objectAtIndex(i).terminate; a.count;" >/dev/null
+  local p=$(pid_of)
+  [[ -n $p ]] || return 0
+  osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($p); if (a) a.terminate; '';" >/dev/null
 }
 # Waits until the process with this PID is gone (by PID, never by name).
 wait_pid() {
@@ -257,9 +276,17 @@ wait_pid() {
 # Starts the app and waits for "ready after" in the log; sets $pid.
 start_ready() {
   local before=$(lines "ready after") failed=$(lines "start failed") begun=$(now_ms) limit=${1:-60}
+  local starts_before=$(starts) relaunched=0
   pid=""
   launch
   while (( $(lines "ready after") <= before )); do
+    # An open right after the end can reach the ending instance in LaunchServices and do
+    # nothing (seen once locally); open once more if the app did not even start.
+    if (( ! relaunched && $(now_ms) - begun > 15000 && $(starts) == starts_before )); then
+      say "  kein Start 15 s nach open, open noch einmal"
+      relaunched=1
+      launch
+    fi
     if (( $(lines "start failed") > failed )); then
       say "  Protokoll der App: $(grep 'start failed' "$log" | tail -1)"
       return 1
@@ -276,6 +303,7 @@ stop_app() {
   terminate
   if wait_pid "$p" 20; then
     say "  beendet (PID $p)"
+    sleep 1
   else
     record "Beenden" FAIL "PID $p läuft 20 s nach der Aufforderung noch"
     kill -9 "$p" 2>/dev/null
@@ -431,7 +459,7 @@ step_env() {
   local fresh=""
   [[ -e $app ]] && fresh+="$app vorhanden; "
   [[ -e $data ]] && fresh+="Datenordner vorhanden; "
-  [[ -n $(pgrep -f "/$app_name/Contents/MacOS/ragoxide") ]] && fresh+="RagOxide läuft; "
+  [[ -n $(pgrep -f "$(bundle_pattern)MacOS/ragoxide") ]] && fresh+="RagOxide läuft; "
   [[ -z $fresh ]] && record "Umgebung leer" PASS "keine App, kein Datenordner, kein Prozess" ||
     record "Umgebung leer" FAIL "$fresh"
 }
@@ -456,9 +484,13 @@ step_install() {
   done
   (( arch_ok )) && record "Architektur" PASS "$archs" || record "Architektur" FAIL "$archs"
   local sig=$(codesign -dv "$mount/$app_name" 2>&1 | grep -E '^Signature=' )
-  codesign --verify --deep --strict "$mount/$app_name" 2>>"$runlog" && [[ $sig == Signature=adhoc ]] &&
-    record "Signatur" PASS "codesign --verify --deep --strict gültig, $sig" ||
-    record "Signatur" FAIL "${sig:-keine Signatur}"
+  local verify
+  verify=$(codesign --verify --deep --strict "$mount/$app_name" 2>&1)
+  if [[ $? == 0 && $sig == Signature=adhoc ]]; then
+    record "Signatur" PASS "codesign --verify --deep --strict gültig, $sig"
+  else
+    record "Signatur" FAIL "${sig:-keine Signatur}; codesign: $(print -r -- "$verify" | head -2 | tr '\n' ' ')"
+  fi
   detach "$mount"
   if install_from "$old_dmg" alt; then
     record "App nach Programme" PASS "$app, Version $(version_of "$app"), Quarantäne: $(quarantine_of "$app")"
@@ -496,13 +528,28 @@ step_gatekeeper() {
     stop_app
     return
   fi
-  local held=$(pgrep -f "/$app_name/Contents/MacOS/ragoxide" | head -1)
-  record "Erster Start blockiert" PASS "kein Start 10 s nach open$( [[ -n $held ]] && print "; Prozess $held wartet vor dem Start ($(ps -o command= -p "$held" | grep -q AppTranslocation && print 'aus App Translocation' || print 'am Ort'))")"
+  # Blocked means: a process exists but waits before its start (Gatekeeper holds it); an app
+  # that cannot start at all leaves no process. The start without the flag below (or after
+  # the way of the README) is the counterpart.
+  local held=$(pgrep -f "$(bundle_pattern)MacOS/ragoxide" | head -1)
+  if [[ -n $held ]]; then
+    record "Erster Start blockiert" PASS "kein Start 10 s nach open, Prozess $held wartet vor dem Start ($(ps -o command= -p "$held" | grep -q AppTranslocation && print 'aus App Translocation' || print 'am Ort'))"
+  else
+    record "Erster Start blockiert" FAIL "kein Start und kein wartender Prozess: die App startet nicht, nicht von Gatekeeper gehalten"
+  fi
   shot gatekeeper-warnung
   if (( ! interactive )); then
     record "Öffnen nach README" "NICHT TESTBAR" "braucht eine Person am Bildschirm ($(gatekeeper_hint))"
     (( valid )) || record "O31-mac" INFO "Probe wegen nachgestellter Quarantäne nicht gültig"
-    (( clear_quarantine )) && strip_quarantine
+    if (( clear_quarantine )); then
+      strip_quarantine
+      if start_ready; then
+        record "Gegenstück: Start ohne Kennzeichen" PASS "dieselbe App startet ohne Quarantäne (Blockade kam von Gatekeeper)"
+        stop_app
+      else
+        record "Gegenstück: Start ohne Kennzeichen" FAIL "startet auch ohne Quarantäne nicht"
+      fi
+    fi
     return
   fi
   ask_text "Wortlaut der Meldung von Gatekeeper"
@@ -736,7 +783,7 @@ step_remove() {
   [[ -e $target ]] && target=$trash/RagOxide-$(date +%s).app
   mv "$app" "$target" && [[ ! -e $app ]] &&
     record "App in den Papierkorb" PASS "nach ${target/#$home/~}" || record "App in den Papierkorb" FAIL "$app noch da"
-  [[ -z $(pgrep -f "/$app_name/Contents/MacOS/ragoxide") ]] && record "Kein Prozess" PASS "" || record "Kein Prozess" FAIL "RagOxide läuft"
+  [[ -z $(pgrep -f "$(bundle_pattern)MacOS/ragoxide") ]] && record "Kein Prozess" PASS "" || record "Kein Prozess" FAIL "RagOxide läuft"
   [[ -d $data && $(tree_hash) == $before ]] && record "Daten bleiben" PASS "${data/#$home/~} unverändert" ||
     record "Daten bleiben" FAIL "Datenordner fehlt oder geändert"
   local web=""
@@ -783,6 +830,7 @@ step_net() {
   if (( interactive )); then
     pause "Einrichtung durchgehen$( (( download )) && print ' und die Grundausstattung laden')."
   else
+    record "Einrichtung im Netzmitschnitt" "NICHT TESTBAR" "ohne Person nicht bedient; 20 s Fenster offen ohne Eingabe"
     sleep 20
   fi
   print idle >"$out/net.phase"
