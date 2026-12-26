@@ -29,6 +29,10 @@ required-features = ["mock-backend"]
 name = "shutdown"
 required-features = ["mock-backend"]
 
+[[test]]
+name = "mcp"
+required-features = ["mock-backend"]
+
 [dependencies]
 # `ts` derives the TypeScript types the bindings are generated from.
 kb-core = { workspace = true, features = ["ts"] }
@@ -37,6 +41,8 @@ kb-hub = { path = "../kb-hub" }
 kb-index = { path = "../kb-index" }
 kb-ingest = { path = "../kb-ingest" }
 kb-llm = { path = "../kb-llm" }
+# The MCP server inside the app; its channel opens only while the switch is on (F-O22).
+kb-mcp = { path = "../kb-mcp" }
 kb-models = { path = "../kb-models" }
 # Without docling.rs: only the worker converts (ADR 0312, O12).
 kb-parse = { path = "../kb-parse", default-features = false }
@@ -63,7 +69,7 @@ rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_r
 [dev-dependencies]
 sha2 = { workspace = true }
 tempfile = "=3.27.0"
-tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
 
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }

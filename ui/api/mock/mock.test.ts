@@ -481,6 +481,22 @@ describe("settings and setup", () => {
     expect(roles).toEqual(order);
   });
 
+  test("set_mcp_enabled keeps the switch apart from the settings and announces it", async () => {
+    const backend = fast();
+    const before = await backend.api.get_settings();
+    expect(await backend.api.get_mcp_state()).toEqual({ enabled: false, open: false, error: null });
+    const seen: unknown[] = [];
+    await backend.listen("mcp_state_changed", (state) => seen.push(state));
+    await expect(backend.api.set_mcp_enabled({ enabled: true })).resolves.toBeNull();
+    expect(await backend.api.get_mcp_state()).toEqual({ enabled: true, open: true, error: null });
+    await backend.api.set_mcp_enabled({ enabled: false });
+    expect(seen).toEqual([
+      { enabled: true, open: true, error: null },
+      { enabled: false, open: false, error: null },
+    ]);
+    expect(await backend.api.get_settings()).toEqual(before);
+  });
+
   test("reveal_model_folder shows only the model folder", async () => {
     const backend = fast();
     await backend.api.reveal_model_folder();

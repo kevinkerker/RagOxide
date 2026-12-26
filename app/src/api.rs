@@ -155,6 +155,28 @@ pub struct AnswerLevelArgs {
     pub level: AnswerLevel,
 }
 
+/// Arguments of `set_mcp_enabled` (F-O22, ADR 0284).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct McpEnabledArgs {
+    /// `true` opens the MCP channel, `false` closes it.
+    pub enabled: bool,
+}
+
+/// State of the MCP channel (ADR 0322): result of `get_mcp_state` and payload of
+/// `mcp_state_changed`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct McpState {
+    /// The stored switch (`mcp.json`); off without a readable file.
+    pub enabled: bool,
+    /// Whether the channel is open now and `ragoxide-mcp` can connect.
+    pub open: bool,
+    /// Kind and reason of the last failed opening, also at the start of the app
+    /// (`resource_busy`: another program serves the channel; `io`: rights of the folder,
+    /// path too long, writing the switch); `null` after a successful opening and after
+    /// turning off.
+    pub error: Option<ApiError>,
+}
+
 /// Arguments of `update_settings`: the settings of the user interface. The library scope
 /// changes only through the folder and exclusion commands, the answer level only
 /// through `set_answer_level`.
@@ -467,4 +489,8 @@ events! {
     /// The folder watcher stopped with an error that concerns no single folder (store or
     /// index failing); folder problems come as `scope_changed`. Package L.
     WatchFailed(ApiError) => "watch_failed";
+    /// The MCP channel changed (ADR 0322): after `set_mcp_enabled`, and at the start of
+    /// the app when the switch is on, also when opening failed. Carries the same as
+    /// `get_mcp_state`. Shell (phase 2).
+    McpStateChanged(McpState) => "mcp_state_changed";
 }

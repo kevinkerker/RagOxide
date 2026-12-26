@@ -437,6 +437,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     ui_language: options.language ?? "de",
     color_scheme: options.colorScheme ?? "system",
   };
+  /** The MCP switch of the app: off from the factory (ADR 0212). */
+  let mcpEnabled = false;
   const folderStatus = new Map<string, FolderStatus>([
     [key(FIXTURE_FOLDER), { type: "available" }],
   ]);
@@ -1527,6 +1529,18 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       settings = { ...settings, answer_level: level };
       emit("settings_changed", structuredClone(settings));
       return structuredClone(settings);
+    },
+
+    async set_mcp_enabled({ enabled }) {
+      // The mock has no channel to open: it keeps the switch, which is not part of the
+      // settings (F-O22), and announces the state (ADR 0322).
+      mcpEnabled = enabled;
+      emit("mcp_state_changed", { enabled, open: enabled, error: null });
+      return null;
+    },
+
+    async get_mcp_state() {
+      return { enabled: mcpEnabled, open: mcpEnabled, error: null };
     },
 
     async setup_state() {
