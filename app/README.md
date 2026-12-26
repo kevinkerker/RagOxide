@@ -25,7 +25,9 @@ Das Fenster erscheint sofort: `setup` startet die Verdrahtung im Hintergrund, un
 
 `lazy.rs`: Embedder, Zähler, Chunker und Reranker werden erst beim ersten Aufruf gebaut, der sie braucht. Vorher prüft `OnnxLoader::check` über `ModelHub::missing`, ob die Dateien bereitliegen; sonst endet der Aufruf mit `model_missing`. Gebaut wird auf einem blockierenden Thread, bei gleichzeitigen ersten Aufrufen einmal. Nach `provide_models` wirkt das ohne Neustart.
 
-Embedder und Reranker werden je für sich fallen gelassen, wenn sie `DEFAULT_IDLE_UNLOAD` (5 Minuten) nicht benutzt wurden; das Fallenlassen läuft auf einem blockierenden Thread. Als Nutzung zählen laufende Aufrufe sowie das Umwandeln und Zerlegen einer Datei beim Einlesen (Parser und Chunker halten den Embedder, weil das Einbetten folgt). Der nächste Aufruf lädt neu; nach einer Pause wartet die erste Suche also auf das Laden (C misst 1,5 bis 3,5 s für den Embedder, 2,3 bis 4,3 s für den Reranker). Zähler und Chunker bleiben nach dem ersten Bau; sie halten den Tokenizer des Embedders (rund 32 MB).
+Embedder und Reranker werden je für sich fallen gelassen, wenn sie `DEFAULT_IDLE_UNLOAD` (5 Minuten) nicht benutzt wurden; das Fallenlassen läuft auf einem blockierenden Thread. Als Nutzung zählen laufende Aufrufe sowie das Umwandeln und Zerlegen einer Datei beim Einlesen (Parser und Chunker halten den Embedder, weil das Einbetten folgt). Der nächste Aufruf lädt neu; nach einer Pause wartet die erste Suche also auf das Laden (C misst 1,5 bis 3,5 s für den Embedder, 2,3 bis 4,3 s für den Reranker). Zähler und Chunker bleiben nach dem ersten Bau; sie halten den Tokenizer des Embedders (rund 32 MB). Nach dem Fallenlassen lebt kein Objekt mehr, aber der Allokator von macOS behält rund 0,4 bis 0,7 GB freigegebenen Speicher (Messung in `BERICHT.md`, Nacharbeit B1; Kandidat nach F-O16 (3)).
+
+App Nap (B1): Solange ein Modell lädt oder in Gebrauch ist (jeder `UseGuard`, auch das Halten beim Einlesen), hält die App unter macOS eine Aktivität von `NSProcessInfo` (`activity.rs`, „vom Benutzer ausgelöst“, Ruhezustand des Systems bleibt erlaubt). Ohne sie legt macOS die App schlafen, sobald ihr Fenster verdeckt, ausgeblendet oder der Bildschirm aus ist: Alle Threads laufen dann mit Priorität 4 auf den Effizienzkernen, und eine Suche über MCP dauerte rund zehnmal so lang (B17-Messung, Befund B1). Ein eigener Thread läuft in `performActivityWithOptions:reason:usingBlock:`, bis die letzte `Activity` endet; so braucht das Modul kein `unsafe`. Unter Windows tut `Activity` nichts.
 
 ## Fehler beim Start (F-O5)
 
@@ -116,7 +118,7 @@ Prüfskript für die gebaute App (macOS): `scripts/check-lifecycle-macos.sh <Rag
 
 ## Tests
 
-- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Menü (`tests/menu.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
+- `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Aktivität gegen App Nap (`tests/app_nap.rs`, nur macOS), Menü (`tests/menu.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
 - `cargo test -p ragoxide-app --features mock-backend`: zusätzlich das Phase-0-Backend und das Beenden.
 - Ersatzserver (F-O14): `cargo build -p kb-llm --bin kb-llm-fake-server`, dann `RAGOXIDE_TEST_FAKE_LLAMA_SERVER=<target>/debug/kb-llm-fake-server[.exe]`. Ohne die Variable melden die betroffenen Teile „übersprungen“.
 - Parse-Worker: `cargo build -p kb-parse --bin kb-parse-worker`, dann `RAGOXIDE_TEST_PARSE_WORKER=<target>/debug/kb-parse-worker[.exe]` für den Test des Neu-Einlesens nach dem Neuaufbau des Index.
@@ -131,6 +133,8 @@ Prüfskript für die gebaute App (macOS): `scripts/check-lifecycle-macos.sh <Rag
 | `tokio` | =1.54.1 | Laden, Entladen, Warten auf die Verdrahtung | MIT |
 | `rustls` | =0.23.46 | Anbieter beim Start | Apache-2.0 OR ISC OR MIT |
 | `sys-locale` | =0.3.2 | Sprache des Systems für den Startdialog | MIT OR Apache-2.0 |
+| `objc2-foundation` (nur macOS) | =0.3.2, Features `std`, `block2`, `NSProcessInfo`, `NSString` | Aktivität gegen App Nap (B1) | MIT |
+| `block2` (nur macOS) | =0.6.2 | Block für `performActivityWithOptions` | MIT |
 | `tempfile` (dev) | =3.27.0 | Testordner | Apache-2.0 OR MIT |
 | `sha2` (dev) | 0.10.9 (Workspace) | Prüfsummen im Testmanifest | Apache-2.0 OR MIT |
 

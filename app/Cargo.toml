@@ -66,6 +66,11 @@ tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync
 # Default crypto provider of rustls at start (ADR 0266), version from Cargo.lock.
 rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs"] }
 
+# App Nap off while the models work (`activity.rs`, B1); versions as Tauri brings them.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSProcessInfo", "NSString"] }
+
 [dev-dependencies]
 sha2 = { workspace = true }
 tempfile = "=3.27.0"

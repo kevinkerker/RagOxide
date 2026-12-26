@@ -32,6 +32,7 @@ use kb_core::{
     SourceFile, Store, async_trait,
 };
 
+use crate::activity::{AwakeAnswerer, AwakeIngestor};
 use crate::backend::{Backend, EventSink};
 use crate::lazy::{DEFAULT_IDLE_UNLOAD, LazyModels, ModelLoader, OnnxLoader};
 use crate::paths::{AppPaths, Programs};
@@ -457,14 +458,15 @@ async fn wire_after_store(
 
     // (9) Ingestion and answering.
     let embedder = models.embedder();
-    let ingestor = Arc::new(kb_ingest::FileIngestor::new(
+    // Searches, answers and synchronisations keep App Nap off (`activity.rs`, B1).
+    let ingestor = Arc::new(AwakeIngestor(Arc::new(kb_ingest::FileIngestor::new(
         parser,
         models.chunker(),
         Arc::clone(&embedder),
         Arc::clone(&index),
         Arc::clone(&store),
-    ));
-    let answerer = Arc::new(
+    ))));
+    let answerer = Arc::new(AwakeAnswerer(Arc::new(
         kb_rag::RagAnswerer::new(
             embedder,
             index,
@@ -473,7 +475,7 @@ async fn wire_after_store(
             pipeline,
         )
         .map_err(config_error)?,
-    );
+    )));
 
     // (10) Facade, backend, folder watcher.
     let kb = KnowledgeBase::new(ingestor, answerer, store);

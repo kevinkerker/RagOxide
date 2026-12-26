@@ -8,6 +8,78 @@ Gebaut wurde die Verdrahtung nach F-O1 bis F-O9 mit Tests. Während des Baus kam
 
 Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und deshalb echt, Antworten (I) als Platzhalter `PendingAnswerer`. Nach dem Merge von I nach `main` (b26fd4f) hat der Koordinator den Austausch freigegeben, soweit die Abnahme ihn zulässt: ADR 0238 setzt Stufe 2 nach dem Zusammenführen von H und I an, und O14 verlangt ab Stufe 2 keine Platzhalter mehr. `origin/main` ist gemergt, `RagAnswerer` verdrahtet, `pending.rs` entfernt. Die Verdrahtung ist damit Stufe 2; die Kriterien mit [Stufe 2] sind deshalb nicht automatisch erfüllt, sondern hier je Kriterium bewertet.
 
+## Nacharbeit B1: App Nap und Speicher nach dem Entladen (2026-12-26)
+
+Branch `mac-reload-speed` auf `main` 1203b81. Auftrag: Befund B1 der B17-Messung (`docs/pruefung/messung-b17-m6.md`): nach dem ersten Entladen jede Suche rund zehnmal so langsam, Speicher nach dem Entladen höher als vor dem ersten Laden. ADR 0324 (vorgeschlagen).
+
+### Ursache
+
+Nicht das Entladen, sondern App Nap. Belege:
+
+- Programm ohne Fenster (Beispiel über `kb-models`, Embedder und `bge-reranker-v2-m3` mit 8 Threads, Embedding einer Frage und Reranking von 20 Kandidaten, Laden, Nutzung, Fallenlassen, Neuladen, drei Runden): 1,95 s vor und nach jedem Neuladen, Laden 0,63 bis 0,79 s. Eine neu gebaute Sitzung läuft also nicht anders als die erste.
+- Gebaute App, Fenster ausgeblendet, Suche über MCP (unabhängige Prüfung, `messung-b17-m6-pruefung-2.md` im Branch `mac-messung-b17`, und eigene Messung unten): nach ein bis zwei Minuten Leerlauf laufen alle Threads mit Priorität 4 (`ps -M`), auch mit geladenen Modellen; die Suche dauert dann 4 bis 10 s, nach dem Entladen 13 bis 20 s. Mit `-NSAppSleepDisabled YES` blieb sie bei 1,6 s (erste nach dem Entladen) und 0,95 s (warm).
+- Die App hielt keine Aktivität von `NSProcessInfo`; MCP-Anfragen und `activate` heben App Nap nicht auf.
+
+### Behebung
+
+`app/src/activity.rs`: `Activity` (RAII, Zähler): Solange mindestens eine lebt, läuft ein Thread in `performActivityWithOptions:reason:usingBlock:` mit `NSActivityUserInitiatedAllowingIdleSystemSleep`; kurz nach der letzten endet die Aktivität, im Leerlauf darf die App wieder schlafen. `beginActivity`/`endActivity` ginge nur mit `unsafe` (`endActivity:` ist in `objc2-foundation` `unsafe`), das der Workspace außer in `kb-mcp/src/pipe_security.rs` verbietet (ADR 0207). Gehalten wird sie
+
+- während jeder Suche und jeder Antwort bis zum Ende ihres Stroms (`AwakeAnswerer`) und jedes Abgleichs (`AwakeIngestor`), in `wiring.rs` um `RagAnswerer` und `FileIngestor` gelegt; damit gilt sie für Oberfläche und MCP gleich;
+- solange Embedder oder Reranker laden oder in Gebrauch sind (`Slot::hold` in `lazy.rs`), also auch beim Einlesen aus der Ordnerüberwachung (`watch` selbst hält keine, sonst schliefe die App nie).
+
+Unter Windows tut `Activity` nichts. Neue Abhängigkeiten nur für macOS: `objc2-foundation` =0.3.2 (Features `std`, `block2`, `NSProcessInfo`, `NSString`) und `block2` =0.6.2, beide MIT und schon über Tauri im Lockfile (`Cargo.lock` nur um die Kanten gewachsen).
+
+### Tests
+
+`app/tests/app_nap.rs` (nur macOS, eigenes Testprogramm, weil der Zähler prozessweit ist; die drei Tests laufen nacheinander):
+
+- Zähler und Wächter: zwei überlappende `Activity` teilen eine Systemaktivität, sie endet erst nach der letzten und beginnt nach einer Pause neu (`activity::active` wird im Block gesetzt, belegt also, dass `NSProcessInfo` den Block ausführt).
+- Suche, Antwort (bis der Strom fallen gelassen wird) und Abgleich halten sie, `watch` nicht.
+- Laden und Nutzung von Embedder und Reranker sowie `hold_embedder` halten sie, auch beim Neuladen nach dem Entladen.
+
+Rot mit altem Code: der Modelltest gegen `lazy.rs` ohne den Haken (`loading the embedder without activity`), der Test der Hüllen mit entfernter Aktivität in `search` und `sync` (`search without activity`). Danach grün.
+
+### Prüfläufe (lokal, macOS)
+
+`cargo fmt --all --check` sauber; `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` und `cargo clippy --package ragoxide-app --all-targets --locked -- -D warnings` sauber; `cargo test --workspace --locked --no-fail-fast` 1.128 Tests grün (TMPDIR kurz); die Tests mit `mock-backend` (`backend`, `shutdown`, `mcp`, `bindings`) 43 grün. `cargo deny` läuft nur in der CI (Windows).
+
+### Messung mit der gebauten App (2026-12-26, MacBook Pro M6)
+
+Aufbau wie O48-mac (B17): Datenordner der Nacharbeit B17 als APFS-Klon (19 Korpusdateien und 1.000 erzeugte, echte Modelle), App mit eigenem `HOME`, Fenster 8 s nach dem Start ausgeblendet (nur der eigene Prozess), Suche über `ragoxide-mcp` (`search`, 8 Treffer, Reranking von 20 Kandidaten), dann 60 s Leerlauf und eine Suche mit noch geladenen Modellen, danach dreimal 330 s Leerlauf (Entladen) mit erster und warmer Suche. Ohne Startargument. „Alt“: Bundle aus B17 (`main` vor dieser Nacharbeit), „neu“: dasselbe Bundle mit der Programmdatei dieses Branches (ad-hoc neu signiert). Fremdlast vor den Reihen: 1-Minuten-Last 2,1 (neu) und 1,8 (alt), keine VM. Skript und Rohdaten: Scratchpad der Sitzung (`b1app.py`, `b1run.log`).
+
+| | alt | neu |
+|---|---|---|
+| erste Suche nach dem Start (erstes Laden) | 2,14 s | 2,27 s |
+| warme Suche direkt danach | 1,44 s | 1,44 s |
+| warme Suche nach 60 s Leerlauf, Modelle geladen | **15,67 s** | 1,48 s |
+| erste Suche nach dem Entladen, Runden 2 bis 4 | **19,10 / 19,73 / 19,89 s** | 2,09 / 2,09 / 2,11 s |
+| warme Suche nach dem Entladen, Runden 2 bis 4 | **14,99 / 15,70 / 15,67 s** | 1,44 / 1,44 / 1,44 s |
+| Prioritäten der Threads im Leerlauf (`ps -M`) | alle 4 | alle 4 (App schläft im Leerlauf weiter) |
+| Prioritäten direkt nach einer Suche | alle 4 | 31 bzw. 20, nach Runde 4 schon wieder 4 (die Aktivität endet mit der Suche) |
+
+Speicher von `ragoxide` (`phys_footprint`), O48 (1):
+
+| Runde | vor dem Laden bzw. nach dem Entladen davor | nach der Nutzung | nach dem Entladen |
+|---|---|---|---|
+| neu 1 | 193,7 MB | 2.230,6 MB | 677,4 MB |
+| neu 2 | 677,4 MB | 1.930,2 MB | 586,8 MB |
+| neu 3 | 586,8 MB | 1.830,7 MB | 540,9 MB |
+| alt 1 | 192,6 MB | 2.200,3 MB | 598,2 MB |
+| alt 2 | 598,2 MB | 1.313,7 MB | 718,6 MB |
+| alt 3 | 718,6 MB | 1.180,7 MB | 581,6 MB |
+
+Das Neuladen kostet mit der Behebung rund 0,65 s (erste minus warme Suche), wie das erste Laden (0,8 s); der Abstand zu den 10 s aus ADR 0078 ist damit groß. In der alten Reihe lief nach Runde 1 einmal `vmmap` gegen den Prozess; die Werte „nach der Nutzung“ der alten Runden 2 und 3 sind deshalb nur bedingt vergleichbar (gedrosselt und nach `vmmap`).
+
+### Speicher nach dem Entladen: Allokator, kein lebendes Objekt
+
+Die App gibt Embedder und Reranker ganz frei: `Slot` nimmt den Wert heraus und lässt ihn auf einem blockierenden Thread fallen; Aufrufer halten nur Klone für die Dauer eines Aufrufs, Zähler und Chunker halten nur den Tokenizer (rund 32 MB, F-O3). Dasselbe Bild zeigt ein Programm ohne App (Beispiel über `kb-models`, Embedder und `bge-reranker-v2-m3`, 8 Threads, drei Runden Laden, Nutzung, Fallenlassen):
+
+- `phys_footprint` vor dem ersten Laden 4 MB, nach der Nutzung 1.900 / 1.655 / 1.666 MB, nach dem Fallenlassen 440 / 456 / 460 MB, wächst also nicht über die Runden.
+- `vmmap -summary` nach dem Fallenlassen: Die Standardzone von malloc hält 622 bis 627 MB resident, davon sind nur **9,8 MB belegt** („ALLOCATED“), Fragmentierung 91 bis 99 %. Es lebt also kein Objekt mehr; der Rest ist freigegebener Speicher, den libmalloc behält.
+- `malloc_zone_pressure_relief(NULL, 0)` gibt davon 0 MB an das System zurück.
+
+Ergebnis: ONNX Runtime gibt beim Fallenlassen alles an malloc zurück, aber der Allokator von macOS behält rund 400 bis 500 MB (in der App 540 bis 680 MB). Kein Fehler in App oder `kb-models`, deshalb kein Umbau. Kandidat nach F-O16 (3), zu entscheiden mit der Messung in Phase 2: Embedder und Reranker in einem eigenen Prozess (Speicher geht mit dem Prozess), Arena des Rerankers aus (`CPU_ARENA` in `kb-models/src/reranker.rs`, weniger große Blöcke) oder ein anderer Allokator; jeweils mit Messung der Wirkung auf Zeit und Speicher.
+
 ## Stufe 2: MCP (2026-12-26)
 
 Branch `paket-o-mcp` auf `main` 283cc46. Auftrag: `kb-mcp` (J, auf `main`) in die App einbinden (ADR 0248, 0284, 0305; F-O22, O52, F-O7-mac). Gebaut und geprüft auf dem MacBook Pro M6.
@@ -992,6 +1064,8 @@ Nicht committet (Punkt 7):
 | `tokio` | =1.54.1 | Laden, Entladen, Warten | MIT |
 | `rustls` | =0.23.46, Feature `aws_lc_rs` | Anbieter beim Start | Apache-2.0 OR ISC OR MIT |
 | `sys-locale` | =0.3.2 | Sprache des Systems für den Startdialog (Nacharbeit 1) | MIT OR Apache-2.0 |
+| `objc2-foundation` (nur macOS) | =0.3.2, Features `std`, `block2`, `NSProcessInfo`, `NSString` | Aktivität gegen App Nap (Befund B1) | MIT |
+| `block2` (nur macOS) | =0.6.2 | Block für `performActivityWithOptions` (Befund B1) | MIT |
 | `tempfile` (dev) | =3.27.0 | Testordner | Apache-2.0 OR MIT |
 | `sha2` (dev) | 0.10.9 | Prüfsummen im Testmanifest | Apache-2.0 OR MIT |
 
