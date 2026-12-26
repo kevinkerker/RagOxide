@@ -117,7 +117,7 @@ pub fn generate_bindings() -> String {
         // Arguments, results, errors and event payloads of the app
         OperationId, AskArgs, AskAgainArgs, OperationArgs, SyncArgs, ProvideModelsArgs, RenameChatArgs, ChatArgs,
         DocumentArgs, PathArgs, PathsArgs, FolderPurpose, PickFolderArgs, AnswerLevelArgs,
-        McpEnabledArgs,
+        McpEnabledArgs, McpState,
         SettingsChange, DocumentDetails, DocumentFileInfo, DocumentFile, FolderStatus,
         WatchedFolder, LibraryScope, LevelState, SetupState,
         ApiError, IngestProgress, IngestFinished, ScopeNotice, ModelProgress,

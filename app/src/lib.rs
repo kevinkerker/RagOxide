@@ -124,7 +124,12 @@ async fn start_mcp(handle: &AppHandle, backend: &backend::Backend, data_dir: std
     if slot.is_closed() {
         return;
     }
-    let channel = Arc::new(McpChannel::new(backend.knowledge_base().clone(), data_dir));
+    let emit = event_sink(handle.clone());
+    let channel = Arc::new(
+        McpChannel::new(backend.knowledge_base().clone(), data_dir).with_notify(Arc::new(
+            move |state| emit(api::Event::McpStateChanged(state)),
+        )),
+    );
     match channel.start().await {
         Ok(true) => log::event("mcp channel open"),
         Ok(false) => {}

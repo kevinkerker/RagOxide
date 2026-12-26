@@ -322,3 +322,101 @@ async fn a_closed_slot_refuses_a_late_channel() {
     assert!(!slot.set(Arc::clone(&channel)));
     assert!(slot.get().is_none());
 }
+
+type Seen = Arc<std::sync::Mutex<Vec<ragoxide_app::api::McpState>>>;
+
+fn listening(channel: McpChannel) -> (McpChannel, Seen) {
+    let seen: Seen = Arc::default();
+    let sink = Arc::clone(&seen);
+    let channel = channel.with_notify(Arc::new(move |state| sink.lock().unwrap().push(state)));
+    (channel, seen)
+}
+
+fn state(enabled: bool, open: bool, error: Option<ErrorKind>) -> (bool, bool, Option<ErrorKind>) {
+    (enabled, open, error)
+}
+
+fn short(s: &ragoxide_app::api::McpState) -> (bool, bool, Option<ErrorKind>) {
+    (s.enabled, s.open, s.error.as_ref().map(|e| e.kind))
+}
+
+/// ADR 0322: `get_mcp_state` reads switch, channel and the last error; every change goes
+/// out as `mcp_state_changed` with the same content.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_state_follows_every_change_and_is_announced() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let kb = knowledge_base().await;
+    let place = endpoint(dir.path());
+    let (channel, seen) = listening(McpChannel::with_endpoint(
+        kb.clone(),
+        dir.path().to_owned(),
+        place.clone(),
+    ));
+    assert_eq!(short(&channel.state().await), state(false, false, None));
+    assert!(!channel.start().await.unwrap());
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "nothing changed at a start with MCP off"
+    );
+
+    channel.set_enabled(true).await.unwrap();
+    assert_eq!(short(&channel.state().await), state(true, true, None));
+    channel.set_enabled(false).await.unwrap();
+    assert_eq!(short(&channel.state().await), state(false, false, None));
+
+    let busy = McpChannel::with_endpoint(kb, other.path().to_owned(), place);
+    busy.set_enabled(true).await.unwrap();
+    channel.set_enabled(true).await.unwrap_err();
+    let failed = channel.state().await;
+    assert_eq!(
+        short(&failed),
+        state(false, false, Some(ErrorKind::ResourceBusy))
+    );
+    assert!(!failed.error.as_ref().unwrap().message.is_empty());
+    busy.shutdown().await;
+    channel.set_enabled(true).await.unwrap();
+    assert_eq!(
+        short(&channel.state().await),
+        state(true, true, None),
+        "a success clears"
+    );
+    channel.shutdown().await;
+
+    let announced: Vec<_> = seen.lock().unwrap().iter().map(short).collect();
+    assert_eq!(
+        announced,
+        [
+            state(true, true, None),
+            state(false, false, None),
+            state(false, false, Some(ErrorKind::ResourceBusy)),
+            state(true, true, None),
+        ]
+    );
+    let last = seen.lock().unwrap().last().cloned().unwrap();
+    let event = ragoxide_app::api::Event::McpStateChanged(last);
+    assert_eq!(event.name(), "mcp_state_changed");
+}
+
+/// ADR 0322: an opening that fails at the start of the app is readable afterwards and
+/// announced; the switch stays on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_at_the_start_is_readable_and_announced() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let kb = knowledge_base().await;
+    let place = endpoint(dir.path());
+    ragoxide_app::mcp::write_switch(dir.path(), true).unwrap();
+    let busy = McpChannel::with_endpoint(kb.clone(), other.path().to_owned(), place.clone());
+    busy.set_enabled(true).await.unwrap();
+
+    let (channel, seen) = listening(McpChannel::with_endpoint(kb, dir.path().to_owned(), place));
+    channel.start().await.unwrap_err();
+    let after = channel.state().await;
+    assert_eq!(
+        short(&after),
+        state(true, false, Some(ErrorKind::ResourceBusy))
+    );
+    assert_eq!(seen.lock().unwrap().as_slice(), [after]);
+    busy.shutdown().await;
+}

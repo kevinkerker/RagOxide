@@ -22,9 +22,9 @@ use kb_core::{
 
 use crate::api::{
     AnswerLevelArgs, ApiError, AskAgainArgs, AskArgs, ChatArgs, DocumentArgs, DocumentDetails,
-    DocumentFile, FolderPurpose, LibraryScope, McpEnabledArgs, OperationArgs, PathArgs, PathsArgs,
-    PickFolderArgs, ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState, Signature,
-    SyncArgs,
+    DocumentFile, FolderPurpose, LibraryScope, McpEnabledArgs, McpState, OperationArgs, PathArgs,
+    PathsArgs, PickFolderArgs, ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState,
+    Signature, SyncArgs,
 };
 use crate::backend::{ApiResult, Backend};
 use crate::mcp::{McpSlot, mcp_error_kind};
@@ -217,6 +217,10 @@ commands! {
     /// command rejects (`resource_busy` if another program serves the channel already,
     /// otherwise `io` with the reason) and the switch stays off. Shell (phase 2).
     set_mcp_enabled(args: McpEnabledArgs) -> ();
+    /// The state of the MCP channel (ADR 0322): the stored switch, whether the channel is
+    /// open, and kind and reason of the last failed opening, also one at the start of the
+    /// app. Changes come as `mcp_state_changed`. Shell (phase 2).
+    get_mcp_state() -> McpState;
     /// Returns hardware and tier (ADR 0056), the base equipment (ingestion and the fast
     /// level) with the files still missing and their size, every answer level with
     /// whether it is offered and ready and what it still needs, the level chosen last,
@@ -514,6 +518,14 @@ mod handlers {
             .set_enabled(args.enabled)
             .await
             .map_err(|error| ApiError::new(mcp_error_kind(&error), error.to_string()))
+    }
+
+    pub async fn get_mcp_state(app: &AppHandle, _: &Backend) -> ApiResult<McpState> {
+        let channel = app
+            .state::<McpSlot>()
+            .get()
+            .ok_or_else(|| ApiError::new(ErrorKind::Cancelled, "the app is shutting down"))?;
+        Ok(channel.state().await)
     }
 
     pub async fn setup_state(_: &AppHandle, backend: &Backend) -> ApiResult<SetupState> {

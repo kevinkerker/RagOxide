@@ -22,6 +22,8 @@ use std::time::Duration;
 
 use kb_core::{CancellationToken, ErrorKind, KnowledgeBase};
 use kb_mcp::McpServer;
+
+use crate::api::{ApiError, McpState};
 use serde::{Deserialize, Serialize};
 
 /// File of the switch in the data folder.
@@ -122,13 +124,20 @@ struct State {
     /// knowledge base any more and opens no more.
     server: Option<McpServer>,
     open: Option<Open>,
+    /// Kind and reason of the last failed opening (or of writing the switch while
+    /// turning on); cleared by a successful opening and by turning off (ADR 0322).
+    error: Option<ApiError>,
 }
+
+/// Receives the state of the channel after every change (`mcp_state_changed`).
+pub type StateSink = Arc<dyn Fn(McpState) + Send + Sync>;
 
 /// The channel and its switch. All calls run one after the other.
 pub struct McpChannel {
     data_dir: PathBuf,
     endpoint: Endpoint,
     state: tokio::sync::Mutex<State>,
+    notify: Option<StateSink>,
 }
 
 /// Error kind of `set_mcp_enabled` for an error of the channel: `resource_busy` if
@@ -161,7 +170,53 @@ impl McpChannel {
             state: tokio::sync::Mutex::new(State {
                 server: Some(McpServer::new(kb)),
                 open: None,
+                error: None,
             }),
+            notify: None,
+        }
+    }
+
+    /// Sends the state to `notify` after every change: after the start (if the switch is
+    /// on or opening failed) and after every `set_enabled` (ADR 0322).
+    pub fn with_notify(mut self, notify: StateSink) -> Self {
+        self.notify = Some(notify);
+        self
+    }
+
+    /// `get_mcp_state` (ADR 0322): the stored switch, whether the channel is open and the
+    /// error of the last opening.
+    pub async fn state(&self) -> McpState {
+        let state = self.state.lock().await;
+        self.snapshot(&state).await
+    }
+
+    async fn snapshot(&self, state: &State) -> McpState {
+        let data_dir = self.data_dir.clone();
+        let enabled = tokio::task::spawn_blocking(move || read_switch(&data_dir))
+            .await
+            .unwrap_or(false);
+        McpState {
+            enabled,
+            open: state
+                .open
+                .as_ref()
+                .is_some_and(|open| !open.task.is_finished()),
+            error: state.error.clone(),
+        }
+    }
+
+    /// Records the outcome of an opening (or writing while turning on) and tells the
+    /// listener. The end of the app is no error of the channel.
+    async fn changed(&self, state: &mut State, outcome: &io::Result<()>) {
+        match outcome {
+            Ok(()) => state.error = None,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => return,
+            Err(error) => {
+                state.error = Some(ApiError::new(mcp_error_kind(error), error.to_string()));
+            }
+        }
+        if let Some(notify) = &self.notify {
+            notify(self.snapshot(state).await);
         }
     }
 
@@ -182,7 +237,9 @@ impl McpChannel {
             return Ok(false);
         }
         let mut state = self.state.lock().await;
-        self.open(&mut state).await.map(|()| true)
+        let opened = self.open(&mut state).await;
+        self.changed(&mut state, &opened).await;
+        opened.map(|()| true)
     }
 
     /// `set_mcp_enabled` (F-O22, O52). On: opens the channel, then writes the switch; if
@@ -193,21 +250,27 @@ impl McpChannel {
         if state.server.is_none() {
             return Err(ending());
         }
+        let outcome = self.switch(&mut state, enabled).await;
+        self.changed(&mut state, &outcome).await;
+        outcome
+    }
+
+    async fn switch(&self, state: &mut State, enabled: bool) -> io::Result<()> {
         if enabled {
-            if let Err(error) = self.open(&mut state).await {
+            if let Err(error) = self.open(state).await {
                 if let Err(written) = self.write(false).await {
                     crate::log::event(&format!("mcp switch not written off: {:?}", written.kind()));
                 }
                 return Err(error);
             }
             if let Err(error) = self.write(true).await {
-                Self::close(&mut state).await;
+                Self::close(state).await;
                 return Err(error);
             }
             Ok(())
         } else {
             let written = self.write(false).await;
-            Self::close(&mut state).await;
+            Self::close(state).await;
             written
         }
     }

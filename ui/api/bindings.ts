@@ -1362,6 +1362,27 @@ export type McpEnabledArgs = {
 enabled: boolean, };
 
 /**
+ * State of the MCP channel (ADR 0322): result of `get_mcp_state` and payload of
+ * `mcp_state_changed`.
+ */
+export type McpState = { 
+/**
+ * The stored switch (`mcp.json`); off without a readable file.
+ */
+enabled: boolean, 
+/**
+ * Whether the channel is open now and `ragoxide-mcp` can connect.
+ */
+open: boolean, 
+/**
+ * Kind and reason of the last failed opening, also at the start of the app
+ * (`resource_busy`: another program serves the channel; `io`: rights of the folder,
+ * path too long, writing the switch); `null` after a successful opening and after
+ * turning off.
+ */
+error: ApiError | null, };
+
+/**
  * Arguments of `update_settings`: the settings of the user interface. The library scope
  * changes only through the folder and exclusion commands, the answer level only
  * through `set_answer_level`.
@@ -1756,6 +1777,12 @@ export interface Commands {
    */
   set_mcp_enabled: { args: McpEnabledArgs; event: null; result: null };
   /**
+   * The state of the MCP channel (ADR 0322): the stored switch, whether the channel is
+   * open, and kind and reason of the last failed opening, also one at the start of the
+   * app. Changes come as `mcp_state_changed`. Shell (phase 2).
+   */
+  get_mcp_state: { args: null; event: null; result: McpState };
+  /**
    * Returns hardware and tier (ADR 0056), the base equipment (ingestion and the fast
    * level) with the files still missing and their size, every answer level with
    * whether it is offered and ready and what it still needs, the level chosen last,
@@ -1816,6 +1843,7 @@ export const COMMAND_NAMES = [
   "update_settings",
   "set_answer_level",
   "set_mcp_enabled",
+  "get_mcp_state",
   "setup_state",
   "provide_models",
   "offline_package_levels",
@@ -1857,6 +1885,12 @@ export interface Events {
    * index failing); folder problems come as `scope_changed`. Package L.
    */
   watch_failed: ApiError;
+  /**
+   * The MCP channel changed (ADR 0322): after `set_mcp_enabled`, and at the start of
+   * the app when the switch is on, also when opening failed. Carries the same as
+   * `get_mcp_state`. Shell (phase 2).
+   */
+  mcp_state_changed: McpState;
 }
 
 export const EVENT_NAMES = [
@@ -1866,4 +1900,5 @@ export const EVENT_NAMES = [
   "model_progress",
   "settings_changed",
   "watch_failed",
+  "mcp_state_changed",
 ] as const;
