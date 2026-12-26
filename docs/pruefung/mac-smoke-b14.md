@@ -109,3 +109,46 @@ Beobachtung zu a): „Architektur“ bleibt PASS, weil es nur die vorhandenen Da
 ## Aufgeräumt
 
 Eigene VM-Klone: keine übrig (`tart list`: nur `ragoxide-base` und OCI-Cache). Eigener Arbeitsordner von `prepare-host.sh` in `$TMPDIR` gelöscht, DMG-Kopien und manipulierte Bundles im Scratch gelöscht. Protokolle meiner Läufe liegen im Scratch-Ordner der Sitzung (`pruef-b14/out-offline`, `out-net`, `out-n2`, `out-term`, `host-a`/`-b`/`-c`).
+
+---
+
+# Zweiter Durchgang
+
+- Datum: 2026-12-26
+- Gegenstand: Nacharbeit 8e6126d (`git diff 8f252b1..8e6126d`: `prepare-host.sh`, `smoke-macos.sh`, `run-in-tart.sh`, neu `test-prepare-host.sh`, `README.md`, `app/BERICHT.md`, `.github/workflows/ci.yml`)
+- Prüfer: unabhängig nach ADR 0011, hat nichts gebaut und nichts korrigiert
+- DMG: unverändert `target/macos-bundle/RagOxide_0.1.0_aarch64.dmg` (SHA-256 `a04771b9…f1c72e`), nicht neu gebaut
+- CI-Lauf 51924228786 auf 8e6126d: grün im 3. Versuch, der neue Schritt `test-prepare-host.sh` war in allen Versuchen grün (Job „llama-server for macOS“, 7× ok)
+
+## Gesamturteil
+
+**PASS.** Der FAIL aus Prüfpunkt 4 ist behoben: `prepare-host.sh` lässt nach Erfolg und nach Fehler nichts mehr in `$TMPDIR`. Der neue Test erkennt den alten Fehler (Gegenprobe rot). Die Hinweise 3, 4 und 5 sind umgesetzt, und die neuen Zweige sind echt: Die Gegenprobe in der VM ergibt FAIL. Der Lauf ohne Netz in der VM hat keine Regression gezeigt (27 PASS, 0 FAIL). Die beiden roten CI-Versuche betreffen den Branch nicht.
+
+## Je Prüfpunkt
+
+| Prüfpunkt | Ergebnis | Nachweis / Reproduktion |
+|---|---|---|
+| 1a Aufräumen fehlertolerant | PASS | Das Aufräumen beim Beenden ist jetzt eine Funktion `cleanup` mit `setopt local_options no_err_exit`, `hdiutil detach … \|\| true` je Einhängepunkt und danach immer `rm -rf`, in `prepare-host.sh` und `smoke-macos.sh`. `run-in-tart.sh` hat zusätzlich `no_err_exit`. `zsh -n` ist sauber für alle fünf Skripte (`app/smoke/macos/*.sh`, `app/scripts/check-lifecycle-macos.sh`). |
+| 1b Test `test-prepare-host.sh` echt | PASS | Lokal 7× ok, Exit 0, 18 s. Gegenprobe: `prepare-host.sh` auf den Stand von 8f252b1 gesetzt (alter Einzeiler als Trap), danach ist der Test **rot**: 2 FAIL („TMPDIR nach dem Lauf leer“, „TMPDIR nach dem Fehler leer“), Exit 1. Danach mit `git checkout` zurückgesetzt, Worktree sauber. Der Fehlerfall des Tests (`--models` fehlt) bricht erst ab, wenn `work/stage` schon existiert und `mnt` ausgehängt ist. Das ist genau die Lage aus Durchgang 1. |
+| 1c Nichts in `$TMPDIR` nach echten Läufen | PASS | Echter Lauf von `prepare-host.sh` (DMG 0.1.0, `--release-assets`, `--models`, 13 Modelldateien), zwei VM-Läufe und der Test: `ls $TMPDIR \| grep ragoxide` ist vorher und nachher gleich, kein Image eingehängt (`hdiutil info`). |
+| 2a „Erster Start blockiert“ unterscheidet | PASS | VM-Lauf normal: PASS „Prozess 937 wartet vor dem Start (aus App Translocation)“. Gegenprobe in der VM mit einem DMG, dessen App kein `Contents/MacOS/ragoxide` hat: **FAIL** „kein Start und kein wartender Prozess: die App startet nicht, nicht von Gatekeeper gehalten“. |
+| 2b „Gegenstück: Start ohne Kennzeichen“ | PASS | Normal: PASS „dieselbe App startet ohne Quarantäne“. Gegenprobe: **FAIL** „startet auch ohne Quarantäne nicht“. Die Zeile entsteht nur mit `--clear-quarantine` (`run-in-tart.sh` setzt das ohne Person). |
+| 2c Eigene Protokollzeilen | PASS | Im Protokoll der VM stehen 6 Zeilen „Bildschirmfoto <name>“ mit MANUELL. „Einrichtung im Netzmitschnitt“ NICHT TESTBAR steht statisch in `step_net` (Netzlauf nicht wiederholt). Hinweis 5 ist umgesetzt: Das FAIL „Signatur“ der Gegenprobe nennt „code object is not signed at all“. |
+| 2d Lokaler Probelauf nur eigene Kopie | PASS (statisch); Lauf auf dem Rechner nicht ausgeführt | Mit `--home` bricht das Skript ab, wenn ein Prozess `*/RagOxide.app/Contents/MacOS/ragoxide` läuft. `terminate` beendet nur die PID von `pid_of` (`runningApplicationWithProcessIdentifier`). `pid_of`, `kill_held`, „Umgebung leer“ und „Kein Prozess“ erfassen mit `--home` nur `^$app/Contents/`. Ohne `--home` (VM) gilt das alte Muster samt App Translocation. Einschränkung: `$app` geht ohne Escaping als regulärer Ausdruck an `pgrep`. Pfade mit `+`, `(` oder `[` passen dann nicht (Hinweis, kein FAIL). |
+| 3 Keine Regression (Kriterien aus Durchgang 1) | PASS | VM-Lauf `run-in-tart.sh --network off -- --simulate-quarantine`: **27 PASS, 0 FAIL, 14 MANUELL, 3 NICHT TESTBAR**, Exit 0, 6:38 min. Gegenüber Durchgang 1 (26/0/8/3) kommen dazu: „Gegenstück“ als PASS und 6 Bildschirmfotos als MANUELL. Netz abgeschaltet, Signatur, Gatekeeper, Start, Programme, Neustart, Aktualisieren 0.1.0 → 0.1.1, DatabaseNewer mit unveränderter Datenbank und Entfernen sind alle PASS wie zuvor. Das zweite `open` nach 15 s (`start_ready`) ändert die Grenze von 60 s nicht. Ein echter Fehlstart bleibt FAIL (Gegenprobe 2b). |
+| 4 CI-Flake `library.spec.ts:34` | eingeordnet, nicht vom Branch verursacht | Der Branch ändert nichts unter `ui/`. Rot war nur der Job „macOS rust and ui“, die E2E im Linux-Job „ui lint, typecheck, test, build, e2e“ waren in allen drei Versuchen grün. Zwei verschiedene Fehlerbilder: Versuch 1 in `[webkit]`, Zeitüberschreitung (30 s) beim Klick auf „Wieder aufnehmen“ (Zeile 78). Versuch 2 in `[chromium]`, `net::ERR_NETWORK_CHANGED` beim Laden der Vite-Module (`/chat/*.svelte`) in `open()` (Zeile 20/38): Die Konsolenprüfung schlägt an, die Überschrift wird nicht gefunden. Versuch 3 grün (378 passed). Playwright hat kein `retries`. Ähnlicher Einzelfall auf main: `chat.spec.ts:1252` KC78 im macOS-Job (Lauf 51910112568). |
+| 5 VM-Lauf ohne Netz, Aufräumen | PASS | Zwei VM-Läufe (normal und Gegenprobe), beide mit `--net-host`. Klone danach gelöscht (`tart list`: nur `ragoxide-base` und OCI-Cache, alles `stopped`), kein `tart run` mehr. Auf dem Host läuft kein `nc`, kein `kb-parse-worker`, kein `ragoxide`, kein Skript von mir. Die Gegenprobe lief nur in der VM: Das manipulierte DMG habe ich auf dem Host nur gebaut und nie gestartet. |
+
+## Vorschlag für docs/todo.md (nicht committet)
+
+- E2E auf dem macOS-Runner wackeln: `ui/library/e2e/library.spec.ts:34` (L04 …) war rot in Lauf 51924228786. Versuch 1 `[webkit]`: Klick auf „Wieder aufnehmen“ läuft in die Zeitüberschreitung. Versuch 2 `[chromium]`: `ERR_NETWORK_CHANGED` von Vite in `open()`. Dazu `chat.spec.ts:1252` KC78 in Lauf 51910112568. Auf Linux grün. Zu prüfen: Vite vor den Tests aufwärmen oder `vite preview` statt Dev-Server, `retries: 1` nur in CI auf macOS, `ERR_NETWORK_CHANGED` in `checks.ts` gezielt behandeln.
+
+## Nicht geprüft
+
+- Netzlauf (`--network on`) nicht wiederholt: Die Zeile „Einrichtung im Netzmitschnitt“ ist nur statisch geprüft, der Leerlauf ist nicht betroffen.
+- Lokaler Probelauf (`--apps`/`--home`) auf dem Rechner nicht ausgeführt: Der Abbruch bei laufender RagOxide und das Beenden per PID sind nur statisch geprüft, um eine echte RagOxide auf dem Rechner nicht zu berühren.
+- Lauf mit Person und Fenster, macOS 14, Standardbenutzer: wie in Durchgang 1.
+
+## Aufgeräumt
+
+Eigene VM-Klone: keine übrig, VM gestoppt. Eigene Freigaben und DMGs im Scratch-Ordner gelöscht (abgeleitete DMGs, Modellkopien, DMG der Gegenprobe). Die Protokolle liegen im Scratch-Ordner der Sitzung (`pr2-b14/out-offline`, `pr2-b14/out-gp`, CI-Logs `pr2-b14/mac-a{1,2,3}.log`). Fremde Reste in `$TMPDIR` nur gemeldet, nicht gelöscht: `ragoxide-d51-models`, `com.apple.WebKit.{GPU,Networking,WebContent}+dev.kerker.ragoxide`, `com.apple.WebKit.*+ragoxide-5a98e9919de54267`, `dev.kerker.ragoxide`. Die `ragoxide-prepare.*` aus Durchgang 1 sind weg.
