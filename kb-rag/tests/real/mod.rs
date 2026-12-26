@@ -33,9 +33,9 @@ use kb_core::{
 use kb_llm::{GeneratorConfig, LlamaGenerator};
 use kb_models::{OnnxEmbedder, OnnxReranker};
 
-/// Folder the archive of `llama-server` for this platform is unpacked into: the runtime
-/// that [`kb_llm::server_runtime_for_target`] picks from `models.toml` (F-I12,
-/// F-I12-mac; ADR 0304).
+/// Folder with `llama-server` of the runtime that [`kb_llm::server_runtime_for_target`]
+/// picks from `models.toml`: on Windows the unpacked release archive, on macOS the out
+/// folder of `app/bundle/build-llama-server.sh` (F-I12, F-I12-mac; ADR 0304, 0315).
 pub const SERVER_VAR: &str = "RAGOXIDE_TEST_LLAMA_SERVER_DIR";
 /// Model folder in the layout `<id>/<path>`.
 pub const MODELS_VAR: &str = "RAGOXIDE_TEST_APP_MODELS_DIR";
@@ -118,8 +118,8 @@ impl RealEnv {
         Ok(())
     }
 
-    /// Path of the program `llama-server` of this platform's runtime in the unpacked
-    /// archive (`llama-server.exe` on Windows, `llama-b12359/llama-server` on macOS).
+    /// Path of the program `llama-server` of this platform's runtime in the server folder
+    /// (`llama-server.exe` on Windows, `llama-server` of the own build on macOS).
     pub fn server(&self) -> PathBuf {
         server_program(&self.manifest, &self.server_dir).expect("checked in verify")
     }
