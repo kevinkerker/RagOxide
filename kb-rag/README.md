@@ -164,9 +164,9 @@ Der Vergleichstest `tests/mock_comparison.rs` prüft die neun Abläufe aus I42 F
 - **In der CI:** nur die Mocks aus `kb-core` mit `Gate`, `GatedEmbedder` und `GatedGenerator` und eigene Testdoubles in `tests/common/mod.rs`. `ScriptedGenerator` bietet: Tokenzahl je Text, Kontextgrenze mit `Err(InvalidInput)` wie F, Zählen gleichzeitiger Aufrufe, wählbaren Fortschritt beim Lesen, Echo oder festen Text beim Umformulieren, Fehler an jeder Stelle und einen Strom, der hängt und den Abbruch übergeht. Dazu kommen ein aufzeichnender, ein hängender und ein scheiternder Index, ein scheiternder Embedder und Reranker mit falscher Zahl, ungültigen Scores, Fehler oder Hängen.
 - **Mit echten Modellen** (nur lokal, nie in der CI): `kb-models` und `kb-llm` stehen nur unter `[dev-dependencies]`. Die Tests in `tests/real_models.rs` und das Messprogramm `examples/measure.rs` lesen zwei Variablen:
   - `RAGOXIDE_TEST_APP_MODELS_DIR`: Aufbau `<id>/<path>` mit `embeddinggemma-2`, `bge-reranker-v2-m3`, `gemma-4-e2b` samt Drafter. Wahlweise kommen `gte-multilingual-reranker-base`, `gemma-4-e4b` und `gemma-4-12b` dazu.
-  - `RAGOXIDE_TEST_LLAMA_SERVER_DIR`: der Ordner, in den das Archiv von `llama-server` für die Plattform entpackt ist (F-I12-mac). Welches das ist, wählt `kb_llm::server_runtime_for_target` aus `models.toml` (ADR 0304): unter macOS (Apple Silicon) `llama-b12359-bin-macos-arm64.tar.gz` mit Metal, der Server liegt dann in `llama-b12359/llama-server` (ohne `.exe`); unter Windows `llama-b12359-bin-win-cpu-x64.zip` mit `llama-server.exe`.
+  - `RAGOXIDE_TEST_LLAMA_SERVER_DIR`: der Ordner mit `llama-server` für die Plattform (F-I12-mac). Welcher Eintrag gilt, wählt `kb_llm::server_runtime_for_target` aus `models.toml` (ADR 0304): unter macOS (Apple Silicon) der eigene Bau mit Metal und ohne Weboberfläche (ADR 0315), also der Ausgabeordner von `app/bundle/build-llama-server.sh <Ordner>` mit `llama-server` (ohne `.exe`) direkt darin; unter Windows der Ordner, in den `llama-b12359-bin-win-cpu-x64.zip` entpackt ist, mit `llama-server.exe`.
 
-  Vor der Nutzung prüfen sie die SHA-256 der Dateien, die `models.toml` im Archiv der Plattform führt, und der Modelle (`shasum` unter macOS, `certutil` unter Windows) und scheitern bei einer falschen Datei mit ihrem Pfad und dem Hinweis, welches Archiv die Variable nennen muss. Fehlt eine Variable, melden sie „übersprungen“ mit ihrem Namen und bestehen. Fehlt ein wahlweises Modell, fällt nur dessen Teil weg.
+  Vor der Nutzung prüfen sie den Server (Windows: SHA-256 der Dateien, die `models.toml` im Archiv führt; macOS: `llama-server` vorhanden und `--version` nennt Build und Commit aus `models.toml`, der eigene Bau hat keine Prüfsumme) und die SHA-256 der Modelle (`shasum` unter macOS, `certutil` unter Windows) und scheitern bei einer falschen oder fehlenden Datei mit ihrem Pfad und dem Hinweis, welchen Ordner die Variable nennen muss. Fehlt eine Variable, melden sie „übersprungen“ mit ihrem Namen und bestehen. Fehlt ein wahlweises Modell, fällt nur dessen Teil weg.
 
   Außerhalb von Windows läuft der Server wie in der App unter dem Wächter `kb-llm-watchdog` (ADR 0303). Testhilfe und Messprogramm suchen ihn neben sich im Build-Ordner (`target/debug` bzw. `target/release`); fehlt er, scheitern sie mit dem Befehl, der ihn baut. `cargo test --workspace` baut ihn mit.
 
@@ -176,7 +176,8 @@ macOS (zsh), Messort nach ADR 0300 (MacBook Pro M6, 32 GB):
 
 ```text
 export RAGOXIDE_TEST_APP_MODELS_DIR=<Ordner>/app-models
-export RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>/llama-mac     # darin llama-b12359/llama-server
+app/bundle/build-llama-server.sh <Ordner>/llama-mac          # eigener Bau, ADR 0315
+export RAGOXIDE_TEST_LLAMA_SERVER_DIR=<Ordner>/llama-mac     # darin direkt llama-server
 cargo test -p kb-rag                                          # CI-Teil
 cargo build -p kb-llm --bin kb-llm-watchdog
 cargo test -p kb-rag --test real_models -- --nocapture
