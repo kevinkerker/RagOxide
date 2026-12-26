@@ -90,6 +90,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: syntax of the macOS test scripts (smoke test B14, lifecycle B13)
+        run: for f in app/smoke/macos/*.sh app/scripts/*.sh; do zsh -n "$f" || exit 1; done
+
       - uses: actions/cache@v4
         with:
           path: target/llama-server-build
