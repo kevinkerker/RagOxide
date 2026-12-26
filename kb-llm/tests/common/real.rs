@@ -14,8 +14,9 @@ use kb_core::{
     AnswerLevel, GenerationRequest, Generator, HardwareTier, Message, ModelManifest, Role,
 };
 
-/// Folder the archive of `llama-server` for this platform is unpacked into (the runtime
-/// of [`kb_llm::server_runtime_for_target`]; F-F12, F-F12-mac).
+/// Folder with `llama-server` of the runtime of [`kb_llm::server_runtime_for_target`]: on
+/// Windows the unpacked release archive, on macOS the out folder of
+/// `app/bundle/build-llama-server.sh` (F-F12, F-F12-mac; ADR 0315).
 pub const SERVER_VAR: &str = "RAGOXIDE_TEST_LLAMA_SERVER_DIR";
 /// Model folder in the layout `<id>/<path>`.
 pub const MODELS_VAR: &str = "RAGOXIDE_TEST_APP_MODELS_DIR";
@@ -49,7 +50,7 @@ impl RealEnv {
         }
     }
 
-    /// The program `llama-server` of the platform's runtime in the unpacked archive.
+    /// The program `llama-server` of the platform's runtime in the server folder.
     pub fn server(&self) -> PathBuf {
         let manifest = repo_manifest();
         let runtime = kb_llm::server_runtime_for_target(&manifest).expect("a runtime");
