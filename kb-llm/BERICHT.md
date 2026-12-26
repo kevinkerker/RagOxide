@@ -274,3 +274,5 @@ Beim Bau am 2026-11-23 lief parallel ein Bau mit Tests von `kb-core` (eigener Wo
 ## Messung B17 auf dem M6 (2026-12-26)
 
 F38-mac gemessen, Protokoll: `docs/pruefung/messung-b17-m6.md`. Alle Schichten auf der GPU (36/36, 43/43, 49/49, Drafter je 5/5). Erzeugung bei 881 Token 127,7 / 80,0 / 32,6 Token/s, erster Text bei 3.313 Token 0,44 / 1,23 / 6,19 s, Laden mit Drafter 0,68 / 0,80 / 0,99 s, resident am Ende 3,60 / 5,62 / 9,67 GB, Metal-Zuwachs 1,77 / 3,47 / 8,42 GB (Schnell / Ausgewogen / Gründlich). Nacharbeit: `gpu_log` in `examples/measure.rs` erkennt den Start des eigenen Baus nicht (wartet auf „server is listening“, `b12359` meldet „listening on“) und bekommt ohne `-lv 4` keine Zeilen „offloaded“; der Wert kam deshalb aus einem eigenen Start mit `-lv 4` (Protokoll, Hinweis M1).
+
+Nacharbeit B17 (2026-12-26): `gpu_log` setzt `-lv 4` und erkennt „listening on“ und „server is listening“ (M1); die Nachmessung der Stufe Schnell meldet „Alle Schichten auf der GPU (Log): ja“ aus dem Programm selbst, erster Text bei 881 Token 0,17 s (der frühere Wert 0,72 s war ein Ausreißer), 137,4 Token/s.

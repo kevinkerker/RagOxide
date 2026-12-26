@@ -1106,4 +1106,8 @@ O08 (Zeit), O15 (zwei Prozesse), O16 bis O18 mit echten Prozessen, O19, O20, O48
 
 ## Messung B17 auf dem M6 (2026-12-26)
 
-Protokoll: `docs/pruefung/messung-b17-m6.md`. O19-mac Punkt (a): App 192 MB, WebKit 54 MB, zusammen 246 MB (`phys_footprint`). O20-mac: Fenster warm im Median 242 ms nach `open` (erster Start nach dem Bau 1.721 ms), bereit (leer) 395 ms, Beenden 160 ms; `.app` 305,8 MB, `ragoxide` 239,1 MB, `kb-parse-worker` 44,7 MB, `llama-server/` 20,2 MB, DMG 114,7 MB. NICHT MESSBAR: O19 (b) bis (f), O20 mit 1.000 Dokumenten und Laden der Hüllen, O48-mac. Die schnelle Stufe ist mit dem echten `models.toml` erst nach `models-1` bereit (Parser-Modelle ohne Prüfsumme gelten als fehlend), und MCP ist erst nach `paket-o-mcp` in der App.
+Protokoll: `docs/pruefung/messung-b17-m6.md` (mit Nacharbeit nach dem Merge von `models-1` und MCP; Suche und Frage über `ragoxide-mcp`, App mit eigenem `HOME`).
+- O19-mac, App + WebKit (`phys_footprint`): (a) 253 MB, (b) 274 MB, (c) 2.236 MB, (d) 2.269 MB (+ `llama-server` 308 MB), (e) 769 MB, (f) 874 MB. **Leerlauf an (f) 374 MB über 500 MB**, weil `ragoxide` nach dem Entladen rund 600 MB mehr behält als vor dem ersten Laden.
+- O20-mac: Fenster warm im Median 242 ms (leer) bzw. 264 ms (1.019 Dokumente), bereit 395 bzw. 571 ms, Beenden 160 bzw. 132 ms; erster Start nach dem Bau 1.666 ms; erstes Laden der Hüllen rund 0,7 s, erneutes Laden rund 4,4 s. Größen: `.app` 305,8 MB, `ragoxide` 239,1 MB, `kb-parse-worker` 44,7 MB, `llama-server/` 20,2 MB, DMG 114,7 MB (erster Bau).
+- O48-mac: nach dem Entladen 583 bis 838 MB statt 193 MB; Suche bis zur Quellenliste warm 1,47 s, erste nach dem Entladen 20,5 s (Median).
+- **Befund B1:** Nach dem ersten Entladen bleibt auch die warme Suche bei 12 bis 16 s, statt wie vorher bei 1,5 s. Die Ursache ist nicht untersucht (F-O19, F-O16 (3)). Bis zur Klärung verfehlt die App nach jedem Entladen 10 s bis zur Quellenliste (ADR 0078).

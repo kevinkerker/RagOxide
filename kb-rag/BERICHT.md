@@ -5,7 +5,7 @@ Stand 2026-12-22. Gebaut auf dem Branch `paket-i-kb-rag` (Basis `main` bei `a615
 ## Stand
 
 - **Fertig:** Bibliothek, CI-Tests, Gegenproben, README, dieser Bericht, Teil mit echten Modellen geschrieben (kompiliert, meldet ohne Variablen „übersprungen“).
-- **Offen, nur mit echten Modellen auf dem Messgerät (MacBook Pro M6, ADR 0300; gesammelt in B17):** I22, der echte Teil von I39, I43 bis I45 und der Lauf von I48 mit den Variablen aus F-I12. Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
+- **Offen, nur mit echten Modellen auf dem Messgerät (MacBook Pro M6, ADR 0300; gesammelt in B17):** I22, der echte Teil von I39, I43 und der Lauf von I48 mit den Variablen aus F-I12 (I44 und I45 sind seit B17 gemessen, siehe Tabelle). Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
 - **Offen, außerhalb des Baus:** die unabhängige Prüfung (ADR 0011).
 
 ## Nacharbeit Mac (B11, 2026-12-23)
@@ -134,8 +134,8 @@ Workspace-Prüfungen und CI: siehe „Prüfläufe“.
 | I41 | erfüllt | `errors::every_done_is_stored_as_one_turn` (alle vier Ankerarten, Folgefrage als Fall B, `ask_again` als Fall A, ohne Chat nichts), `no_sources_cancelled_and_failed_turns_are_stored_too`; `sources::a_fallback_turn_is_saved_as_complete`. |
 | I42 | erfüllt | `tests/mock_comparison.rs`, Abläufe 1 bis 9, jedes genannte Feld gleich. Abweichungen in nicht genannten Feldern im README. |
 | I43 | offen | Echte Modelle; `real_models::i43_…` geschrieben, nicht gelaufen. |
-| I44 | offen | Echte Modelle; Messprogramm `examples/measure.rs` geschrieben, nicht gelaufen; keine Werte im README. |
-| I45 | offen | Wie I44; der Vergleich mit 4,96 s (ADR 0183), 6,2 bis 6,8 s (`kb-models/BERICHT.md`) und `kb-llm/BERICHT.md` steht aus. |
+| I44 | gemessen (B17, M6, 2026-12-26) | `examples/measure.rs` auf dem M6 mit Metal, Protokoll `docs/pruefung/messung-b17-m6.md`: rel unter `Sources` mit 20 Kandidaten 86,5 % (bge) und 92,3 % (gte), ohne Reranker 71,2 %; Zitate auf einer rel-Passage 85,2 %, Antworten mit Zitat 90,4 %. Vorschläge `min_relevance` 0,00 (bge) und 0,40 (gte), `min_similarity` 0,65. |
+| I45 | gemessen (I45-mac, B17, M6, 2026-12-26) | Protokoll `docs/pruefung/messung-b17-m6.md`. Acht volle Quellen, Stufe Schnell, 8 Threads: bis `Sources` 3,18 s mit bge und 20 Kandidaten (Reranking 3,19 s), erstes `Delta` 3,72 s, `Done` 3,97 s; mit gte 1,46 / 2,00 / 2,28 s; 8 Zählaufrufe, zusammen 0,02 s. Vergleich: Reranking 36 % unter 4,96 s (ADR 0183) und deutlich unter 6,2 bis 6,8 s unter Last (`kb-models/BERICHT.md`), Ursache schnellerer Prozessor ohne Fremdlast. Zum Antwortmodell (`kb-llm/BERICHT.md`, F38 unter Windows mit CPU: erster Text bei 3.313 Token 7,98 s mit E2B): hier 0,54 s von `Sources` bis zum ersten `Delta`, passend zu F38-mac (0,44 s bei 3.313 Token mit Metal); Ursache Metal statt CPU (ADR 0301). Zielwerte auf dem M6 (10 s, 60 s) erfüllt. |
 | I46 | erfüllt | Ohne Variablen laufen alle Kriterien außer den echten Teilen; Prüfsummen gegen `models.toml` vor der Nutzung, sichtbares „übersprungen“ mit Namen der Variable. |
 | I47 | erfüllt | Gegenproben unten. |
 | I48 | erfüllt bis auf den Lauf mit Variablen | Alle Läufe aus „Prüfläufe“ sauber, CI auf `windows-latest` grün. Offen: `cargo test -p kb-rag` mit den Variablen aus F-I12 auf dem M6 (B17). |

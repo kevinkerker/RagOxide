@@ -1,6 +1,6 @@
 # Messprotokoll B17 auf dem Referenzgerät (MacBook Pro M6)
 
-- **Datum:** 2026-12-26, 11:11 bis 12:06
+- **Datum:** 2026-12-26, erster Durchgang 11:11 bis 12:06, Nacharbeit (zweiter Durchgang) 14:35 bis 16:55
 - **Auftrag:** Schritt B17 aus `docs/mac-release-plan.md`, Abschnitt „Messungen auf dem Referenzgerät“, nach ADR 0320. Kriterien: F38-mac, I45-mac, C28-mac (mit C30), F-A3-mac, J04-mac, O19-mac, O20-mac, O48-mac. Messanleitung: `analyse/messanleitung-b17-m6.md` (Projekt-Memory).
 - **Stand:** Branch `mac-messung-b17`, Basis `main` bei `1293101`, dazu Commit `c912ac5` (nur Meldungstexte). Release-Bau der Messprogramme mit `--locked`, App-Bundle mit `app/bundle/build-macos.sh` (DMG 114.662.620 Byte).
 - **Gerät:** MacBook Pro M6 (`Mac18,1`, 12 Kerne: 2 Super, 4 Performance, 6 Efficiency), 32 GB, macOS 27.2.1. Netzteil an, `caffeinate -i` je Programm. `iogpu.wired_limit_mb` = 0 (Standard des Systems).
@@ -24,24 +24,32 @@ Die Werte stammen von `uptime` und `memory_pressure` direkt vor der Reihe. `pgre
 | F-A3-mac | 11:57 | 1,94 2,03 2,89 | 79 % | 134 s | 6,83 3,76 3,44 |
 | J04-mac | 11:56 | 1,47 1,99 2,92 | 79 % | 2 s | 1,68 2,02 2,92 |
 | O19/O20-mac | 12:04 | 1,53 2,29 2,83 | 72 % | 65 s | 1,65 2,17 2,74 |
+| Nacharbeit: F38 Schnell | 14:35 | 1,19 3,66 4,96 | 80 % | rund 60 s | 1,20 3,38 4,80 |
+| Nacharbeit: erster App-Start (a) | 14:36 | 1,20 3,38 4,80 | 80 % | 7 s | – |
+| Nacharbeit: Einlesen Korpus | 14:36 | 1,18 3,34 4,78 | 80 % | 3.153 s | 3,34 5,43 6,87 |
+| Nacharbeit: O19 (b) bis (f) | 15:34 | 3,34 5,43 6,87 | 79 % | 13 min | 1,27 1,89 3,89 |
+| Nacharbeit: O48 | 15:47 | 1,27 1,89 3,89 | 77 % | 60 min | – |
+| Nacharbeit: O20 mit 1.000 Dokumenten | 16:47 | 1,19 1,49 1,66 | 78 % | 7 min | – |
 
-Die Programme messen die CPU-Fremdlast jeweils selbst: F38 vor den Stufen 8 bis 13 %, C30 5 bis 13 %, C28 6 %, J04 19 %. Die 15-Minuten-Last vor F38 (10,8) stammt noch vom Spiel. Die Kurzzeitlast lag unter 4, die Stichproben während der Anfragen bei 8 bis 13 %. Auffällig hohe Werte gab es keine, wiederholt wurde deshalb nichts. Die Load nach I45 und F-A3 (5,5 bzw. 6,8) kommt von den eigenen Läufen (8 Threads).
+Die Programme messen die CPU-Fremdlast jeweils selbst: F38 vor den Stufen 8 bis 13 %, C30 5 bis 13 %, C28 6 %, J04 19 %. Die 15-Minuten-Last vor F38 (10,8) stammt noch vom Spiel. Die Kurzzeitlast lag unter 4, die Stichproben während der Anfragen bei 8 bis 13 %. Auffällig hohe Werte gab es im ersten Durchgang keine. In der Nacharbeit wartete das Skript ab rund 12:30 bis 14:35, bis die 1-Minuten-Last unter 4 lag (D51- und B14-Prüfungen liefen). Vor O19 (b) bis (f) lag die 15-Minuten-Last noch bei 6,9 (Nachwirkung von Einlesen und anderen Läufen), die 1-Minuten-Last bei 3,3. Die Load nach I45 und F-A3 (5,5 bzw. 6,8) kommt von den eigenen Läufen (8 Threads).
 
 ## Ergebnisse je Kriterium
 
 | Kriterium | Messwert (Kurzfassung) | Zielwert | Urteil laut Bauer |
 |---|---|---|---|
-| F38-mac | alle Größen je Stufe gemessen (Tabelle unten), alle Schichten auf der GPU (36/36, 43/43, 49/49, Drafter je 5/5) | Messkriterium | erfüllt; Hinweis M1 zum Messprogramm |
+| F38-mac | alle Größen je Stufe gemessen (Tabelle unten), alle Schichten auf der GPU (36/36, 43/43, 49/49, Drafter je 5/5); Nachmessung Schnell: erster Text bei 881 Token 0,17 s (der Wert 0,72 s war ein Ausreißer), Urteil „ja“ aus dem Programm selbst | Messkriterium | erfüllt |
 | I45-mac | bis `Sources` 3,18 s (bge, 20 Kandidaten), erstes Wort 3,72 s, `Done` 3,97 s | 10 s / 60 s (ADR 0078, 0083) | erfüllt |
 | C28-mac | `embed_query` während `embed_documents` höchstens 128 ms bei 6 % Fremdlast; `rerank` 20 allein 2,49 s, während `embed_documents` 3,04 s | 0,5 s (ADR 0186) | erfüllt |
 | F-A3-mac | 0,18 bis 0,70 s je Seite bei PDFs mit Text, 2,6 s je Bildseite, Spitze des Workers bis 3,9 GB RSS, Abbruch 0,03 bis 0,04 s | keine Zielwerte | erfüllt (gemessen); Hinweis M2 |
 | J04-mac | längster Abstand der Ticks 19,0 ms, Fremdlast 19 %, Test-Profil | 50 ms bis 50 % Last (ADR 0293) | erfüllt |
-| O19-mac | Punkt (a) gemessen: App 192 MB, WebKit 54 MB, Summe 246 MB; Punkte (b) bis (f) nicht messbar | 500 MB an Punkt (f) | teilweise; (b) bis (f) NICHT MESSBAR |
-| O20-mac | Fenster warm im Median 242 ms nach `open`, bereit (leer) 395 ms, Beenden 160 ms, Größen gemessen; mit 1.000 Dokumenten, erstes Laden und erneutes Laden der Hüllen nicht messbar | Messkriterium (O08: 2 s) | teilweise; Rest NICHT MESSBAR |
-| O48-mac | – | Messkriterium | NICHT MESSBAR |
-| Summe und 16 GB (M8, ADR 0309) | Schnell 6,4 GB, Ausgewogen 8,4 GB, Gründlich 12,4 GB (Rechnung unten) | Stufen, 16 GB | gerechnet; Gründlich auf 16 GB knapp |
+| O19-mac | App + WebKit: (a) 253 MB, (b) 274 MB, (c) 2.236 MB, (d) 2.269 MB (+ `llama-server` 308 MB), (e) 769 MB, (f) 874 MB | 500 MB an Punkt (f) | gemessen; **Leerlauf 874 MB, 374 MB über 500 MB** |
+| O20-mac | Fenster warm im Median 242 ms (leer) bzw. 264 ms (1.019 Dokumente), bereit 395 ms bzw. 571 ms, Beenden 160 ms bzw. 132 ms; erstes Laden der Hüllen rund 0,7 s, erneutes Laden rund 4,3 s; Größen gemessen | Messkriterium (O08: 2 s) | gemessen |
+| O48-mac | Speicher nach dem Entladen 583 bis 838 MB statt 193 MB vor dem ersten Laden; Suche warm 1,47 s, erste nach dem Entladen 20,5 s (Median), **danach bleibt auch die warme Suche bei 16,2 s** | Messkriterium | gemessen; **Befund B1** |
+| Summe und 16 GB (M8, ADR 0309) | Schnell 6,6 GB, Ausgewogen 8,6 GB, Gründlich 12,7 GB (Rechnung unten); mit dem Parser-Worker beim Einlesen bis 3,9 GB mehr | Stufen, 16 GB | gerechnet; Gründlich auf 16 GB knapp |
 
-**NICHT MESSBAR (O19 (b) bis (f), O20 teilweise, O48).** Grund: Mit dem echten `models.toml` ist die schnelle Stufe erst nach dem Release `models-1` bereit. Dateien, deren Prüfsumme OPEN ist (die Parser-Modelle), gelten als fehlend (`kb-hub/src/lib.rs:305-309`, ADR 0162). Damit bleiben Fragen und Einlesen mit Modellen in der gebauten App gesperrt. Suche und Frage ließen sich außerdem nur über die Oberfläche auslösen: MCP ist erst nach dem Merge von `paket-o-mcp` in der App. Ein Testmanifest kam nach Festlegung des Projektmanagers nicht in Frage.
+**Erster Durchgang:** O19 (b) bis (f), Teile von O20 und O48 waren NICHT MESSBAR (schnelle Stufe erst nach `models-1`, MCP erst nach `paket-o-mcp`). Seit dem Merge von `main` (Release `models-1`, MCP in der App) sind sie in der Nacharbeit gemessen, Abschnitt „Nacharbeit: O19-mac, O20-mac, O48-mac mit Modellen“.
+
+**Befund B1 (app, F-O19/F-O3), aus O48-mac:** Nach dem ersten Entladen von Embedder und Reranker dauert jede Suche über die App rund zehnmal so lang wie vorher, auch die warme zweite Suche (1,47 s vor dem Entladen, danach 12 bis 16 s warm und 20 bis 21 s kalt, in neun Runden gleich). Der Speicher geht nach dem Entladen nicht auf den Wert vor dem ersten Laden zurück (583 bis 838 MB statt 193 MB). Die Ursache ist nicht untersucht. Kandidaten: das Fallenlassen gibt ONNX Runtime nicht ganz frei (F-O16 (3)), oder eine neu gebaute Sitzung läuft anders als die erste. Reproduktion: Abschnitt O48 unten, Skript und Rohdaten unter `~/ragoxide-mess/b17-roh-2/`. Bis zur Klärung verfehlt die App nach jedem Entladen den Zielwert von 10 s bis zur Quellenliste (ADR 0078) deutlich.
 
 ## F38-mac: Antwortmodell mit Metal
 
@@ -77,11 +85,29 @@ Wechsel der Stufe (Server beenden, neuen starten bis `/health` 200, mit Drafter)
   - Nachlauf nach Abbruch beim Lesen: 12B 3,0 s statt 119 s.
   - Laden 3- bis 10-mal schneller, weil die Modelldatei gemappt wird und der Dateicache warm ist.
   - Ein Prompt-Präfix teilt der Lauf mit 3.313 Token mit dem vorherigen (wie unter Windows). Daher ist der erste Text bei E2B mit 3.313 Token schneller als mit 881.
-- **Hinweis M1 (Messprogramm):** Der Teil „Alle Schichten auf der GPU (Log)“ von `measure-llm` meldete je Stufe „unbekannt“ und „(Server nach 300 s nicht bereit oder beendet)“. Er kam sofort zurück, die Gesamtzeit enthält keine 300 s. Ursache in `gpu_log` (`kb-llm/examples/measure.rs:401-467`):
+- **Hinweis M1 (Messprogramm):** Der Teil „Alle Schichten auf der GPU (Log)“ von `measure-llm` meldete je Stufe „unbekannt“ und „(Server nach 300 s nicht bereit oder beendet)“. Er wartete je Stufe die vollen 300 s, weil die erwartete Zeile nie kam; von den 1.054 s der Reihe entfallen damit 3 × 300 s auf dieses Warten. Ursache in `gpu_log` (`kb-llm/examples/measure.rs:401-467`):
   - Der eigene Bau `b12359` meldet die Bereitschaft als „listening on http://…“, nicht als „server is listening“.
   - Bei der Standard-Ausführlichkeit schreibt er die Zeilen „offloaded N/M layers“ und „buffer size“ nicht.
   - Ersatzweise habe ich den Server je Stufe einmal mit den Argumenten aus `kb-llm/src/server.rs` (`arguments`) und `-lv 4` gestartet. Das Log ist oben ausgewertet. Er wurde per PID beendet, danach lief kein `llama-server` mehr.
-  - Für Wiederholbarkeit nach F38 sollte `gpu_log` `-lv 4` setzen und auf „listening on“ warten. Das ist eine Nacharbeit an `kb-llm`, in B17 nicht geändert. Damit ist Hinweis H1 aus `messprogramme-macos.md` eingetreten: Das Programm sagt „unbekannt“ statt „ja“, ein falsches „ja“ gab es nicht.
+  - Behoben in der Nacharbeit (Commit `bb254b1`): `gpu_log` setzt `-lv 4`, erkennt „listening on“ und „server is listening“ und urteilt ohne Bereitschaft „unbekannt (Server nicht bereit)“. Die Nachmessung der Stufe Schnell (unten) zeigt das Urteil aus dem Programm selbst. Damit ist Hinweis H1 aus `messprogramme-macos.md` eingetreten: Das Programm sagt „unbekannt“ statt „ja“, ein falsches „ja“ gab es nicht.
+
+### Nachmessung Stufe Schnell (Nacharbeit, 14:35)
+
+Aufruf: `target/release/examples/measure-llm 8 fast` mit dem behobenen `gpu_log` (Commit `bb254b1`). Fremdlast vorher 3,4 %, während 4,4 %. Rohdaten: `~/ragoxide-mess/b17-roh-2/f38-fast-2.txt`.
+
+| Messgröße | erster Durchgang | Nachmessung |
+|---|---|---|
+| Laden ohne / mit Drafter | 0,47 / 0,68 s | 0,42 / 0,64 s |
+| erster Text bei 881 Token | 0,72 s | **0,17 s** |
+| Erzeugung bei 881 Token | 127,7 Token/s | 137,4 Token/s |
+| erster Text bei 3.313 Token | 0,44 s | 0,36 s |
+| Erzeugung bei 3.313 Token | 129,5 Token/s | 134,8 Token/s |
+| Nachlauf nach Abbruch beim Lesen / Schreiben | 0,03 / 0,02 s | 0,04 / 0,02 s |
+| resident nach dem Laden / am Ende | 3,53 / 3,60 GB | 3,53 / 3,60 GB |
+| Metal-Zuwachs (`ioreg`) | +1,77 GB | +1,80 GB |
+| Alle Schichten auf der GPU (Log), Urteil des Programms | unbekannt (M1) | **ja** (36/36, Drafter 5/5) |
+
+Der Wert 0,72 s im ersten Durchgang war ein Ausreißer, wohl die erste Anfrage nach dem Laden (Metal-Pipelines); die Prüfung maß 0,18 s, die Nachmessung 0,17 s. Für das Kriterium gilt 0,17 s. Die übrigen Werte weichen um weniger als 10 % ab.
 
 ## I45-mac: Antwort über I
 
@@ -108,6 +134,7 @@ Median über 5 Fragen.
   - 4,96 s in ADR 0183 und 6,2 bis 6,8 s unter Last (`kb-models/BERICHT.md`).
   - Auf dem M6 sind es 3,19 s Reranking, das sind 36 % weniger als 4,96 s.
   - Ursache: schnellerer Prozessor (ONNX Runtime auf der CPU, 8 Threads) und keine Fremdlast.
+- **Vergleich mit dem Antwortmodell (`kb-llm/BERICHT.md`, F38 unter Windows mit CPU):** Dort kam der erste Text bei 3.313 Token Prompt nach 7,98 s (E2B), bei 881 Token nach 2,51 s. Hier vergehen von `Sources` bis zum ersten `Delta` 0,54 s (3,72 − 3,18 s) bei acht vollen Quellen, davon 0,02 s Zählen. Das passt zu F38-mac (erster Text 0,44 s bei 3.313 Token) und liegt weit über 25 % unter dem Wert unter Windows; Ursache Metal statt CPU (ADR 0301).
 - **Trefferquote und Zitate (I44, nebenbei):**
   - bge mit 20 Kandidaten: rel unter `Sources` 86,5 %, auf Platz 1 84,6 %.
   - gte mit 20 Kandidaten: 92,3 % bzw. 82,7 %.
@@ -175,7 +202,7 @@ Abbruch im Amtsblatt (60 Seiten): nach 3.000 ms Rückkehr nach 0,030 s, nach 10.
 
 - **Leere Felder bei md, html, docx und pptx:** Diese Aufrufe dauern unter 50 ms. Die Abfrage alle 50 ms erwischt den Worker dann nicht, die Spitze ist also nicht gemessen. Bei diesen Formaten ist sie klein; xlsx lag bei 418 MB.
 - **RSS statt Speicherbedarf:** Die Spitze ist RSS. Darin stecken die per `mmap` geladenen ONNX-Modelle, ein Vergleich mit `PeakWorkingSet64` unter Windows ist nur grob möglich.
-- **Hinweis M2 (Werkzeug):** `kb-parse-dump` verknüpft den Modellordner aus `RAGOXIDE_TEST_MODELS_DIR` mit `cmd /C mklink /J` (`kb-parse/src/bin/kb-parse-dump.rs:150`). Das gibt es nur unter Windows. Unter macOS scheitert jeder Aufruf mit „kb-parse-dump: No such file or directory (os error 2)“, so auch im ersten Lauf dieser Reihe (11:56, verworfen). Mit `--model-dir` auf einen selbst gebauten Ordner im Aufbau des Vertrags läuft es. Die Tests von kb-parse betrifft das nicht, sie verknüpfen außerhalb von Windows symbolisch. Nacharbeit an `kb-parse`, in B17 nicht geändert. Die Anleitung (Schritt 4) setzt die Variable voraus und muss entsprechend angepasst werden.
+- **Hinweis M2 (Werkzeug, behoben in `bb254b1`):** `kb-parse-dump` verknüpft den Modellordner aus `RAGOXIDE_TEST_MODELS_DIR` mit `cmd /C mklink /J` (`kb-parse/src/bin/kb-parse-dump.rs:150`). Das gibt es nur unter Windows. Unter macOS scheitert jeder Aufruf mit „kb-parse-dump: No such file or directory (os error 2)“, so auch im ersten Lauf dieser Reihe (11:56, verworfen). Mit `--model-dir` auf einen selbst gebauten Ordner im Aufbau des Vertrags läuft es. Die Tests von kb-parse betrifft das nicht, sie verknüpfen außerhalb von Windows symbolisch. Behoben in der Nacharbeit: außerhalb von Windows legt `kb-parse-dump` symbolische Links an und entfernt sie danach (Test `a16_the_dump_program_links_the_model_release_outside_windows` in `kb-parse/tests/office.rs`, Gegenprobe mit dem alten Code rot). Die Werte oben sind mit `--model-dir` gemessen, also unabhängig davon.
 
 ## J04-mac: MCP unter Last
 
@@ -216,7 +243,7 @@ Der Wert an Punkt (a) ist nicht der Leerlaufwert nach O19 (Punkt (f), nach Laden
 
 **Zeiten (O08, O20):**
 - Erster Start mit neuem Datenordner und neuen Daten der Web-Ansicht: Fenster nach 372 ms, bereit nach 469 ms (Protokoll „ready after 186 ms“), Beenden 127 ms.
-- Der allererste Start dieses Baus um 11:56 (frisch gebaut, Dateicache kalt) zeigte das Fenster nach 1.721 ms, bereit nach 1.870 ms. Dieser Lauf brach danach an einem Fehler im Messskript ab, die App habe ich per PID beendet.
+- Der allererste Start dieses Baus um 11:56 (frisch gebaut, Dateicache kalt) zeigte das Fenster nach 1.721 ms, bereit nach 1.870 ms; die Rohausgabe ist überschrieben. In der Nacharbeit neu gemessen mit dem neuen Bau, Rohdaten behalten: erster Start nach dem Bau 1.666 ms bis zum Fenster, 1.742 ms bis bereit (Abschnitt Nacharbeit).
 - Zehn warme Starts:
 
 | | Median | min | max |
@@ -236,7 +263,89 @@ Das Fenster erscheint in allen Läufen unter 2 s (O08).
 - `Contents/Resources/llama-server/`: 20.237.926 Byte
 - DMG: 114.662.620 Byte
 
-**NICHT MESSBAR:** O19 (b) bis (f), O20 „bereit mit 1.000 Dokumenten“, erstes Laden der Hüllen und erneutes Laden nach dem Entladen, O48-mac ganz. Grund siehe oben: schnelle Stufe erst nach `models-1`, MCP erst nach `paket-o-mcp`.
+**Erster Durchgang:** O19 (b) bis (f), O20 „bereit mit 1.000 Dokumenten“, das Laden der Hüllen und O48-mac waren hier NICHT MESSBAR; gemessen in der Nacharbeit (nächster Abschnitt).
+
+## Nacharbeit: O19-mac, O20-mac, O48-mac mit Modellen
+
+- **Bau:** App aus dem Branch nach dem Merge von `main` (`7b27a92`: Release `models-1` in `models.toml`, MCP in der App), `app/bundle/build-macos.sh`, mit `ragoxide-mcp` im Bundle.
+- **Umgebung der App:** eigenes `HOME` und `TMPDIR` unter `~/ragoxide-mess/o2`, die Daten des Benutzers blieben unberührt.
+- **Modelle:** Die Dateien der Grundausstattung und von Ausgewogen (`embeddinggemma-2`, `bge-reranker-v2-m3`, `gemma-4-e2b` mit Drafter, `gemma-4-e4b` mit Drafter, die vier Parser-Einträge) lagen als APFS-Klon (`cp -c`) unter `<Daten>/models/<id>/<path>`. Ihre Prüfsummen sind die aus `models.toml`: Die Parser-Prüfsummen von `models-1` stimmen mit der geprüften Kopie überein. Die App prüft sie selbst (`missing`), die Stufen waren bereit.
+- **Dokumente:** Die Kopie von `corpus/documents` (19 Dateien) ist als überwachter Ordner direkt in die Einstellungen der Datenbank eingetragen (`settings.watched_folders`, wie es `add_folder` speichert, ohne Ordnerdialog). Die App las sie beim nächsten Start selbst ein.
+- **MCP:** Schalter `mcp.json` `{"enabled":true}` im Datenordner.
+- **Suche und Frage:** über `ragoxide-mcp` (Werkzeuge `search` mit 8 Treffern und `ask` mit `level`). O19 und O48 nennen „eine Suche“ und „eine Frage“, nicht den Weg. Die Oberfläche war dabei offen, aber ungenutzt: Der Speicher der WebKit-Prozesse entspricht deshalb einem Fenster ohne Suchergebnisse.
+- **Speicher:** `phys_footprint` je Prozess (`footprint`); WebKit sind die drei WebKit-Prozesse, die mit dem Start der App dazukamen.
+- **Skript und Rohdaten:** `o2.py` (Scratchpad); Rohausgabe, Protokoll der App und F38-Nachmessung unter `~/ragoxide-mess/b17-roh-2/`.
+
+### Erster Start nach dem Bau (Rohdaten behalten)
+
+Neuer Datenordner, ohne Modelle, 14:36: Fenster nach 1.666 ms, bereit nach 1.742 ms ab `open` (Protokoll „ready after 187 ms“), Beenden 133 ms. Punkt (a) 5 s danach: `ragoxide` 190,4 MB, WebKit 24,3 + 33,9 + 4,7 MB, Summe 253,3 MB. Kein Worker, kein Server.
+
+### Einlesen
+
+- 19 Korpusdateien: alle `indexed`, nach 3.153 s. Das ist langsam. Die Last stieg während des Einlesens auf eine 15-Minuten-Last von 6,9 (andere Prüfläufe), die Zeit ist kein Messkriterium und nicht wiederholt.
+- 1.000 erzeugte Markdown-Dateien (Abschnitte des Grundgesetzes) dazu: alle 1.019 `indexed` nach 371 s.
+
+### O19-mac: Messpunkte
+
+| Punkt | `ragoxide` | WebKit (3 Prozesse) | `kb-parse-worker` | `llama-server` (+ Wächter) | App + WebKit | alle |
+|---|---|---|---|---|---|---|
+| (a) nach dem Start ohne Modelle | 190,4 MB | 62,9 MB | – | – | 253,3 MB | 253,3 MB |
+| (b) mit Grundausstattung nach dem Start | 189,9 MB | 84,4 MB | – | – | 274,2 MB | 274,2 MB |
+| (c) nach einer Suche (2,24 s) | 2.160,3 MB | 75,7 MB | – | – | 2.235,9 MB | 2.235,9 MB |
+| (d) nach einer Frage in Schnell (8,86 s, 2 Zitate) | 2.198,9 MB | 69,9 MB | – | 307,7 MB (+1,3 MB) | 2.268,8 MB | 2.577,7 MB |
+| (e) nach einer Frage in Ausgewogen (7,12 s, 3 Zitate) und 6 min Leerlauf | 698,8 MB | 69,9 MB | – | – | 768,7 MB | 768,7 MB |
+| (f) nach einer Suche (20,6 s) und 6 min Leerlauf | 804,2 MB | 69,9 MB | – | – | 874,1 MB | 874,1 MB |
+
+- **Arbeitsspeicher im Leerlauf ohne geladenes Antwortmodell (ADR 0007), Punkt (f):** 874 MB, also 374 MB über 500 MB.
+  - Ursache: `ragoxide` behält nach dem Entladen von Embedder und Reranker rund 600 MB mehr als vor dem ersten Laden (804 statt 190 MB).
+  - Dazu der Tokenizer des Chunkers (rund 32 MB laut F-O3) und der Index.
+  - Siehe Befund B1 und O48.
+- **Belegung mit geladenen Modellen, Punkt (c):** 2,24 GB.
+- `llama-server` hat ein `phys_footprint` von 308 MB, weil die Modelldatei gemappt ist (siehe F38-mac: resident 3,6 GB mit E2B). Nach 6 min Leerlauf war er beendet (ADR 0170).
+- Der Parser-Worker lief an keinem Messpunkt, er arbeitet nur beim Einlesen.
+
+### O48-mac: Entladen
+
+(1) Freigabe, Speicher von `ragoxide` (`phys_footprint`). Nutzung ist eine Suche über MCP (Embedding und Reranking von 20 Kandidaten), dann folgten 330 s Leerlauf.
+
+| Runde | vor dem Laden / nach dem Entladen davor | nach der Nutzung | nach dem Entladen |
+|---|---|---|---|
+| 1 | 192,7 MB (vor dem ersten Laden) | 2.193,1 MB | 717,1 MB |
+| 2 | 717,1 MB | 1.418,1 MB | 837,5 MB |
+| 3 | 837,5 MB | 1.108,6 MB | 583,4 MB |
+
+Das Fallenlassen gibt den Speicher nicht ganz frei: Nach dem Entladen bleiben 390 bis 645 MB mehr als vor dem ersten Laden. Über drei Runden wächst er nicht stetig (717, 838, 583 MB). Auffällig: Nach dem erneuten Laden liegt der Bedarf bei 1,1 bis 1,4 GB statt 2,2 GB beim ersten Laden. Kandidat nach F-O16 (3): Entladen und erneutes Laden als Teil der Verträge von Embedder und Reranker; zuerst aber Befund B1 klären.
+
+(2) Wartezeit bis zur Quellenliste: Dauer des Werkzeugs `search` (Embedding, hybride Suche, Reranking von 20 Kandidaten, 8 Treffer), dieselbe Suche in zehn Runden.
+
+| | Runde 1 (erstes Laden) | Runden 2 bis 10 (nach dem Entladen), Median | min | max |
+|---|---|---|---|---|
+| erste Suche | 2,19 s | 20,53 s | 20,03 s | 20,70 s |
+| warme Suche direkt danach | 1,47 s | 16,17 s | 12,11 s | 16,26 s |
+| Anteil des Ladens (erste − warme) | 0,72 s | 4,42 s | 3,83 s | 8,57 s |
+
+Einzelwerte: erste Suche 20.446, 20.703, 20.530, 20.550, 20.034, 20.449, 20.557, 20.513, 20.685 ms; warm 16.256, 16.188, 16.120, 16.235, 16.206, 16.173, 16.141, 16.070, 12.113 ms.
+
+- **Abstand zu 10 s (ADR 0078):** Das erste Laden kostet 0,7 s, die Suche bleibt bei 2,2 s, weit unter 10 s. Nach jedem Entladen dauert die erste Suche 20,5 s, doppelt so lang wie erlaubt.
+- Davon entfallen nur rund 4,4 s auf das Laden. Der Rest ist Befund B1: Auch die warme Suche bleibt bei 12 bis 16 s, statt wie vor dem Entladen bei 1,5 s.
+- Das ist mehr als die nach ADR 0245 bewusst angenommene Ladezeit.
+- Fremdlast: 1-Minuten-Last vor der Reihe 1,3.
+
+### O20-mac: Zeiten mit Modellen und 1.000 Dokumenten
+
+- Erstes Laden der Hüllen (Embedder und Reranker) bei der ersten Suche nach dem Start: rund 0,72 s Anteil, erste Suche 2,19 s.
+- Erneutes Laden nach dem Entladen: rund 4,4 s Anteil (Median der Runden 2 bis 10), siehe Befund B1.
+- Mit 19 Dokumenten (O19, O48): „ready after“ 373 bis 388 ms, bereit 584 bis 610 ms und Fenster 227 bis 319 ms ab `open`.
+- Zehn warme Starts mit 1.019 Dokumenten (16:48):
+
+| | Median | min | max |
+|---|---|---|---|
+| Fenster ab `open` | 264 ms | 194 ms | 319 ms |
+| bereit ab `open` | 571 ms | 524 ms | 594 ms |
+| „ready after“ laut Protokoll | 370 ms | 368 ms | 379 ms |
+| Beenden bis Prozess weg | 132 ms | 123 ms | 137 ms |
+
+Leer (erster Durchgang, alter Bau) war „bereit“ nach 395 ms, „ready after“ 171 ms. Mit Bibliothek kommen rund 200 ms dazu, unabhängig von 19 oder 1.019 Dokumenten.
 
 ## Summe im gemeinsamen Speicher und 16 GB (M8, ADR 0055, 0063, 0301, 0309)
 
@@ -248,6 +357,7 @@ Gerechnet wird mit dem residenten Speicher des Servers am Ende von F38-mac, das 
 | Ausgewogen (E4B + Drafter) | 5,62 GB | 2,75 GB | 0,25 GB | 8,6 GB | 3,47 GB |
 | Gründlich (12B + Drafter) | 9,67 GB | 2,75 GB | 0,25 GB | 12,7 GB | 8,42 GB |
 
+- **Gegenprobe in der App (O19-mac (c) und (d)):** App mit geladenem Embedder und Reranker 2,24 bis 2,27 GB `phys_footprint`, das passt zu 2,75 GB Spitze plus 0,25 GB aus C30 und Punkt (a) als obere Schranke.
 - **32 GB (M6):** Alle Stufen passen mit großem Abstand. Der freie Speicher sank nie unter 72 % (`memory_pressure`), die GPU-Grenze meldet 25.558 MiB frei für Metal.
 - **16 GB (gerechnet, nicht gemessen):**
   - Schnell und Ausgewogen bleiben mit 6,6 und 8,6 GB deutlich unter 16 GB.
@@ -255,10 +365,12 @@ Gerechnet wird mit dem residenten Speicher des Servers am Ende von F38-mac, das 
   - Die Metal-Puffer des 12B (rund 7,9 GiB laut Log, 8,4 GB laut `ioreg`) liegen unter der üblichen Grenze für Metal auf 16 GB (etwa zwei Drittel bis drei Viertel des Speichers, 10,7 bis 12 GB). Diese Grenze ist hier nicht gemessen.
   - Die Probe mit abgesenkter Grenze (`sudo sysctl iogpu.wired_limit_mb=<n>`, ADR 0309) braucht Administratorrechte und ist dem Inhaber vorbehalten. Sie ist nicht gemacht.
 - Die Spitze von Embedder und Reranker (2,75 GB) tritt bei einer Eingabe mit 2.048 Token auf. Beim Antworten (Embedding der Frage, Reranking) liegt sie bei rund 1,9 bis 2,4 GB.
+- **Nicht eingerechnet: der Parser-Worker.** F38-mac verlangt nur Antwortmodell, Embedder und Reranker. Beim Einlesen von PDFs und Bildern belegt `kb-parse-worker` aber bis 3,9 GB RSS (F-A3-mac). Laufen Einlesen und eine Antwort in Gründlich gleichzeitig, sind es rund 12,7 + 3,9 = 16,6 GB: **Dann reichen 16 GB nicht.** Auch Ausgewogen mit Einlesen (rund 12,5 GB) lässt auf 16 GB kaum Platz für System und andere Programme.
 
 ## Nicht gemessen und warum
 
-- O19-mac (b) bis (f), O20-mac teilweise, O48-mac: NICHT MESSBAR (Grund oben).
+- O19-mac (b) bis (f), O20-mac und O48-mac sind in der Nacharbeit gemessen. Suche und Frage liefen über MCP, nicht über die Oberfläche; Werte für eine Suche über die Oberfläche (WebKit mit Ergebnissen) sind MANUELL und gehören auf die Checkliste des Inhabers (ADR 0323), falls der Prüfer sie verlangt.
+- Die Ursache von Befund B1 ist nicht untersucht (kein Teil von B17).
 - Probe mit abgesenkter GPU-Grenze (ADR 0309): Administratorrechte, Inhaber.
 - E50 und D45 (nebenbei laut Anleitung, nicht B17): nicht gelaufen.
 - Kaltstart des Antwortmodells (Dateicache kalt): nicht gemessen. Die Ladezeiten gelten für warmen Cache, wie F38 es verlangt.
@@ -266,5 +378,5 @@ Gerechnet wird mit dem residenten Speicher des Servers am Ende von F38-mac, das 
 ## Aufräumen
 
 - Nach jeder Reihe lief kein `llama-server` (`pgrep -l llama-server` leer). Eigene Server wurden per PID bzw. vom Programm beendet.
-- Die App ist beendet. Ihr Datenordner liegt unter `~/ragoxide-mess/o-work` (Messdaten, außerhalb des Repos).
+- Die App ist beendet. Ihre Datenordner liegen unter `~/ragoxide-mess/o-work` und `~/ragoxide-mess/o2` (Messdaten, außerhalb des Repos; die Modelle dort sind APFS-Klone).
 - Rohausgaben und Logs liegen in `~/ragoxide-mess/*.txt` und `~/ragoxide-mess/logs/`.
