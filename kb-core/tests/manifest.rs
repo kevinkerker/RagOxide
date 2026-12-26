@@ -128,12 +128,10 @@ fn the_answer_models_are_pinned_from_the_measurement() {
         ]
     );
 
-    // Parser models are not verified yet: no download source.
-    assert!(
-        entry("pp-ocrv6-rec")
-            .files
-            .iter()
-            .all(|f| f.url().is_none())
+    // Parser models come unchanged from the release models-1.
+    assert_eq!(
+        entry("pp-ocrv6-rec").files[0].url().unwrap(),
+        "https://github.com/kevinkerker/RagOxide/releases/download/models-1/ocr_rec_v6.onnx"
     );
 }
 
@@ -491,9 +489,8 @@ fn each_file_has_one_source_with_a_unique_address() {
          daa72c51243991dfcaf9f9137d2c573d8f7790c0/onnx/model_quantized.onnx_data"
     );
     assert_eq!(
-        file("onnx/model_q8_acc4.onnx").url(),
-        None,
-        "the release tag is still open"
+        file("onnx/model_q8_acc4.onnx").url().unwrap(),
+        "https://github.com/kevinkerker/RagOxide/releases/download/models-1/model_q8_acc4.onnx"
     );
     assert!(
         embedding
@@ -780,7 +777,7 @@ fn every_pinned_file_keeps_its_measured_values() {
         (
             "embeddinggemma-2",
             "onnx/model_q8_acc4.onnx",
-            "gh:kevinkerker/RagOxide@OPEN/model_q8_acc4.onnx",
+            "gh:kevinkerker/RagOxide@models-1/model_q8_acc4.onnx",
             "498523",
             "4bd9649778ba6f6460858103b138df6a70ddb22fb4c6ac844fe6fd20e56d691c",
         ),
@@ -801,7 +798,7 @@ fn every_pinned_file_keeps_its_measured_values() {
         (
             "bge-reranker-v2-m3",
             "model_int8.onnx",
-            "gh:kevinkerker/RagOxide@OPEN/model_int8.onnx",
+            "gh:kevinkerker/RagOxide@models-1/model_int8.onnx",
             "568992063",
             "71b1e8e8106af620fe34c5c88d8c9d951de7ab74813d1482ae3958ba4f6f1950",
         ),

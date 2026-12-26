@@ -12,26 +12,30 @@
 # address; kb-hub cannot download such a file and reports it as `Error::Model`.
 # Files made or changed by the project are assets of releases in the project
 # repository kevinkerker/RagOxide (ADR 0079). Release tags are numbered: the first is
-# models-1, the next models-2 and so on (ADR 0090). The tag is entered once the release
-# exists; until then it stays open.
+# models-1, the next models-2 and so on (ADR 0090). A release does not change once it
+# exists; asset names are flat (no "/"), the `path` keeps the folder the file needs.
 #
 # PLACEHOLDERS. A missing `source` part or `sha256` is not an oversight but means "not
 # verified yet". Values for the answer models and llama-server are taken from
 # docs/analyse/tempomessung.md, for embedding and reranker from
 # docs/analyse/embedding-test.md ("Dateien und Prüfsummen"): downloaded through the
 # pinned commit, sizes exact, SHA-256 computed locally and equal to the checksum Hugging
-# Face or GitHub states. Everything else is not verified: `size_bytes` marked UNVERIFIED
-# is a rounded size from the analyses (decimal units) for showing the download size, a
-# missing one is unknown. kb-hub must reject any file without `sha256`.
+# Face or GitHub states. The parser models are the assets of release models-1, byte-equal
+# to release models-v1 of docling.rs (its SHA256SUMS and the GitHub digests, checked
+# 2026-12-26). The fallback embedding models are pinned with the size and LFS SHA-256
+# the Hugging Face API states for the pinned revision (2026-12-26), not downloaded.
+# A file without `sha256` is not verified; kb-hub must reject it.
 #
 # Licences: the licence of each entry is its `license` field (SPDX). For the answer
 # models it is the licence the Hugging Face API states (docs/analyse/tempomessung.md),
 # for embedding and reranker the one on the model cards (docs/analyse/embedding-test.md);
-# for the parser models it is taken from the documentation of docling.rs
-# (docs/analyse/docling-rs.md), not checked against the model cards of their makers;
+# for the parser models it is taken from MODELS_NOTICE.md and models.json of release
+# models-v1 of docling.rs, not checked against the model cards of their makers;
 # for the fallback entries it is not verified. Files made or changed by the project
 # (the release assets) are marked as changed from the original, and the licence text
-# is attached to the release (Apache 2.0, section 4 b; ADR 0077).
+# is attached to the release (Apache 2.0, section 4 b; ADR 0077). The release also holds
+# the CDLA-Permissive-2.0 text and a NOTICE with origin, licence and changes of every
+# asset, the parser models included.
 #
 # Units: `preference` 1 = planned model, 2 = first fallback, 3 = second fallback.
 # Tiers (ADR 0056): "supported" (16 GB and more, all levels, with reranker) and
@@ -160,8 +164,7 @@ source = "https://huggingface.co/onnx-community/embeddinggemma-2-ONNX"
 # below. Marked as changed from the original.
 [[models.files]]
 path = "onnx/model_q8_acc4.onnx"
-# tag: OPEN - the first release, models-1, does not exist yet (ADR 0079, ADR 0090)
-source = { kind = "github_release", repo = "kevinkerker/RagOxide", asset = "model_q8_acc4.onnx" }
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "model_q8_acc4.onnx" }
 # The file to ship: its external data points to the unchanged weights next to it
 # (onnx/model_quantized.onnx_data), made reproducibly as described in
 # docs/analyse/embedding-test.md ("geänderter Graph zur Auslieferung"). The graph of the
@@ -190,21 +193,22 @@ preference = 2
 dimension = 1024
 license = "Apache-2.0"
 source = "https://huggingface.co/Qdrant/Qwen3-Embedding-0.6B-onnx"
+# Files, sizes and SHA-256 from the Hugging Face API at the pinned revision (LFS SHA-256,
+# read 2026-12-26), not downloaded and not measured. The INT8 graph is one file
+# (1.12 GB) without external data: no external data reference in its first and last
+# 8 MB, and the repo's model.onnx_data belongs to the float32 graph onnx/model.onnx.
 
 [[models.files]]
-path = "model_quantized.onnx"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx" }
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/modell-stack.md
-size_bytes = 1120000000
+path = "onnx/model_quantized.onnx"
+source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx", revision = "af95f2c416ffe9379369ad64f9113e865db6112c" }
+sha256 = "b39d0623bfc7d2dfc2dcc0d32152c5c5b8d61e9e74679e8222dcce5cf32486b9"
+size_bytes = 1120604114
 
 [[models.files]]
 path = "tokenizer.json"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx", revision = "af95f2c416ffe9379369ad64f9113e865db6112c" }
+sha256 = "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+size_bytes = 11423705
 
 [[models]]
 id = "bge-m3"
@@ -215,28 +219,28 @@ preference = 3
 dimension = 1024
 license = "MIT"
 source = "https://huggingface.co/BAAI/bge-m3"
+# Files, sizes and SHA-256 from the Hugging Face API at the pinned revision (LFS SHA-256,
+# read 2026-12-26); onnx/model.onnx downloaded and equal. The graph reads all 389
+# initializers from onnx/model.onnx_data and nothing else; onnx/Constant_7_attr__value
+# in the repo is not referenced (read with onnx 1.23.2, without external data).
 
 [[models.files]]
 path = "onnx/model.onnx"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "f84251230831afb359ab26d9fd37d5936d4d9bb5d1d5410e66442f630f24435b"
+size_bytes = 724923
 
 [[models.files]]
 path = "onnx/model.onnx_data"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/modell-stack.md
-size_bytes = 2270000000
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4"
+size_bytes = 2266820608
 
 [[models.files]]
 path = "tokenizer.json"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08"
+size_bytes = 17098108
 
 # ---------------------------------------------------------------- reranker
 # Only the supported tier has a reranker; below the minimum the app runs without one
@@ -262,8 +266,7 @@ source = "https://huggingface.co/BAAI/bge-reranker-v2-m3"
 # changed from the original.
 [[models.files]]
 path = "model_int8.onnx"
-# tag: OPEN - the first release, models-1, does not exist yet (ADR 0079, ADR 0090)
-source = { kind = "github_release", repo = "kevinkerker/RagOxide", asset = "model_int8.onnx" }
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "model_int8.onnx" }
 sha256 = "71b1e8e8106af620fe34c5c88d8c9d951de7ab74813d1482ae3958ba4f6f1950"
 size_bytes = 568992063
 
@@ -456,9 +459,12 @@ size_bytes = 2740937888
 
 # ---------------------------------------------------------------- parser (docling.rs, ADR 0011)
 # Origin: release "models-v1" of docling-project/docling.rs on GitHub, a rolling release
-# whose bytes change on re-export. They become assets of a release with a fixed tag in
-# the project repository kevinkerker/RagOxide (ADR 0077, ADR 0079); until it exists,
-# `source` (tag and asset names) and `sha256` stay OPEN.
+# whose bytes change on re-export. The files are unchanged assets of release models-1 in
+# the project repository kevinkerker/RagOxide (ADR 0077, ADR 0079), byte-equal to the
+# models-v1 assets of the same name (2026-12-26). The TableFormer assets carry the prefix
+# "tableformer-"; their `path` keeps the folder, because bbox.onnx reads bbox.onnx.data
+# and decoder_kv_layers.onnx reads decoder_kv.onnx.data next to itself (names stored in
+# the graphs).
 
 [[models]]
 id = "docling-layout-heron"
@@ -471,9 +477,9 @@ source = "https://github.com/docling-project/docling.rs/releases/tag/models-v1"
 
 [[models.files]]
 path = "layout_heron_int8.onnx"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/docling-rs.md
-size_bytes = 69000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "layout_heron_int8.onnx" }
+sha256 = "387be1f67bd58ec7fc575c53966492890d91af0810866bb383af45a18cc66161"
+size_bytes = 68695321
 
 [[models]]
 id = "docling-tableformer"
@@ -486,31 +492,33 @@ source = "https://github.com/docling-project/docling.rs/releases/tag/models-v1"
 
 [[models.files]]
 path = "tableformer/encoder.onnx"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/docling-rs.md
-size_bytes = 108000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "tableformer-encoder.onnx" }
+sha256 = "6042884931d4a5b0c651676e53d7b40d6658fbc3d0c197ed5bf37386ff8aa96b"
+size_bytes = 107827334
 
 [[models.files]]
 path = "tableformer/decoder_kv_layers.onnx"
-# sha256: UNVERIFIED
-# size_bytes: counted in tableformer/decoder_kv.onnx.data (pair total in docs/analyse/docling-rs.md)
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "tableformer-decoder_kv_layers.onnx" }
+sha256 = "59846d2639dff5d18c2d356c77f629465d9dde8c63ab48d39a92d32609e94a99"
+size_bytes = 248935
 
 [[models.files]]
 path = "tableformer/decoder_kv.onnx.data"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value (decoder_kv_layers.onnx + decoder_kv.onnx.data together)
-size_bytes = 116000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "tableformer-decoder_kv.onnx.data" }
+sha256 = "e71523a8b7603f983088b04c9d5cb4203be117e4a0e5950028ae46a9e98103eb"
+size_bytes = 115580928
 
 [[models.files]]
 path = "tableformer/bbox.onnx"
-# sha256: UNVERIFIED
-# size_bytes: counted in tableformer/bbox.onnx.data (pair total in docs/analyse/docling-rs.md)
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "tableformer-bbox.onnx" }
+sha256 = "a3cd88ae198bd8ae3338fbb89cf2f054474c964ae5001611727db7240eaf1125"
+size_bytes = 52234
 
 [[models.files]]
 path = "tableformer/bbox.onnx.data"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value (bbox.onnx + bbox.onnx.data together)
-size_bytes = 40000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "tableformer-bbox.onnx.data" }
+sha256 = "e936773730de30a2d10528f69e064fd9fd222259aa65078c421f3186b5b7e36a"
+size_bytes = 39618560
 
 [[models]]
 id = "pp-ocrv6-det"
@@ -523,9 +531,9 @@ source = "https://github.com/docling-project/docling.rs/releases/tag/models-v1"
 
 [[models.files]]
 path = "ocr_det.onnx"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/docling-rs.md
-size_bytes = 10000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "ocr_det.onnx" }
+sha256 = "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+size_bytes = 9929594
 
 # Mandatory for German scans: only its dictionary contains ä ö ü Ä Ö Ü ß (ADR 0011).
 [[models]]
@@ -539,11 +547,12 @@ source = "https://github.com/docling-project/docling.rs/releases/tag/models-v1"
 
 [[models.files]]
 path = "ocr_rec_v6.onnx"
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value (model and dictionary together)
-size_bytes = 21000000
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "ocr_rec_v6.onnx" }
+sha256 = "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"
+size_bytes = 21234383
 
 [[models.files]]
 path = "ocr_rec_v6_dict.txt"
-# sha256: UNVERIFIED - dictionary file name not seen
-# size_bytes: counted in ocr_rec_v6.onnx (total in docs/analyse/docling-rs.md)
+source = { kind = "github_release", repo = "kevinkerker/RagOxide", tag = "models-1", asset = "ocr_rec_v6_dict.txt" }
+sha256 = "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d"
+size_bytes = 74947
