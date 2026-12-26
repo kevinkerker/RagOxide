@@ -7470,6 +7470,7 @@ dependencies = [
  "kb-index",
  "kb-ingest",
  "kb-llm",
+ "kb-mcp",
  "kb-models",
  "kb-parse",
  "kb-rag",

@@ -9,11 +9,13 @@
 # target/macos-bundle, target/llama-server-build and target/release:
 #
 #   llama-server/             llama-server (own build, ADR 0315) and the LICENSE of llama.cpp
-#   bin/                      kb-parse-worker and kb-llm-watchdog for the Tauri bundler
+#   bin/                      kb-parse-worker, kb-llm-watchdog and ragoxide-mcp for the
+#                             Tauri bundler
 #   THIRD-PARTY-NOTICES.txt   the notices file (F-O12, ADR 0272)
 #   RagOxide_<v>_aarch64.dmg  the DMG: app, link to /Applications, LICENSE.md, notices
 #   SHA256SUMS                checksums of DMG and notices file
 #   app-files.sha256          every file of the .app with SHA-256 (O23-mac)
+#   app-files.md              the same as a table for app/BERICHT.md
 #
 # The release profile comes from environment variables as in F-O11; preset values can be
 # overridden from outside.
@@ -65,23 +67,27 @@ step "llama-server: own build of $runtime_id"
 rm -rf "$out/llama-server"
 "$repo/app/bundle/build-llama-server.sh" "$out/llama-server"
 
-# ---------------------------------------------------------------- worker and watchdog
+# ---------------------------------------------------------------- worker, watchdog, MCP
 
 # Separate cargo calls: within one call cargo unites the features, and the worker needs
 # the feature docling of kb-parse, which the app must not link (ADR 0312, H11).
-step "kb-parse-worker and kb-llm-watchdog (release)"
+# ragoxide-mcp connects MCP clients with the channel of the app (ADR 0206, 0248, F-O7-mac).
+step "kb-parse-worker, kb-llm-watchdog and ragoxide-mcp (release)"
 cargo build --locked --release -p kb-parse --bin kb-parse-worker
 cargo build --locked --release -p kb-llm --bin kb-llm-watchdog
+cargo build --locked --release -p kb-mcp --bin ragoxide-mcp
 mkdir -p "$out/bin"
-for program in kb-parse-worker kb-llm-watchdog; do
+for program in kb-parse-worker kb-llm-watchdog ragoxide-mcp; do
   cp "$repo/target/release/$program" "$out/bin/$program-$target_triple"
 done
 
 # The app as the Tauri CLI builds it (`cargo build -p ragoxide-app`): no mock of kb-core
 # and no docling.rs (F-O1, O12; H8, H11 of docs/pruefung/app.md).
 step "checks of the app build"
-tree=$(cargo tree --locked -p ragoxide-app -e normal,features -i kb-core)
-grep -q 'kb-core feature "mock"' <<<"$tree" && die "kb-core/mock is active in the app"
+for package in ragoxide-app kb-mcp; do
+  tree=$(cargo tree --locked -p "$package" -e normal,features -i kb-core)
+  grep -q 'kb-core feature "mock"' <<<"$tree" && die "kb-core/mock is active in $package"
+done
 if docling=$(cargo tree --locked -p ragoxide-app -e normal -i docling-pdf 2>&1); then
   die "docling-pdf is linked into the app: $docling"
 fi
@@ -99,8 +105,9 @@ about() { # output, then arguments of cargo about
 about "$out/about-app.json" -m "$repo/app/Cargo.toml"
 about "$out/about-worker.json" -m "$repo/kb-parse/Cargo.toml"
 about "$out/about-watchdog.json" -m "$repo/kb-llm/Cargo.toml"
+about "$out/about-mcp.json" -m "$repo/kb-mcp/Cargo.toml"
 node "$repo/app/bundle/notices.mjs" "$out/THIRD-PARTY-NOTICES.txt" "$out/llama-server" \
-  "$out/about-app.json" "$out/about-worker.json" "$out/about-watchdog.json"
+  "$out/about-app.json" "$out/about-worker.json" "$out/about-watchdog.json" "$out/about-mcp.json"
 
 # ---------------------------------------------------------------- app (F-O11-mac)
 
@@ -115,7 +122,7 @@ node "$repo/ui/scripts/tauri.mjs" build --bundles app \
 step "checks of the app"
 contents=$app/Contents
 for program in "$contents/MacOS/kb-parse-worker" "$contents/MacOS/kb-llm-watchdog" \
-  "$contents/Resources/llama-server/llama-server" "$contents/Resources/THIRD-PARTY-NOTICES.txt"; do
+  "$contents/MacOS/ragoxide-mcp" "$contents/Resources/llama-server/llama-server" "$contents/Resources/THIRD-PARTY-NOTICES.txt"; do
   [[ -f "$program" ]] || die "missing in the app: ${program#"$app"/}"
 done
 while IFS= read -r -d '' file; do
@@ -137,6 +144,11 @@ done
 [[ "$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$plist")" == "$min_macos" ]] ||
   die "LSMinimumSystemVersion is not $min_macos"
 (cd "$app/.." && find RagOxide.app -type f -print0 | sort -z | xargs -0 shasum -a 256) >"$out/app-files.sha256"
+# The same list as a Markdown table (path, size in bytes, SHA-256) for app/BERICHT.md;
+# tests/bundle.rs compares the report with app-files.sha256 (O23-mac).
+while read -r hash file; do
+  printf '| `%s` | %s | `%s` |\n' "${file#RagOxide.app/}" "$(stat -f %z "$app/../$file")" "$hash"
+done <"$out/app-files.sha256" >"$out/app-files.md"
 
 # ---------------------------------------------------------------- DMG
 

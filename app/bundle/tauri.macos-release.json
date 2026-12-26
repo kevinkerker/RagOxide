@@ -5,7 +5,8 @@
     "targets": ["app"],
     "externalBin": [
       "../target/macos-bundle/bin/kb-parse-worker",
-      "../target/macos-bundle/bin/kb-llm-watchdog"
+      "../target/macos-bundle/bin/kb-llm-watchdog",
+      "../target/macos-bundle/bin/ragoxide-mcp"
     ],
     "resources": {
       "../target/macos-bundle/llama-server/": "llama-server/",
