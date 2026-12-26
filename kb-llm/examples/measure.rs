@@ -395,10 +395,13 @@ impl Drop for OwnServer {
 
 /// Starts the server once more with the arguments from `command`, the command line of
 /// the watchdog (on a free port), and returns the lines of its log about the GPU: layers
-/// on the GPU and buffers. Call it while no other server of this program holds a model.
+/// on the GPU and buffers, and whether the server became ready. The start adds `-lv 4`
+/// (without it `b12359` does not log the lines "offloaded" and "buffer size") and counts
+/// both ready lines, "server is listening" (older builds) and "listening on" (the own
+/// build `b12359`, ADR 0315). Call it while no other server of this program holds a model.
 /// `Err` with the reason if the arguments cannot be taken over: the command line is
 /// split at spaces, so none of `paths` may contain one.
-fn gpu_log(command: &str, paths: &[PathBuf]) -> Result<Vec<String>, String> {
+fn gpu_log(command: &str, paths: &[PathBuf]) -> Result<(Vec<String>, bool), String> {
     if paths
         .iter()
         .any(|p| p.to_string_lossy().chars().any(char::is_whitespace))
@@ -421,6 +424,9 @@ fn gpu_log(command: &str, paths: &[PathBuf]) -> Result<Vec<String>, String> {
         .position(|a| a == "--port")
         .ok_or("kein --port in der Befehlszeile")?;
     args[at + 1] = port.to_string();
+    if !args.iter().any(|a| a == "-lv" || a == "--verbosity") {
+        args.extend(["-lv".to_owned(), "4".to_owned()]);
+    }
     let mut child = Command::new(&server)
         .args(&args)
         .stdin(Stdio::null())
@@ -454,13 +460,13 @@ fn gpu_log(command: &str, paths: &[PathBuf]) -> Result<Vec<String>, String> {
                 if wanted.iter().any(|w| line.contains(w)) {
                     lines.push(line.trim().to_owned());
                 }
-                if line.contains("server is listening") {
-                    return Ok(lines);
+                if line.contains("server is listening") || line.contains("listening on") {
+                    return Ok((lines, true));
                 }
             }
             Err(_) => {
                 lines.push("(Server nach 300 s nicht bereit oder beendet)".into());
-                return Ok(lines);
+                return Ok((lines, false));
             }
         }
     }
@@ -803,11 +809,13 @@ async fn main() {
             let mut paths = vec![server.clone(), models.clone()];
             paths.extend(measure.watchdog.clone());
             match gpu_log(&command, &paths) {
-                Ok(lines) => {
-                    println!(
-                        "Alle Schichten auf der GPU (Log): {}",
+                Ok((lines, ready)) => {
+                    let verdict = if ready {
                         all_layers_on_gpu(&lines)
-                    );
+                    } else {
+                        "unbekannt (Server nicht bereit)"
+                    };
+                    println!("Alle Schichten auf der GPU (Log): {verdict}");
                     println!(
                         "Log des Servers zu GPU und Puffern (eigener Start mit denselben Argumenten):"
                     );

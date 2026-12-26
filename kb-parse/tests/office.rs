@@ -277,6 +277,46 @@ fn a16_the_dump_program_takes_the_model_release_in_any_spelling() {
     }
 }
 
+// Outside Windows the dump links the release copy with symbolic links (B17, F-A3-mac):
+// it runs with RAGOXIDE_TEST_MODELS_DIR, points one link per parser entry at the copy
+// while it runs and removes the links (not the copy) afterwards.
+#[cfg(unix)]
+#[test]
+fn a16_the_dump_program_links_the_model_release_outside_windows() {
+    let release = temp_dir("dump-release-unix").join("Modelle mit Leerzeichen");
+    std::fs::create_dir_all(&release).unwrap();
+    std::fs::write(release.join("marker.txt"), "copy").unwrap();
+    for spelling in [
+        release.to_string_lossy().into_owned(),
+        format!("{}/", release.display()),
+    ] {
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_kb-parse-dump"))
+            .arg(testdata("structure.md"))
+            .env("RAGOXIDE_TEST_MODELS_DIR", &spelling)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let linked = std::env::temp_dir().join(format!("kb-parse-dump-models-{}", child.id()));
+        let mut stdout = Vec::new();
+        let mut stderr = String::new();
+        std::io::Read::read_to_end(child.stdout.as_mut().unwrap(), &mut stdout).unwrap();
+        std::io::Read::read_to_string(child.stderr.as_mut().unwrap(), &mut stderr).unwrap();
+        assert!(child.wait().unwrap().success(), "{spelling}: {stderr}");
+        let doc: Document = serde_json::from_slice(&stdout).unwrap();
+        assert_eq!(doc.elements, own("structure.md").elements);
+        assert!(
+            !linked.exists(),
+            "{spelling}: links left in {}",
+            linked.display()
+        );
+        assert!(
+            release.join("marker.txt").exists(),
+            "{spelling}: the copy was touched"
+        );
+    }
+}
+
 // ------------------------------------------------------------ tables (A33 to A35)
 
 #[test]
