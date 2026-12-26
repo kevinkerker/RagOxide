@@ -1,6 +1,6 @@
 # Bericht Paket O (app/): Verdrahtung
 
-Stand 2026-12-22, Nacharbeit B13 vom 2026-12-23, Stufe 2 MCP vom 2026-12-26 (Abschnitte unten), Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
+Stand 2026-12-22, Nacharbeit B13 vom 2026-12-23, Stufe 2 MCP und B14 (Smoke-Test) vom 2026-12-26 (Abschnitte unten), Branch `paket-o-app` auf `main` 3c3a201, gebaut und geprüft auf einem MacBook (macOS, Apple Silicon). Abnahme: `docs/abnahme-app.md` (Fassung 2 mit Ergänzungen vom 2026-12-12). Die macOS-Fassungen der Abnahme (ADR 0300 bis 0302, Commit c2a0669 auf dem Haupt-Checkout) sind nach dem Start dieses Branches entstanden und hier nur für die Verdrahtung berücksichtigt.
 
 ## Umfang und Richtungswechsel
 
@@ -921,6 +921,87 @@ Prüfbefehle: `cargo fmt --all --check` Exit 0; `cargo clippy --workspace --all-
 - Die Hinweise zum Entwurf des Release schneidet der Workflow aus dem Abschnitt „Installation unter macOS“ des `README.md` (seit der Nacharbeit nach der Prüfung).
 - Lokal braucht das Skript pnpm 12; im Worktree löste `pnpm` auf 9.15.9 auf (mise), deshalb `mise exec pnpm@12.6.0 -- app/bundle/build-macos.sh`.
 - `cargo-about` 0.9.3 lokal installiert (`cargo install cargo-about --locked --features cli`).
+
+## Nacharbeit B14: Smoke-Test macOS (2026-12-26)
+
+Branch `mac-smoke-b14` auf `main` 283cc46. Auftrag nach `docs/mac-release-plan.md`, B14: Skript und Umgebung für den Smoke-Test (F-O13-mac, ADR 0307), Probe Gatekeeper, Aktualisieren, Zurück, Entfernen, Netzmitschnitt. Mit Freigabe des Inhabers (über den Koordinator, 2026-12-26) hat der Bau die VM selbst eingerichtet und beide Läufe in Tart ausgeführt.
+
+### Gebaut
+
+| Datei | Inhalt |
+|---|---|
+| `smoke/macos/prepare-host.sh` | Freigabeordner: DMG als `old.dmg`, eine abgeleitete „neuere“ Fassung (`CFBundleShortVersionString` +0.0.1, ad hoc neu signiert, gleicher Bau) als `new.dmg` oder ein zweites echtes DMG (`--old-dmg`), Modellpaket `<id>/<pfad>` aus `--models` und `--release-assets` (Zuordnung über `asset` in `models.toml`, nur Dateien mit Größe und SHA-256 nach `models.toml`), `SHA256SUMS`, `MANIFEST.txt` |
+| `smoke/macos/smoke-macos.sh` | Schritte `env`, `install`, `gatekeeper`, `start`, `programs`, `models`, `restart`, `update`, `downgrade`, `remove`, `net`; Protokoll `protocol.md` (PASS, FAIL, MANUELL, NICHT TESTBAR, INFO), `run.log`, Bildschirmfotos, Schnappschüsse der Daten, Netzmitschnitt; mit Person Fragen und Dialog-Wortlaut, ohne Person `--batch`; `--dry-run`; für Probeläufe `--apps` und `--home` statt `/Applications` und `$HOME`. Nur Werkzeuge eines frischen macOS (kein `lipo`, `otool`, Python) |
+| `smoke/macos/run-in-tart.sh` | Lauf ohne Person: `tart clone` der Basis, `tart run --no-graphics` mit `--dir` (Freigabe schreibgeschützt, Ausgabe beschreibbar), Netz aus mit `--net-host`, Anmeldung per SSH (`admin`/`admin` der Images, `SSH_ASKPASS`, kein zusätzliches Werkzeug), Gatekeeper in der VM einschalten, Smoke-Test, `tart stop`, `tart delete` |
+| `smoke/macos/README.md` | Schritte und Kriterien, Grenzen, Anleitung für die VM mit Tart (einmalig, je Lauf, mit Person, Download mit Safari für O31-mac, Benutzer mit Umlaut, Entfernen der Images) |
+| `README.md` | Abschnitt „Smoke-Test macOS“, Stand |
+| `.github/workflows/ci.yml` | Job „llama-server for macOS“: `zsh -n` für `smoke/macos/*.sh` und `scripts/*.sh` |
+
+### Läufe
+
+DMG frisch gebaut mit `app/bundle/build-macos.sh` (`mise exec pnpm@12.6.0 --`), `RagOxide_0.1.0_aarch64.dmg`, 114.661.798 Byte, SHA-256 `a04771b9…f1c72e`. Modellquelle `~/ragoxide-mess/release-models-1` (die zwei Dateien des Release `models-1`) und `~/ragoxide-mess/app-models`: 4 von 28 Dateien aus `models.toml` mit passender Prüfsumme (EmbeddingGemma vollständig, vom Reranker nur `model_int8.onnx`); Parser- und Antwortmodelle fehlen, die Grundausstattung ist damit nicht vollständig.
+
+| Lauf | Umgebung | Ergebnis |
+|---|---|---|
+| lokal, Probe | macOS 27.2.1 (M6), `--apps`/`--home` im Scratchpad, `--batch --no-shots`, ohne `gatekeeper` | 22 PASS, 0 FAIL, 8 MANUELL, 2 NICHT TESTBAR; `net` mit 20 s Leerlauf: keine Sockets der App |
+| VM ohne Netz | Tart, `macos-tahoe-vanilla` (macOS 26.6.2, 25G83), 8 GB, `--net-host`, `--simulate-quarantine` | 26 PASS, 0 FAIL, 8 MANUELL, 3 NICHT TESTBAR (`vm-offline/run/protocol.md`, Auszug unten) |
+| VM mit Netz | wie oben mit NAT, `env,install,gatekeeper,net`, 600 s Leerlauf | 11 PASS, 0 FAIL, 1 NICHT TESTBAR (Öffnen nach README); im Mitschnitt über Start, 20 s Einrichtung ohne Bedienung, 600 s Leerlauf und Beenden kein Socket eines Prozesses der App und keine Verbindung der WKWebView nach außen |
+
+VM ohne Netz, wichtigste Zeilen: Netz abgeschaltet (huggingface.co, github.com nicht erreichbar); DMG-Inhalt, `arm64` für alle vier Programme, `codesign --verify --deep --strict` und `Signature=adhoc`; Quarantäne vom DMG auf die App übertragen; Gatekeeper eingeschaltet, `spctl --assess`: „rejected“, `syspolicy_check distribution`: „Adhoc Signed App“ (Warnung) und „Notary Ticket Missing“ (fatal); erster Start blockiert (Prozess wartet aus App Translocation vor dem Start); Start als normaler Benutzer bereit nach 2,6 s; `llama-server --version` (build 12359, commit b1b770d90), `kb-parse-worker` und `kb-llm-watchdog` starten (H20: auf macOS 26 kein Problem mit `librdma`); Modelldateien mit SHA-256 im Datenordner; Neustart ohne Startfehler, Daten gleich; Aktualisieren 0.1.0 → 0.1.1, Daten erhalten (Modelle mit SHA-256, Zeilen je Tabelle, Index); Zurück: `start failed: DatabaseNewer`, Datenordner ohne `logs/` bitgleich, danach weiter mit 0.1.1; Entfernen: App im Papierkorb, kein Prozess, Daten unverändert, `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide` bleiben (wie im Handbuch).
+
+### Befunde aus der VM
+
+- **Gatekeeper ist in den Images aus:** `spctl --status` „assessments disabled“, `spctl --assess` „accepted; override=security disabled“. Ohne Einschalten (`sudo spctl --global-enable` in der VM) gilt keine Probe; `run-in-tart.sh` schaltet es ein, das Protokoll prüft `spctl --status`.
+- **Gesperrter Pfad nach blockiertem Start:** Nach dem blockierten ersten Start einer App mit Kennzeichen bleibt jeder Start eines Programms unter `/Applications/RagOxide.app` in `dyld_start` hängen (gesehen mit `sample`), auch nach `xattr -dr` und auch für eine frische Kopie am selben Ort; eine Kopie an anderem Ort startet. Erst ein Neustart von `syspolicyd` (Root) löst das; mit einer Person beendet die Antwort auf den Dialog es. Ohne Fenster ersetzt das Skript die App deshalb durch eine Kopie ohne Kennzeichen und startet `syspolicyd` neu (in der VM per `sudoers`-Eintrag nur für diesen Befehl). Für das Handbuch bedeutsam: Wer die Warnung nur wegklickt und die App ersetzt, sieht beim nächsten Start dieselbe Sperre.
+- **Programme beenden sich ohne offene stdin:** `kb-parse-worker` und `kb-llm-watchdog` enden mit Code 3, wenn stdin geschlossen ist (Wächter nach ADR 0303); die Probe hält stdin offen.
+- **Vanilla-Images ohne Gast-Agent:** `tart exec` geht nicht, Steuerung per SSH.
+- **Tart:** Die Formel ist von `cirruslabs/cli` nach `openai/tools` umgezogen; Homebrew verlangt Vertrauen in den Tap (`brew trust --formula openai/tools/tart`, `…/softnet`).
+
+### Kriterien-Stand (B14, Bewertung durch die Prüfung)
+
+| Kriterium | Stand |
+|---|---|
+| F-O13-mac | Umgebung und Skript vorhanden, je Lauf frischer Klon, Netz abschaltbar und im Lauf geprüft, Nachweise ohne Pfade des Rechners im Repo. Lauf mit Fenster und Person steht aus |
+| O21-mac | in der VM: DMG einhängen, App nach `/Applications` (`ditto`, nicht per Finder gezogen), Start als normaler Benutzer ohne Admin-Abfrage. Hineinziehen im Finder und der Weg nach dem Hinweis von Gatekeeper brauchen eine Person |
+| O25-mac (Start in der Umgebung) | alle drei Programme starten in der VM (macOS 26). Start auf macOS 14 offen (Image `macos-sonoma-vanilla` nicht gezogen) |
+| O26-mac | Ersetzen und Daten erhalten belegt, mit abgeleiteter Fassung; Verhalten bei laufender App (Finder) braucht eine Person |
+| O27-mac | Meldung im Protokoll (`DatabaseNewer`), Datenbank unverändert, mit nachgestellter neuerer Datenbank (`user_version` 999). Wortlaut des Dialogs und Ausgangscode 13 brauchen eine Person; Index [Stufe 2] NICHT TESTBAR |
+| O28-mac | belegt: Papierkorb entfernt das Programm, Daten bleiben |
+| O31-mac | `spctl --assess` und `syspolicy_check` mit Quarantäne, erster Start blockiert. Nicht gültig im Sinn von F-O13-mac: Kennzeichen nachgestellt, kein Download mit Browser aus dem Artefakt der CI; Wortlaut der Meldung, „Dennoch öffnen“ und der Start ohne Rückfrage danach brauchen eine Person (NICHT TESTBAR ohne Fenster) |
+| O35-mac | Mitschnitt über Start, Leerlauf 600 s und Beenden in der VM mit Netz: keine Verbindung der App und der WKWebView. Einrichtung nur 20 s ohne Bedienung; Download-Abschnitt (Hugging Face, GitHub) NICHT TESTBAR bis `models-1`; DNS über `mDNSResponder` ist nicht zugeordnet; `lsof` je Sekunde sieht kurze Verbindungen unter einer Sekunde nicht ([Stufe 2]: Einlesen und Frage offen) |
+| O38-mac (vor „Grundausstattung“) | Installation, Start, Beenden und wieder öffnen, Papierkorb belegt; Einrichtung sichtbar, Bibliothek und Einstellungen bedienbar und die Bildschirmfotos brauchen eine Person. Benutzer mit Umlaut und Leerzeichen offen |
+| O38-mac (ab „Grundausstattung“) | Modellordner vorbefüllt und geprüft; Offline-Paket über die Einrichtung NICHT TESTBAR bis `models-1`; Einlesen, Frage, Zitat [Stufe 2] mit Person und vollständigen Modellen |
+| O46-mac | Teil „O21-mac und O38-mac vor Grundausstattung in der Umgebung“ ohne Person belegt, Sichtprüfung und O31-mac mit Browser-Download offen |
+
+### Nur mit Person oder später
+
+Lauf mit Fenster (`tart run` ohne `--no-graphics`, Anleitung in `smoke/macos/README.md`): Gatekeeper-Dialoge im Wortlaut und „Dennoch öffnen“, Bildschirmfotos, Einrichtung, Bibliothek, Einstellungen, Hineinziehen im Finder bei laufender App, Wortlaut der Meldung beim Zurückgehen. O31-mac mit einem in der VM per Safari aus dem CI-Artefakt geladenen DMG. macOS 14 (`macos-sonoma-vanilla`). Benutzer mit Umlaut und Leerzeichen. Grundausstattung über das Offline-Paket und Download nach `models-1`.
+
+### Prüfläufe B14
+
+| Prüfung | Ergebnis |
+|---|---|
+| `zsh -n` aller drei Skripte | grün; `shellcheck` nicht vorhanden und für zsh nicht geeignet |
+| `prepare-host.sh` mit B12- und neuem DMG | Freigabe vollständig, abgeleitete Fassung verifiziert (`codesign --verify --deep --strict`, `hdiutil verify`) |
+| `smoke-macos.sh --dry-run` | Plan ohne Änderung |
+| lokale Probe und zwei VM-Läufe | siehe „Läufe“ |
+| gefundene und behobene Fehler der Skripte | `path` als Variable überschrieb `PATH` (zsh), `$share:ro` als Modifikator `:r`, `local a=$1 b=${a…}` unter `set -u`, `int()` ohne `zsh/mathfunc`, `print "-…"` als Option, Prozess aus App Translocation nicht gefunden, Programme ohne Zeitgrenze hingen am gesperrten Pfad |
+
+Aufgeräumt: VM-Klone gelöscht (`tart list` zeigt nur `ragoxide-base`). Bleibt: Basis `ragoxide-base` (28 GB) und der Image-Cache, laut `du` zusammen 52 GB unter `~/.tart` (entfernen: `tart delete ragoxide-base` und `tart prune --entries=caches`); Tart bleibt installiert.
+
+### Nacharbeit nach der Prüfung (B14 FAIL, `docs/pruefung/mac-smoke-b14.md` 8f252b1)
+
+| Punkt | Stand | Nachweis |
+|---|---|---|
+| FAIL: `prepare-host.sh` lässt `$TMPDIR/ragoxide-prepare.*` (rund 293 MB) liegen | behoben | Der EXIT-Trap ist eine Funktion mit `no_err_exit`, `hdiutil detach … \|\| true` je Einhängepunkt, danach immer `rm -rf`; ebenso in `smoke-macos.sh` und `run-in-tart.sh`. Neuer Test `smoke/macos/test-prepare-host.sh` (kleine ad hoc signierte App im DMG, Lauf mit Erfolg und Lauf mit Fehler nach dem Anlegen des Arbeitsordners, je `TMPDIR` danach leer, kein Image eingehängt): vor der Behebung 2 FAIL („TMPDIR nach dem Lauf leer“, „… nach dem Fehler leer“), danach alle grün; läuft in der CI (Job „llama-server for macOS“) |
+| Reste des Baus | gelöscht | drei `ragoxide-prepare.*` (je 293 MB), `ragoxide-smoke.LwakXC`, `ragoxide-askpass.vUsq7O`; nach den neuen Läufen kein `ragoxide-*` des Skripts in `TMPDIR` |
+| Hinweis 3: „Erster Start blockiert“ | umgesetzt | PASS nur, wenn ein Prozess der App vor dem Start wartet (von Gatekeeper gehalten), sonst FAIL „die App startet nicht“; ohne Person dazu „Gegenstück: Start ohne Kennzeichen“ (PASS nur, wenn dieselbe App ohne Quarantäne startet) |
+| Hinweis 4: Einrichtung im Netzschritt, Bildschirmfotos | umgesetzt | eigene Zeilen: „Einrichtung im Netzmitschnitt“ NICHT TESTBAR, „Bildschirmfoto <name>“ MANUELL |
+| Hinweis 5: Meldung von `codesign` im FAIL | umgesetzt | FAIL „Signatur“ nennt die ersten Zeilen von `codesign --verify` |
+| Lokaler Probelauf beendet fremde RagOxide | abgesichert | Mit `--home` zählen nur Prozesse der Kopie unter `--apps` (Beenden per PID über `NSRunningApplication`, `kill_held` nur unter diesem Pfad); läuft schon eine RagOxide, bricht das Skript ab (gemeinsamer Socket der Einzelinstanz); Warnung in `smoke/macos/README.md` |
+| Beobachtet beim lokalen Lauf | abgefangen | Ein `open` direkt nach dem Ende erreichte einmal nichts (kein Start in 60 s); `stop_app` wartet nun 1 s nach dem Ende, `start_ready` öffnet nach 15 s ohne Start einmal erneut |
+
+Läufe nach der Nacharbeit: lokal (`--apps`/`--home`, ohne `gatekeeper`) 22 PASS, 0 FAIL, 8 MANUELL, 2 NICHT TESTBAR; VM ohne Netz 27 PASS, 0 FAIL, 14 MANUELL (davon 6 Bildschirmfotos), 3 NICHT TESTBAR; VM mit Netz (Leerlauf 120 s; 600 s gilt aus dem ersten Lauf) 12 PASS, 0 FAIL, 1 MANUELL, 2 NICHT TESTBAR (neu: Einrichtung NICHT TESTBAR, Gegenstück PASS), keine Verbindung der App oder der WKWebView. Klone gelöscht, `TMPDIR` ohne Reste.
 
 ## Vorschläge für docs/todo.md (nicht committet)
 

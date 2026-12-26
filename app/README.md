@@ -2,7 +2,7 @@
 
 Tauri-2-App über `KnowledgeBase` und `ModelHub`. Seit Paket O baut sie das Backend aus den echten Crates; das Phase-0-Backend über die Mocks von `kb-core` gibt es nur noch hinter dem Feature `mock-backend`. Abnahme: `docs/abnahme-app.md`, Stand und Nachweise: `BERICHT.md`.
 
-Stand: Stufe 2 nach ADR 0238 für die Verdrahtung: Einlesen (H) und Antworten (I) sind echt, Platzhalter gibt es nicht mehr. MCP (J) ist eingebunden (Stufe 2 MCP, Abschnitt „MCP-Kanal“); der Schalter in den Einstellungen kommt mit Phase 2. Paketierung: Für macOS gibt es seit B12 das ad-hoc signierte DMG mit den mitgelieferten Laufzeiten, der Hinweisdatei und dem Release-Workflow (Abschnitt „Paket für macOS“). Installer für Windows und Smoke-Test (B14) fehlen noch (macOS zuerst, ADR 0300).
+Stand: Stufe 2 nach ADR 0238 für die Verdrahtung: Einlesen (H) und Antworten (I) sind echt, Platzhalter gibt es nicht mehr. MCP (J) ist eingebunden (Stufe 2 MCP, Abschnitt „MCP-Kanal“); der Schalter in den Einstellungen kommt mit Phase 2. Paketierung: Für macOS gibt es seit B12 das ad-hoc signierte DMG mit den mitgelieferten Laufzeiten, der Hinweisdatei und dem Release-Workflow (Abschnitt „Paket für macOS“). Smoke-Test für macOS seit B14 (Abschnitt „Smoke-Test macOS“). Installer für Windows fehlt noch (macOS zuerst, ADR 0300).
 
 ## Backends (F-O1)
 
@@ -74,6 +74,10 @@ Release-Workflow: `.github/workflows/release-macos.yml` auf `macos-latest`, nur 
 - **Entfernen:** die App in den Papierkorb legen. Die Daten bleiben unter `~/Library/Application Support/dev.kerker.ragoxide` (Modelle, Datenbank, Index, Protokoll); wer sie nicht mehr braucht, löscht diesen Ordner und die Daten der Web-Ansicht unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide`.
 - **Datenschutz:** Die Datenbank ist nicht eigens verschlüsselt (ADR 0121); FileVault sollte eingeschaltet sein.
 - **Bedienen mit der Tastatur:** Wie in Safari und jeder Mac-App führt Tab ohne die Systemeinstellung „Tastaturnavigation“ nur zu Eingabefeldern und Listen. Knöpfe, Menüs, Filter und Zitatmarken erreicht man dann mit Wahl+Tab (rückwärts Wahl+Umschalt+Tab). Wer die App ganz mit der Tastatur bedient, schaltet unter Systemeinstellungen → „Tastatur“ die „Tastaturnavigation“ ein; dann erreicht Tab jedes Bedienelement (ADR 0306).
+
+## Smoke-Test macOS (F-O13-mac, B14, ADR 0307)
+
+`smoke/macos/`: `prepare-host.sh` füllt einen Freigabeordner (DMG, eine abgeleitete neuere Fassung, Modellpaket nach `models.toml`), `smoke-macos.sh` läuft in einer frischen macOS-VM und schreibt ein Protokoll mit PASS/FAIL je Prüfung (Installation, Gatekeeper, Start, Programme im Bundle, Grundausstattung, Neustart, Aktualisieren, Zurück, Entfernen, Netzmitschnitt), `run-in-tart.sh` macht den Lauf in Tart ohne Person (Klon, Netz an oder aus, Klon löschen). Schritte, Kriterien, Grenzen und die Anleitung für die VM stehen in `smoke/macos/README.md`. Dialoge von Gatekeeper, Bildschirmfotos und die Fragen an eine Person (Einrichtung sichtbar, Bibliothek bedienbar) gehen nur im Lauf mit Fenster.
 
 ## Threads (F-O8)
 
