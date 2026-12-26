@@ -22,9 +22,9 @@
 # pinned commit, sizes exact, SHA-256 computed locally and equal to the checksum Hugging
 # Face or GitHub states. The parser models are the assets of release models-1, byte-equal
 # to release models-v1 of docling.rs (its SHA256SUMS and the GitHub digests, checked
-# 2026-12-26). Everything else is not verified: `size_bytes` marked UNVERIFIED
-# is a rounded size from the analyses (decimal units) for showing the download size, a
-# missing one is unknown. kb-hub must reject any file without `sha256`.
+# 2026-12-26). The fallback embedding models are pinned with the size and LFS SHA-256
+# the Hugging Face API states for the pinned revision (2026-12-26), not downloaded.
+# A file without `sha256` is not verified; kb-hub must reject it.
 #
 # Licences: the licence of each entry is its `license` field (SPDX). For the answer
 # models it is the licence the Hugging Face API states (docs/analyse/tempomessung.md),
@@ -193,21 +193,22 @@ preference = 2
 dimension = 1024
 license = "Apache-2.0"
 source = "https://huggingface.co/Qdrant/Qwen3-Embedding-0.6B-onnx"
+# Files, sizes and SHA-256 from the Hugging Face API at the pinned revision (LFS SHA-256,
+# read 2026-12-26), not downloaded and not measured. The INT8 graph is one file
+# (1.12 GB) without external data: no external data reference in its first and last
+# 8 MB, and the repo's model.onnx_data belongs to the float32 graph onnx/model.onnx.
 
 [[models.files]]
-path = "model_quantized.onnx"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx" }
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/modell-stack.md
-size_bytes = 1120000000
+path = "onnx/model_quantized.onnx"
+source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx", revision = "af95f2c416ffe9379369ad64f9113e865db6112c" }
+sha256 = "b39d0623bfc7d2dfc2dcc0d32152c5c5b8d61e9e74679e8222dcce5cf32486b9"
+size_bytes = 1120604114
 
 [[models.files]]
 path = "tokenizer.json"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "Qdrant/Qwen3-Embedding-0.6B-onnx", revision = "af95f2c416ffe9379369ad64f9113e865db6112c" }
+sha256 = "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+size_bytes = 11423705
 
 [[models]]
 id = "bge-m3"
@@ -218,28 +219,28 @@ preference = 3
 dimension = 1024
 license = "MIT"
 source = "https://huggingface.co/BAAI/bge-m3"
+# Files, sizes and SHA-256 from the Hugging Face API at the pinned revision (LFS SHA-256,
+# read 2026-12-26); onnx/model.onnx downloaded and equal. The graph reads all 389
+# initializers from onnx/model.onnx_data and nothing else; onnx/Constant_7_attr__value
+# in the repo is not referenced (read with onnx 1.23.2, without external data).
 
 [[models.files]]
 path = "onnx/model.onnx"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "f84251230831afb359ab26d9fd37d5936d4d9bb5d1d5410e66442f630f24435b"
+size_bytes = 724923
 
 [[models.files]]
 path = "onnx/model.onnx_data"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: UNVERIFIED - rounded value from docs/analyse/modell-stack.md
-size_bytes = 2270000000
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "1eebfb28493f67bba03ce0ef64bfdc7fc5a3bd9d7493f818bb1d78cd798416b4"
+size_bytes = 2266820608
 
 [[models.files]]
 path = "tokenizer.json"
-# revision: OPEN
-source = { kind = "hugging_face", repo = "BAAI/bge-m3" }
-# sha256: UNVERIFIED
-# size_bytes: OPEN
+source = { kind = "hugging_face", repo = "BAAI/bge-m3", revision = "5617a9f61b028005a4858fdac845db406aefb181" }
+sha256 = "21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08"
+size_bytes = 17098108
 
 # ---------------------------------------------------------------- reranker
 # Only the supported tier has a reranker; below the minimum the app runs without one
