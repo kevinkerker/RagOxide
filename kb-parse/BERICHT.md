@@ -312,3 +312,7 @@ M Cargo.lock
 ```
 
 Außer `kb-parse/` und `Cargo.lock` ist nichts geändert. Keine Bau- oder Ausgabedateien liegen unversioniert im Worktree (`target/` ist in `.gitignore`).
+
+## Messung B17 auf dem M6 (2026-12-26)
+
+F-A3-mac gemessen, Protokoll: `docs/pruefung/messung-b17-m6.md`. PDFs mit Text 0,18 bis 0,70 s je Seite (warm), Bildseiten 2,6 s, Spitze des Workers bis 3,9 GB RSS, Abbruch im Amtsblatt 0,03 bis 0,04 s. Nacharbeit: `kb-parse-dump` verknüpft `RAGOXIDE_TEST_MODELS_DIR` nur mit `cmd /C mklink /J` (`src/bin/kb-parse-dump.rs:150`) und scheitert außerhalb von Windows mit „No such file or directory“; gemessen wurde mit `--model-dir` (Protokoll, Hinweis M2). Ein `measure.ps1`-Gegenstück für macOS fehlt.

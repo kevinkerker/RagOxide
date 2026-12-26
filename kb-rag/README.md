@@ -204,7 +204,7 @@ In I wird der Stand mit den Startwerten aus `PipelineConfig` gemessen, an einem 
   - Zitatgenauigkeit und Zeiten nach I45.
 - **Nicht in I gemessen:** der Anteil der Zitate auf einer Belegstelle (Zielwert 95 %, ADR 0237) und der Fragenkatalog `corpus/questions.toml`, der Parser, Chunker und Index braucht. Den Katalog misst Paket N in Phase 2 mit `kb-eval` über die ganze Kette gegen die Zielwerte (richtige Fundstelle unter den ersten zehn bei mindestens 90 %, Zitate auf einer Belegstelle mindestens 95 %; ADR 0007, ADR 0237).
 - **Einstellen in Phase 2:** Chunk-Größe, Gewicht und Konstante der Fusion, `rerank_candidates`, `max_sources`, `prompt_token_budget`, `min_relevance` je Modell, `min_similarity`, den Prompt, die Temperatur und die Reserve von 128 Token (ADR 0081 bis 0083, ADR 0132, ADR 0183, ADR 0195, ADR 0197, ADR 0204).
-- **Stand:** Messwerte mit echten Modellen fehlen noch. Messort ist nach ADR 0300 das MacBook Pro M6 mit 32 GB und Metal (ADR 0301, I45-mac); gemessen wird gesammelt in B17 (`docs/mac-release-plan.md`).
+- **Stand (I45-mac, B17, 2026-12-26):** gemessen auf dem MacBook Pro M6 mit Metal, Protokoll `docs/pruefung/messung-b17-m6.md`. Bei 8 vollen Quellen, Stufe Schnell, 20 Kandidaten mit `bge-reranker-v2-m3`: bis `Sources` 3,18 s (Reranking 3,19 s), erstes `Delta` 3,72 s, `Done` 3,97 s; mit `gte-multilingual-reranker-base` 1,46 / 2,00 / 2,28 s.
 - **Zielwerte für Tor 3:** Quellenliste nach höchstens 10 s, erstes Wort nach höchstens 60 s (ADR 0078, ADR 0083). Für das Mac-Release gelten sie auf dem M6 (I45-mac).
 
 ## Abhängigkeiten

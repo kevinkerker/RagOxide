@@ -1028,3 +1028,7 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 ## Teile für das Referenzgerät und Phase 2
 
 O08 (Zeit), O15 (zwei Prozesse), O16 bis O18 mit echten Prozessen, O19, O20, O48, O38, O39 und alle [Referenzgerät]-Teile der Abnahme; O09 mit eingelesenen Dokumenten, O12-Test, O39.
+
+## Messung B17 auf dem M6 (2026-12-26)
+
+Protokoll: `docs/pruefung/messung-b17-m6.md`. O19-mac Punkt (a): App 192 MB, WebKit 54 MB, zusammen 246 MB (`phys_footprint`). O20-mac: Fenster warm im Median 242 ms nach `open` (erster Start nach dem Bau 1.721 ms), bereit (leer) 395 ms, Beenden 160 ms; `.app` 305,8 MB, `ragoxide` 239,1 MB, `kb-parse-worker` 44,7 MB, `llama-server/` 20,2 MB, DMG 114,7 MB. NICHT MESSBAR: O19 (b) bis (f), O20 mit 1.000 Dokumenten und Laden der Hüllen, O48-mac. Die schnelle Stufe ist mit dem echten `models.toml` erst nach `models-1` bereit (Parser-Modelle ohne Prüfsumme gelten als fehlend), und MCP ist erst nach `paket-o-mcp` in der App.
