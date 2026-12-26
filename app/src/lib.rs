@@ -14,6 +14,7 @@
 //! - `menu`: the menu on macOS,
 //! - `bindings`: generation of `ui/api/bindings.ts`.
 
+pub mod activity;
 pub mod api;
 pub mod backend;
 mod bindings;

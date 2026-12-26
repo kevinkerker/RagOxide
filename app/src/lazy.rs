@@ -11,7 +11,8 @@
 //! Embedder and reranker are dropped, each on its own, when no call used them for the idle
 //! time ([`DEFAULT_IDLE_UNLOAD`]); a running call or a [`UseGuard`] (held by the app while
 //! a file is parsed for ingestion) counts as use. The value is dropped on a blocking
-//! thread. The next call loads again. The token counter shares the tokenizer of the
+//! thread. The next call loads again. While a model loads or is in use, the app holds an
+//! [`Activity`] against App Nap (B1). The token counter shares the tokenizer of the
 //! embedder (about 32 MB) and is kept once loaded, together with the chunker that holds
 //! it, so unloading the embedder frees only its session.
 
@@ -25,6 +26,8 @@ use kb_core::{
     TokenCounter, async_trait,
 };
 use tokio::time::Instant;
+
+use crate::activity::Activity;
 
 /// Time without a call after which embedder and reranker are unloaded (ADR 0245). Phase 2
 /// sets the value; tests pass a short one to [`LazyModels::new`].
@@ -180,8 +183,11 @@ impl<T: Clone + Send + Sync + 'static> Slot<T> {
     fn hold(self: &Arc<Self>) -> UseGuard {
         self.busy.fetch_add(1, Ordering::SeqCst);
         let slot = Arc::clone(self);
+        // Loading and work of a model keep App Nap off (B1).
+        let activity = Activity::begin();
         UseGuard {
             end: Some(Box::new(move || {
+                drop(activity);
                 *slot
                     .last_used
                     .lock()
