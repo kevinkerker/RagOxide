@@ -120,13 +120,20 @@ fn start(app: &AppHandle) -> tauri::Result<()> {
 /// commands run, so that `set_mcp_enabled` finds it. A failure is logged with its kind;
 /// the app runs on without the channel and the user can turn it on again.
 async fn start_mcp(handle: &AppHandle, backend: &backend::Backend, data_dir: std::path::PathBuf) {
+    let slot = handle.state::<McpSlot>();
+    if slot.is_closed() {
+        return;
+    }
     let channel = Arc::new(McpChannel::new(backend.knowledge_base().clone(), data_dir));
     match channel.start().await {
         Ok(true) => log::event("mcp channel open"),
         Ok(false) => {}
         Err(error) => log::event(&format!("mcp channel not opened: {:?}", error.kind())),
     }
-    handle.state::<McpSlot>().set(channel);
+    // The app ended while the channel opened: close it, so that no socket stays behind.
+    if !slot.set(Arc::clone(&channel)) {
+        channel.shutdown().await;
+    }
 }
 
 #[cfg(not(feature = "mock-backend"))]
@@ -231,23 +238,21 @@ fn shutdown(app: &AppHandle) {
             .take()
     });
     let mcp = app.try_state::<McpSlot>().and_then(|slot| slot.take());
-    let finished = finish_within(SHUTDOWN_LIMIT, async {
-        // First the channel: it cancels running MCP requests and lets go of the
-        // knowledge base, so that the components below can be freed.
-        if let Some(mcp) = mcp {
-            mcp.shutdown().await;
-        }
-        match (wired, backend) {
-            (Some(wired), backend) => {
-                // The wired value must hold the last references, so that the store
-                // closes on the blocking thread of `Wired::shutdown`.
-                drop(backend);
-                wired.shutdown().await;
+    let finished = finish_within(
+        SHUTDOWN_LIMIT,
+        mcp::finish(mcp, async {
+            match (wired, backend) {
+                (Some(wired), backend) => {
+                    // The wired value must hold the last references, so that the store
+                    // closes on the blocking thread of `Wired::shutdown`.
+                    drop(backend);
+                    wired.shutdown().await;
+                }
+                (None, Some(backend)) => backend.shutdown().await,
+                (None, None) => {}
             }
-            (None, Some(backend)) => backend.shutdown().await,
-            (None, None) => {}
-        }
-    });
+        }),
+    );
     log::event(&format!(
         "shutdown {} after {} ms",
         if finished { "done" } else { "cut off" },

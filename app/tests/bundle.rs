@@ -243,3 +243,54 @@ fn the_llama_server_build_follows_models_toml() {
             .any(|f| f.path == format!("llama.cpp-{commit}.tar.gz") && f.sha256.is_some())
     );
 }
+
+/// The list of files of the `.app` in `app/BERICHT.md` (O23-mac): the table below the
+/// heading [`FILE_LIST`] names every program of the release configuration. With
+/// `RAGOXIDE_TEST_APP_FILES=<path>/app-files.sha256` of a build, it must hold exactly
+/// the files and hashes of that build (copy `app-files.md` of the build into the report).
+#[test]
+fn the_file_list_in_the_report_names_every_program_and_matches_the_build() {
+    const FILE_LIST: &str = "Dateien der `.app` (O23-mac, aktueller Bau";
+    let report = std::fs::read_to_string(app_dir().join("BERICHT.md")).unwrap();
+    let start = report.find(FILE_LIST).expect("file list in app/BERICHT.md");
+    let listed: Vec<(String, String)> = report[start..]
+        .lines()
+        .skip_while(|line| !line.starts_with('|'))
+        .take_while(|line| line.starts_with('|'))
+        .skip(2)
+        .map(|line| {
+            let cells: Vec<&str> = line
+                .split('|')
+                .map(|c| c.trim().trim_matches('`'))
+                .collect();
+            (cells[1].to_owned(), cells[3].to_owned())
+        })
+        .collect();
+    let release = json(&app_dir().join("bundle").join("tauri.macos-release.json"));
+    for bin in release["bundle"]["externalBin"].as_array().unwrap() {
+        let name = format!("Contents/MacOS/{}", stem(bin.as_str().unwrap()));
+        assert!(
+            listed.iter().any(|(path, _)| *path == name),
+            "{name} missing in the file list of app/BERICHT.md"
+        );
+    }
+    let Some(files) = std::env::var_os("RAGOXIDE_TEST_APP_FILES") else {
+        eprintln!("Hashes übersprungen: RAGOXIDE_TEST_APP_FILES nicht gesetzt");
+        return;
+    };
+    let built: Vec<(String, String)> = std::fs::read_to_string(files)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let (hash, file) = line.split_once("  ").unwrap();
+            (
+                file.trim_start_matches("RagOxide.app/").to_owned(),
+                hash.to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed, built,
+        "file list of app/BERICHT.md against the build"
+    );
+}

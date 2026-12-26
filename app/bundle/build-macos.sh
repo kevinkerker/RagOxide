@@ -15,6 +15,7 @@
 #   RagOxide_<v>_aarch64.dmg  the DMG: app, link to /Applications, LICENSE.md, notices
 #   SHA256SUMS                checksums of DMG and notices file
 #   app-files.sha256          every file of the .app with SHA-256 (O23-mac)
+#   app-files.md              the same as a table for app/BERICHT.md
 #
 # The release profile comes from environment variables as in F-O11; preset values can be
 # overridden from outside.
@@ -143,6 +144,11 @@ done
 [[ "$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$plist")" == "$min_macos" ]] ||
   die "LSMinimumSystemVersion is not $min_macos"
 (cd "$app/.." && find RagOxide.app -type f -print0 | sort -z | xargs -0 shasum -a 256) >"$out/app-files.sha256"
+# The same list as a Markdown table (path, size in bytes, SHA-256) for app/BERICHT.md;
+# tests/bundle.rs compares the report with app-files.sha256 (O23-mac).
+while read -r hash file; do
+  printf '| `%s` | %s | `%s` |\n' "${file#RagOxide.app/}" "$(stat -f %z "$app/../$file")" "$hash"
+done <"$out/app-files.sha256" >"$out/app-files.md"
 
 # ---------------------------------------------------------------- DMG
 

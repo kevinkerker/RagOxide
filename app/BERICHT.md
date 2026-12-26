@@ -56,6 +56,21 @@ Branch `paket-o-mcp` auf `main` 283cc46. Auftrag: `kb-mcp` (J, auf `main`) in di
 1. **Lesebefehl für den Schalter:** Für den Schalter in den Einstellungen (Phase 2) braucht die Oberfläche den gespeicherten Wert; kein Kriterium und kein ADR sieht dafür einen Befehl vor (O52 nennt nur `set_mcp_enabled`). Vorschlag: `get_mcp_state() -> { enabled, open }` oder ein Feld in `SetupState`. Nicht gebaut.
 2. **Fehler am Start sichtbar machen:** Ist der Schalter an und der Kanal am Start nicht zu öffnen (etwa belegt), steht das nur im Protokoll. Der README von J verlangt, dass die App `AddrInUse`, `PermissionDenied` und `InvalidInput` anzeigt; ohne Ereignis oder Lesebefehl geht das in der Oberfläche nicht. Mit Antrag 1 zu entscheiden (z. B. `open: false` mit Fehlerart).
 
+### Nacharbeit nach dem ersten Durchgang (FAIL O23-mac, `docs/pruefung/app-mcp.md` 4a801ce)
+
+| Punkt | Stand | Nachweis und Gegenprobe |
+|---|---|---|
+| 1 O23-mac Dateiliste | erledigt | DMG neu gebaut (`5e5348d7…eb752`, 115.210.222 Byte). `build-macos.sh` schreibt jetzt neben `app-files.sha256` auch `app-files.md` (Pfad, Größe, SHA-256 als Tabelle); die Dateiliste im Abschnitt B12 (O23-mac, „aktueller Bau“) ist daraus übernommen, mit `Contents/MacOS/ragoxide-mcp` (`bec7e3a8…f0f2`). Test `the_file_list_in_the_report_names_every_program_and_matches_the_build`: jedes `externalBin` muss in der Liste stehen (läuft immer); mit `RAGOXIDE_TEST_APP_FILES=<Bau>/app-files.sha256` müssen Dateien und Hashes gleich dem Bau sein. Gegenproben: Zeile `ragoxide-mcp` entfernt → rot („missing in the file list“); ein Hash verändert → rot. Gegen den neuen Bau: 6 grün (mit `RAGOXIDE_TEST_APP_BUNDLE` auf das DMG) |
+| 2a erst öffnen, dann schreiben | erledigt | Test `turning_on_opens_before_it_writes` (unix): belegter Endpunkt und nicht beschreibbarer Datenordner → Fehler des Öffnens (`AddrInUse`), keine Datei. Gegenprobe „erst schreiben“ → rot |
+| 2b Reihenfolge beim Beenden | erledigt | Das Ende läuft über `mcp::finish(mcp, components)`; Test `the_end_closes_the_channel_before_the_components`: wenn die Komponenten freigegeben werden, ist der Kanal zu, der Socket weg, und er öffnet nicht mehr. Gegenprobe (Komponenten zuerst) → rot |
+| 2c Breite des Fensters | erledigt | Öffnen über `mcp::start_serving`; Unit-Test `a_failure_after_a_while_within_the_window_is_an_error` (Fehler nach 100 ms gilt als Fehler beim Öffnen) und `a_serving_future_that_runs_on_counts_as_open`. Gegenprobe `OPEN_WAIT = 0` → rot |
+| 3a Beenden während des Starts | erledigt | `McpSlot` ist nach `take` geschlossen; `start_mcp` öffnet nicht mehr, wenn er zu ist, und schließt einen Kanal, den der Slot nach dem Öffnen ablehnt. Tests `a_closed_slot_refuses_a_late_channel` (Integration), `taking_closes_the_slot` (Unit). Rest-Lücke: Endet der Prozess, während der Kanal gerade öffnet, bleibt die Socket-Datei; der nächste Start ersetzt sie (F-J1-mac) |
+| 3b Schreiben nach Öffnungsfehler scheitert | erledigt | Fehlerart ins Protokoll (`mcp switch not written off: …`); der Befehl meldet weiter den Fehler des Öffnens |
+| 4 Befund in `kb-mcp` | in `docs/todo.md` mit Reproduktion | nicht in diesem Branch behoben |
+| 5 Flake `h45_09_watch_reads_changes_behind_a_junction` | in `docs/todo.md` bei den Timing-Flakes | |
+
+Prüfläufe nach der Nacharbeit: `cargo fmt --all --check` grün; beide Clippy-Läufe grün; `cargo test --workspace --locked --no-fail-fast` 1125 bestanden, 0 fehlgeschlagen, 4 ignoriert; mit `mock-backend` backend 25, shutdown 3, mcp 11, bindings 2 grün; `tests/bundle.rs` mit `RAGOXIDE_TEST_APP_FILES` 6 grün. UI nicht berührt.
+
 ## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
 
 `origin/main` mit ADR 0312 (8f9a4aa) gemergt. Je Punkt:
@@ -243,21 +258,22 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, Bau nach dem fünften Durchgang; Größe in Byte):
+Dateien der `.app` (O23-mac, aktueller Bau: Nacharbeit Stufe 2 MCP vom 2026-12-26, DMG `5e5348d7…eb752`; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 3644 | `f7893ade2cbb818db767f359388c969850be10e3056f353c64c3f46d2960e96f` |
+| `Contents/_CodeSignature/CodeResources` | 3866 | `21898f3afdd070d2547b711f53efdcd2792167516efe1b3d3aeed663dcd4c603` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239146432 | `e87cb7a980be4a6b49775bb45a43a3d5d5303c912f269eab1291f77ac7f6925a` |
+| `Contents/MacOS/ragoxide` | 239677024 | `2ab236c5d24b73869901f058d0267a906278773302749510df688c7e7b9035e0` |
+| `Contents/MacOS/ragoxide-mcp` | 916992 | `bec7e3a8093d52157288a989f75c408163105b5e16a67efc96e2eb9b75f9d0f2` |
 | `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
 | `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee` |
-| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118153 | `677ea1cc8498c1ee72dbb72e6d3e6f169c3e9e7e5648883cebc5cf1a8070e017` |
+| `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118167 | `6a2e5dd4b9a92d52574dd3471dadd50a45c7aad26ff13ed9644e57efc7a45bf9` |
 
-`llama-server/` enthält seit ADR 0315 nur noch das selbst gebaute `llama-server` und die `LICENSE` von llama.cpp. `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `llama-server`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur, Bau); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
+`llama-server/` enthält seit ADR 0315 nur noch das selbst gebaute `llama-server` und die `LICENSE` von llama.cpp. `ragoxide`, `kb-parse-worker`, `kb-llm-watchdog`, `ragoxide-mcp`, `llama-server`, `Info.plist` und `CodeResources` ändern sich mit jedem Bau (Signatur, Bau); die Liste jedes Baus liegt als `app-files.sha256` neben dem DMG und im Artefakt des Workflows.
 
 ### Nacharbeit nach dem zweiten Durchgang (B12 FAIL, `docs/pruefung/app.md` 737d29a)
 

@@ -252,3 +252,73 @@ async fn after_the_end_nothing_opens_and_the_switch_stays() {
     assert!(read_switch(dir.path()));
     assert!(!channel.is_open().await);
 }
+
+/// Turning on opens first and writes then: with a busy endpoint and a data folder that
+/// cannot be written, the error is the one of opening, not of writing.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_on_opens_before_it_writes() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let place = endpoint(dir.path());
+    let kb = knowledge_base().await;
+    let busy = McpChannel::with_endpoint(kb.clone(), dir.path().join("other"), place.clone());
+    busy.set_enabled(true).await.unwrap();
+
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let channel = McpChannel::with_endpoint(kb, data.clone(), place);
+    let error = channel.set_enabled(true).await.unwrap_err();
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse, "{error}");
+    assert_eq!(stored(&data), None);
+    busy.shutdown().await;
+}
+
+/// The end of the app closes the channel before the components are freed: when they
+/// are, the channel is closed, its socket gone and it opens no more.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_end_closes_the_channel_before_the_components() {
+    let dir = tempfile::tempdir().unwrap();
+    let channel = Arc::new(McpChannel::with_endpoint(
+        knowledge_base().await,
+        dir.path().to_owned(),
+        endpoint(dir.path()),
+    ));
+    channel.set_enabled(true).await.unwrap();
+    let seen = Arc::clone(&channel);
+    let freed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mark = Arc::clone(&freed);
+    ragoxide_app::mcp::finish(Some(Arc::clone(&channel)), async move {
+        assert!(!seen.is_open().await, "the channel still runs");
+        #[cfg(unix)]
+        {
+            let Endpoint::Socket(path) = seen.endpoint();
+            assert!(!path.exists(), "the socket is still there");
+        }
+        let error = seen.set_enabled(true).await.unwrap_err();
+        assert_eq!(mcp_error_kind(&error), ErrorKind::Cancelled);
+        mark.store(true, std::sync::atomic::Ordering::SeqCst);
+    })
+    .await;
+    assert!(freed.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+/// A channel set up while the app ends is refused by the closed slot, so that the start
+/// closes it again instead of leaving a socket behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_slot_refuses_a_late_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let channel = Arc::new(McpChannel::with_endpoint(
+        knowledge_base().await,
+        dir.path().to_owned(),
+        endpoint(dir.path()),
+    ));
+    let slot = ragoxide_app::mcp::McpSlot::default();
+    assert!(slot.set(Arc::clone(&channel)));
+    assert!(slot.take().is_some());
+    assert!(slot.is_closed());
+    assert!(!slot.set(Arc::clone(&channel)));
+    assert!(slot.get().is_none());
+}

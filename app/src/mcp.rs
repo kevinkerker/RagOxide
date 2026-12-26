@@ -95,6 +95,22 @@ async fn serve(server: McpServer, endpoint: Endpoint, token: CancellationToken) 
     }
 }
 
+/// Drives `serving` (opening, then serving the channel) for up to [`OPEN_WAIT`]: if it
+/// ends within that time, opening failed and its error comes back; if it still runs, the
+/// channel is open and `serving` goes on as a task.
+pub async fn start_serving<F>(serving: F) -> io::Result<tokio::task::JoinHandle<io::Result<()>>>
+where
+    F: std::future::Future<Output = io::Result<()>> + Send + 'static,
+{
+    let mut serving = Box::pin(serving);
+    if let Ok(result) = tokio::time::timeout(OPEN_WAIT, serving.as_mut()).await {
+        return Err(result
+            .err()
+            .unwrap_or_else(|| io::Error::other("the MCP channel closed at once")));
+    }
+    Ok(tokio::spawn(serving))
+}
+
 struct Open {
     token: CancellationToken,
     task: tokio::task::JoinHandle<io::Result<()>>,
@@ -179,7 +195,9 @@ impl McpChannel {
         }
         if enabled {
             if let Err(error) = self.open(&mut state).await {
-                let _ = self.write(false).await;
+                if let Err(written) = self.write(false).await {
+                    crate::log::event(&format!("mcp switch not written off: {:?}", written.kind()));
+                }
                 return Err(error);
             }
             if let Err(error) = self.write(true).await {
@@ -231,16 +249,8 @@ impl McpChannel {
         Self::close(state).await;
         let server = state.server.clone().ok_or_else(ending)?;
         let token = CancellationToken::new();
-        let mut serving = Box::pin(serve(server, self.endpoint.clone(), token.clone()));
-        if let Ok(result) = tokio::time::timeout(OPEN_WAIT, serving.as_mut()).await {
-            return Err(result
-                .err()
-                .unwrap_or_else(|| io::Error::other("the MCP channel closed at once")));
-        }
-        state.open = Some(Open {
-            token,
-            task: tokio::spawn(serving),
-        });
+        let task = start_serving(serve(server, self.endpoint.clone(), token.clone())).await?;
+        state.open = Some(Open { token, task });
         Ok(())
     }
 
@@ -253,26 +263,106 @@ impl McpChannel {
 }
 
 /// The channel of the running app (Tauri state), set once the backend is ready and
-/// taken at the end.
+/// taken at the end. After [`McpSlot::take`] the slot is closed: a channel that the start
+/// set up meanwhile is refused, so that its caller shuts it down.
 #[derive(Default)]
-pub struct McpSlot(Mutex<Option<Arc<McpChannel>>>);
+pub struct McpSlot(Mutex<SlotState>);
+
+#[derive(Default)]
+enum SlotState {
+    #[default]
+    Empty,
+    Set(Arc<McpChannel>),
+    Closed,
+}
 
 impl McpSlot {
-    /// Holds `channel`.
-    pub fn set(&self, channel: Arc<McpChannel>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(channel);
+    fn state(&self) -> std::sync::MutexGuard<'_, SlotState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Holds `channel`; `false` if the app ends already and the slot is closed.
+    pub fn set(&self, channel: Arc<McpChannel>) -> bool {
+        let mut state = self.state();
+        if matches!(*state, SlotState::Closed) {
+            return false;
+        }
+        *state = SlotState::Set(channel);
+        true
+    }
+
+    /// Whether the app ends already.
+    pub fn is_closed(&self) -> bool {
+        matches!(*self.state(), SlotState::Closed)
     }
 
     /// The channel, if the app runs.
     pub fn get(&self) -> Option<Arc<McpChannel>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        match &*self.state() {
+            SlotState::Set(channel) => Some(Arc::clone(channel)),
+            SlotState::Empty | SlotState::Closed => None,
+        }
     }
 
-    /// Takes the channel at the end of the app.
+    /// Takes the channel at the end of the app and closes the slot.
     pub fn take(&self) -> Option<Arc<McpChannel>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+        match std::mem::replace(&mut *self.state(), SlotState::Closed) {
+            SlotState::Set(channel) => Some(channel),
+            SlotState::Empty | SlotState::Closed => None,
+        }
+    }
+}
+
+/// The end of the app (F-O9, ADR 0248): first the MCP channel, which cancels running MCP
+/// requests and lets go of the knowledge base, then `components`, which free the
+/// components and need the last references to them.
+pub async fn finish(
+    mcp: Option<Arc<McpChannel>>,
+    components: impl std::future::Future<Output = ()>,
+) {
+    if let Some(mcp) = mcp {
+        mcp.shutdown().await;
+    }
+    components.await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_failure_after_a_while_within_the_window_is_an_error() {
+        // Opening that takes 100 ms (as `connect` to an existing socket could) still
+        // counts: the window must be wider than that.
+        let late = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            Err(io::Error::new(io::ErrorKind::AddrInUse, "late"))
+        };
+        let error = start_serving(late).await.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_serving_future_that_runs_on_counts_as_open() {
+        let token = CancellationToken::new();
+        let stop = token.clone();
+        let task = start_serving(async move {
+            stop.cancelled().await;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert!(!task.is_finished());
+        token.cancel();
+        task.await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn taking_closes_the_slot() {
+        let slot = McpSlot::default();
+        assert!(!slot.is_closed());
+        assert!(slot.take().is_none());
+        assert!(slot.is_closed());
+        assert!(slot.get().is_none());
     }
 }
