@@ -1529,6 +1529,11 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       return structuredClone(settings);
     },
 
+    async set_mcp_enabled() {
+      // The mock has no MCP channel; the switch is not part of the settings (F-O22).
+      return null;
+    },
+
     async setup_state() {
       const models = modelsFor(tier, "fast");
       const missing = missingFor("fast");

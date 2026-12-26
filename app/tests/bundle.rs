@@ -64,6 +64,8 @@ fn the_release_configuration_puts_the_programs_where_the_app_looks() {
         "{external:?}"
     );
     assert!(programs.llama_server.is_file(), "{targets:?}");
+    // MCP clients start ragoxide-mcp from next to the executable (F-O7-mac, ADR 0248).
+    assert!(macos.join("ragoxide-mcp").is_file(), "{external:?}");
     assert!(targets.contains(&format!("{LLAMA_SERVER_DIR}/")));
     assert!(targets.contains(&"THIRD-PARTY-NOTICES.txt".to_owned()));
 
@@ -71,8 +73,8 @@ fn the_release_configuration_puts_the_programs_where_the_app_looks() {
     // program suffix).
     assert_eq!(
         external,
-        ["kb-parse-worker", "kb-llm-watchdog"],
-        "kb_parse::worker_file_name, kb_llm::watchdog_file_name"
+        ["kb-parse-worker", "kb-llm-watchdog", "ragoxide-mcp"],
+        "kb_parse::worker_file_name, kb_llm::watchdog_file_name, the program of kb-mcp"
     );
 }
 
@@ -114,7 +116,8 @@ fn the_build_script_follows_kb_llm_and_the_release_configuration() {
 
 /// Runs the programs of a built app the way the app finds them (`Programs` from
 /// `Contents/MacOS`): the parse worker converts a Markdown file, the watchdog starts
-/// `llama-server --version` from `Contents/Resources/llama-server`. Needs
+/// `llama-server --version` from `Contents/Resources/llama-server`, and `ragoxide-mcp`
+/// answers `initialize`. Needs
 /// `RAGOXIDE_TEST_APP_BUNDLE=<path>/RagOxide.app` (after `app/bundle/build-macos.sh`, or
 /// in the mounted DMG); otherwise skipped.
 #[test]
@@ -157,6 +160,34 @@ fn the_programs_of_a_built_app_run_from_the_bundle() {
         + &String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{}: {text}", output.status);
     assert!(text.contains("build 12359"), "{text}");
+
+    // ragoxide-mcp answers `initialize` itself while no app serves the channel (F-J15)
+    // and ends with code 0 when its standard input ends.
+    let mut mcp = std::process::Command::new(
+        Path::new(&bundle)
+            .join("Contents")
+            .join("MacOS")
+            .join("ragoxide-mcp"),
+    )
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .spawn()
+    .unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = mcp.stdin.take().unwrap();
+        stdin
+            .write_all(
+                b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\
+                  \"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\
+                  \"clientInfo\":{\"name\":\"probe\",\"version\":\"1\"}}}\n",
+            )
+            .unwrap();
+    }
+    let output = mcp.wait_with_output().unwrap();
+    let answer = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{}", output.status);
+    assert!(answer.contains("\"serverInfo\""), "{answer}");
 }
 
 /// ADR 0315: the build script of llama-server uses the pinned commit, the CMake switches

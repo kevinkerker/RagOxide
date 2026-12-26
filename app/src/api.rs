@@ -155,6 +155,13 @@ pub struct AnswerLevelArgs {
     pub level: AnswerLevel,
 }
 
+/// Arguments of `set_mcp_enabled` (F-O22, ADR 0284).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct McpEnabledArgs {
+    /// `true` opens the MCP channel, `false` closes it.
+    pub enabled: bool,
+}
+
 /// Arguments of `update_settings`: the settings of the user interface. The library scope
 /// changes only through the folder and exclusion commands, the answer level only
 /// through `set_answer_level`.

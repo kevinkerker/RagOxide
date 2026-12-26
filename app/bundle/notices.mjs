@@ -3,7 +3,8 @@
 //
 //   node app/bundle/notices.mjs <out> <llama-server folder> <cargo-about json>...
 //
-// The cargo-about files (one per cargo call of the build: app, parse worker, watchdog;
+// The cargo-about files (one per cargo call of the build: app, parse worker, watchdog,
+// MCP program;
 // app/bundle/about.toml) cover the Rust crates. Added: NOTICE files of the crates
 // (Apache-2.0, section 4 d), where the source of MPL-2.0 crates is (MPL-2.0, section
 // 3.2), the license files of docling-pdf's data, the npm packages of the interface
@@ -56,7 +57,8 @@ const crateList = [...crates.values()].sort((a, b) =>
 );
 
 const rustBodies = [
-  "The programs of RagOxide (the app, kb-parse-worker, kb-llm-watchdog) contain the " +
+  "The programs of RagOxide (the app, kb-parse-worker, kb-llm-watchdog, ragoxide-mcp) " +
+    "contain the " +
     "following Rust crates:\n\n" +
     crateList.map((c) => `  ${c.name} ${c.version} (${c.license ?? "see below"})`).join("\n"),
 ];

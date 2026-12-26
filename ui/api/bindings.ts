@@ -1353,6 +1353,15 @@ export type AnswerLevelArgs = {
 level: AnswerLevel, };
 
 /**
+ * Arguments of `set_mcp_enabled` (F-O22, ADR 0284).
+ */
+export type McpEnabledArgs = { 
+/**
+ * `true` opens the MCP channel, `false` closes it.
+ */
+enabled: boolean, };
+
+/**
  * Arguments of `update_settings`: the settings of the user interface. The library scope
  * changes only through the folder and exclusion commands, the answer level only
  * through `set_answer_level`.
@@ -1738,6 +1747,15 @@ export interface Commands {
    */
   set_answer_level: { args: AnswerLevelArgs; event: null; result: Settings };
   /**
+   * Turns MCP access on or off (F-O22, ADR 0212, 0284): writes the switch to its own
+   * file in the data folder and opens or closes the channel that `ragoxide-mcp`
+   * connects to. MCP is off from the factory and after a missing or unreadable file;
+   * the stored value holds after a restart. If the channel cannot be opened, the
+   * command rejects (`resource_busy` if another program serves the channel already,
+   * otherwise `io` with the reason) and the switch stays off. Shell (phase 2).
+   */
+  set_mcp_enabled: { args: McpEnabledArgs; event: null; result: null };
+  /**
    * Returns hardware and tier (ADR 0056), the base equipment (ingestion and the fast
    * level) with the files still missing and their size, every answer level with
    * whether it is offered and ready and what it still needs, the level chosen last,
@@ -1797,6 +1815,7 @@ export const COMMAND_NAMES = [
   "get_settings",
   "update_settings",
   "set_answer_level",
+  "set_mcp_enabled",
   "setup_state",
   "provide_models",
   "offline_package_levels",

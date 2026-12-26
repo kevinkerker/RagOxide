@@ -481,6 +481,14 @@ describe("settings and setup", () => {
     expect(roles).toEqual(order);
   });
 
+  test("set_mcp_enabled resolves and leaves the settings alone (F-O22)", async () => {
+    const backend = fast();
+    const before = await backend.api.get_settings();
+    await expect(backend.api.set_mcp_enabled({ enabled: true })).resolves.toBeNull();
+    await expect(backend.api.set_mcp_enabled({ enabled: false })).resolves.toBeNull();
+    expect(await backend.api.get_settings()).toEqual(before);
+  });
+
   test("reveal_model_folder shows only the model folder", async () => {
     const backend = fast();
     await backend.api.reveal_model_folder();

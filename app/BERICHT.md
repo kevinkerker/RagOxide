@@ -991,12 +991,12 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 | O45 | erfüllt | englische Bezeichner, deutsche Doku, keine Rechnerpfade im Repo |
 | O46 | offen | Tor-2-Teil zum Installer wartet auf ADR |
 | O51 | erfüllt | Der Aufruf `install_crypto_provider()` steht als Schritt (0) in `wiring::wire`, den der Start der App nutzt (`run` → `start` → `wire`), und nicht mehr in `run`. `tests/tls_provider.rs` startet über `wire` und baut danach `ClientConfig::builder()` ohne Anbieter. Gegenprobe: Aufruf in `wire` entfernt → rot („no default provider after the start: wire must install one“). `tests/tls_provider_missing.rs` zeigt weiter, dass ohne Anbieter eine Panik kommt |
-| O52 | offen | Stufe 2; MCP nicht eingebunden (ADR 0248: Naht in Stufe 1). Die Naht ist der Lebenszyklus in `lib.rs` (Start nach `wire`, Ende in `shutdown`) |
+| O52 | erfüllt (Stufe 2 MCP, 2026-12-26) | siehe Abschnitt „Stufe 2: MCP“ oben; Tests `tests/mcp.rs` |
 
 ## Entscheidungen im Bau
 
 - H echt statt Platzhalter, weil auf `main` (Stand vor Briefing); I nach dem Merge ebenso.
-- MCP (J ist auf `main`) nicht eingebunden: ADR 0248 und 0284 legen Kanal, Schalter und `set_mcp_enabled` in Stufe 2; die Schnittstelle der App bleibt unverändert (29 Befehle, 6 Ereignisse).
+- MCP: in Stufe 1 nicht eingebunden (ADR 0248); seit Stufe 2 MCP (2026-12-26) mit Kanal, Schalter und `set_mcp_enabled` (30 Befehle, 6 Ereignisse), siehe Abschnitt „Stufe 2: MCP“.
 - Neuaufbau des Index nach `EmbeddingMismatch` schon jetzt (F-O5 nennt ihn Stufe 2), weil mit echtem H ein Abbruch des Starts F-O5 widerspräche. Der Hinweis kommt als nativer Dialog, ohne neues Ereignis.
 - Beenden in `RunEvent::Exit` blockierend auf dem Hauptthread (kein Executor-Thread), höchstens 5 s; deckt Schließen, ⌘Q und unter Windows `WM_ENDSESSION` (tao ruft vor `exit(0)` das Ende der Schleife). Kein `prevent_exit`.
 - Sprache des Startdialogs: Einstellungen, sonst `sys-locale` (neue Abhängigkeit, MIT OR Apache-2.0), nach F-O5 und F-O5-mac.

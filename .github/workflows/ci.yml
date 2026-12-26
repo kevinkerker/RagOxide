@@ -42,9 +42,12 @@ jobs:
       - name: no mock of kb-core and no docling.rs in the real app
         shell: bash
         run: |
-          if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
-            echo "kb-core/mock is active in the real app"; exit 1
-          fi
+          # The app and the MCP program as the package builds them (O02, H8).
+          for package in ragoxide-app kb-mcp; do
+            if cargo tree --package "$package" --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
+              echo "kb-core/mock is active in $package"; exit 1
+            fi
+          done
           # Only the parse worker converts: no docling.rs in the app (ADR 0312, O12).
           # Any other failure of cargo tree is an error, not "not linked" (H11).
           if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
@@ -69,7 +72,7 @@ jobs:
       # matches the Rust types of app/ (regenerate: pnpm gen:types). In the workspace with
       # the feature, so only the app is built again.
       - name: app with mock-backend, generated TypeScript bindings up to date
-        run: cargo test --workspace --features ragoxide-app/mock-backend --test backend --test shutdown --test bindings
+        run: cargo test --workspace --features ragoxide-app/mock-backend --test backend --test shutdown --test mcp --test bindings
         env:
           RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server.exe
 
@@ -190,9 +193,12 @@ jobs:
       - name: no mock of kb-core and no docling.rs in the real app
         shell: bash
         run: |
-          if cargo tree --package ragoxide-app --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
-            echo "kb-core/mock is active in the real app"; exit 1
-          fi
+          # The app and the MCP program as the package builds them (O02, H8).
+          for package in ragoxide-app kb-mcp; do
+            if cargo tree --package "$package" --edges normal,features --invert kb-core | grep -q 'kb-core feature "mock"'; then
+              echo "kb-core/mock is active in $package"; exit 1
+            fi
+          done
           # Any other failure of cargo tree is an error, not "not linked" (H11).
           if out=$(cargo tree --package ragoxide-app --edges normal --invert docling-pdf 2>&1); then
             echo "docling-pdf is linked into the app"; exit 1
@@ -212,7 +218,7 @@ jobs:
           RAGOXIDE_TEST_PARSE_WORKER: ${{ github.workspace }}/target/debug/kb-parse-worker
 
       - name: app with mock-backend, generated TypeScript bindings up to date
-        run: cargo test --workspace --locked --features ragoxide-app/mock-backend --test backend --test shutdown --test bindings
+        run: cargo test --workspace --locked --features ragoxide-app/mock-backend --test backend --test shutdown --test mcp --test bindings
         env:
           RAGOXIDE_TEST_FAKE_LLAMA_SERVER: ${{ github.workspace }}/target/debug/kb-llm-fake-server
 

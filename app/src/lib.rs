@@ -10,6 +10,7 @@
 //! - `backend`: the command logic, testable without a window,
 //! - `wiring`, `lazy`: the real backend and its lazy models,
 //! - `slot`, `start_error`, `paths`, `log`: start, end, files and log of the app,
+//! - `mcp`: the MCP channel and its switch (F-O22),
 //! - `menu`: the menu on macOS,
 //! - `bindings`: generation of `ui/api/bindings.ts`.
 
@@ -19,6 +20,7 @@ mod bindings;
 mod commands;
 pub mod lazy;
 pub mod log;
+pub mod mcp;
 pub mod menu;
 #[cfg(feature = "mock-backend")]
 pub mod mock;
@@ -36,6 +38,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub use bindings::generate_bindings;
 
+use crate::mcp::{McpChannel, McpSlot};
 use crate::slot::BackendSlot;
 
 /// Time the app waits at its end for running work to stop (F-O9).
@@ -96,13 +99,14 @@ fn start(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(feature = "mock-backend")]
         let result = start_mock(&data_dir, emit).await;
         #[cfg(not(feature = "mock-backend"))]
-        let result = start_real(&handle, data_dir, emit).await;
+        let result = start_real(&handle, data_dir.clone(), emit).await;
         match result {
             Ok(backend) => {
                 if let Ok(settings) = backend.get_settings().await {
                     apply_theme(&handle, settings.color_scheme);
                     menu::apply(&handle, settings.ui_language);
                 }
+                start_mcp(&handle, &backend, data_dir).await;
                 handle.state::<BackendSlot>().set_ready(backend);
                 log::event(&format!("ready after {} ms", begun.elapsed().as_millis()));
             }
@@ -110,6 +114,19 @@ fn start(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+/// Opens the MCP channel after the wiring if the switch is on (F-O22, ADR 0248), before
+/// commands run, so that `set_mcp_enabled` finds it. A failure is logged with its kind;
+/// the app runs on without the channel and the user can turn it on again.
+async fn start_mcp(handle: &AppHandle, backend: &backend::Backend, data_dir: std::path::PathBuf) {
+    let channel = Arc::new(McpChannel::new(backend.knowledge_base().clone(), data_dir));
+    match channel.start().await {
+        Ok(true) => log::event("mcp channel open"),
+        Ok(false) => {}
+        Err(error) => log::event(&format!("mcp channel not opened: {:?}", error.kind())),
+    }
+    handle.state::<McpSlot>().set(channel);
 }
 
 #[cfg(not(feature = "mock-backend"))]
@@ -213,7 +230,13 @@ fn shutdown(app: &AppHandle) {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
     });
+    let mcp = app.try_state::<McpSlot>().and_then(|slot| slot.take());
     let finished = finish_within(SHUTDOWN_LIMIT, async {
+        // First the channel: it cancels running MCP requests and lets go of the
+        // knowledge base, so that the components below can be freed.
+        if let Some(mcp) = mcp {
+            mcp.shutdown().await;
+        }
         match (wired, backend) {
             (Some(wired), backend) => {
                 // The wired value must hold the last references, so that the store
@@ -257,6 +280,7 @@ pub fn run() -> tauri::Result<()> {
         .enable_macos_default_menu(false)
         .manage(BackendSlot::new())
         .manage(Running::default())
+        .manage(McpSlot::default())
         .manage(menu::Shown::default())
         .setup(|app| {
             menu::apply(app.handle(), start_error::system_language());

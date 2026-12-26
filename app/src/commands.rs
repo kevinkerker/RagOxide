@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use kb_core::{
@@ -22,10 +22,12 @@ use kb_core::{
 
 use crate::api::{
     AnswerLevelArgs, ApiError, AskAgainArgs, AskArgs, ChatArgs, DocumentArgs, DocumentDetails,
-    DocumentFile, FolderPurpose, LibraryScope, OperationArgs, PathArgs, PathsArgs, PickFolderArgs,
-    ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState, Signature, SyncArgs,
+    DocumentFile, FolderPurpose, LibraryScope, McpEnabledArgs, OperationArgs, PathArgs, PathsArgs,
+    PickFolderArgs, ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState, Signature,
+    SyncArgs,
 };
 use crate::backend::{ApiResult, Backend};
+use crate::mcp::{McpSlot, mcp_error_kind};
 use crate::slot::BackendSlot;
 
 impl IpcResponse for DocumentFile {
@@ -208,6 +210,13 @@ commands! {
     /// `settings_changed`; a level the hardware tier does not offer is `invalid_input`.
     /// Package K through the shell (`answerLevel.choose`).
     set_answer_level(args: AnswerLevelArgs) -> Settings;
+    /// Turns MCP access on or off (F-O22, ADR 0212, 0284): writes the switch to its own
+    /// file in the data folder and opens or closes the channel that `ragoxide-mcp`
+    /// connects to. MCP is off from the factory and after a missing or unreadable file;
+    /// the stored value holds after a restart. If the channel cannot be opened, the
+    /// command rejects (`resource_busy` if another program serves the channel already,
+    /// otherwise `io` with the reason) and the switch stays off. Shell (phase 2).
+    set_mcp_enabled(args: McpEnabledArgs) -> ();
     /// Returns hardware and tier (ADR 0056), the base equipment (ingestion and the fast
     /// level) with the files still missing and their size, every answer level with
     /// whether it is offered and ready and what it still needs, the level chosen last,
@@ -490,6 +499,21 @@ mod handlers {
         args: AnswerLevelArgs,
     ) -> ApiResult<Settings> {
         backend.set_answer_level(args.level).await
+    }
+
+    pub async fn set_mcp_enabled(
+        app: &AppHandle,
+        _: &Backend,
+        args: McpEnabledArgs,
+    ) -> ApiResult<()> {
+        let channel = app
+            .state::<McpSlot>()
+            .get()
+            .ok_or_else(|| ApiError::new(ErrorKind::Cancelled, "the app is shutting down"))?;
+        channel
+            .set_enabled(args.enabled)
+            .await
+            .map_err(|error| ApiError::new(mcp_error_kind(&error), error.to_string()))
     }
 
     pub async fn setup_state(_: &AppHandle, backend: &Backend) -> ApiResult<SetupState> {
