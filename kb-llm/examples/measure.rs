@@ -631,7 +631,7 @@ fn secs(d: Duration) -> String {
 async fn main() {
     let Some(env) = RealEnv::get("measure-llm") else {
         eprintln!(
-            "measure-llm braucht {SERVER_VAR} (Ordner mit dem entpackten Archiv von llama-server der Plattform) und {MODELS_VAR} (Modellordner <id>/<path>)"
+            "measure-llm braucht {SERVER_VAR} (Ordner mit llama-server der Plattform: unter macOS der Ausgabeordner von app/bundle/build-llama-server.sh, unter Windows der Ordner mit dem entpackten Archiv) und {MODELS_VAR} (Modellordner <id>/<path>)"
         );
         std::process::exit(2);
     };
