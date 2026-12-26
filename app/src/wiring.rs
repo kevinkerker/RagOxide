@@ -11,7 +11,8 @@
 //! 4. store (G),
 //! 5. index (E) in the embedding space of the embedder's entry; an index of another
 //!    space or format is renamed and built again (F-O5, ADR 0158),
-//! 6. parser (A) with the worker next to the program and `work/` as working folder,
+//! 6. parser (A) with the worker next to the program and `work/` as working folder; on
+//!    machines with at most 16 GB it waits during answers in „Gründlich“ (ADR 0326),
 //! 7. stand-ins for embedder, token counter, chunker and reranker (C, B) that load on
 //!    first use ([`LazyModels`], F-O3, F-O19); no reranker below the minimum (ADR 0056),
 //! 8. answer model (F) with `llama-server` from its folder next to the program,
@@ -33,6 +34,7 @@ use kb_core::{
 };
 
 use crate::backend::{Backend, EventSink};
+use crate::ingest_pause::{IngestPause, PausingAnswerer, PausingParser};
 use crate::lazy::{DEFAULT_IDLE_UNLOAD, LazyModels, ModelLoader, OnnxLoader};
 use crate::paths::{AppPaths, Programs};
 use crate::start_error::{StartError, StartFailure};
@@ -154,6 +156,8 @@ pub struct Wired {
     pub hub: Arc<dyn ModelHub>,
     /// Hardware tier of this machine.
     pub tier: HardwareTier,
+    /// Holds back parsing during answers in „Gründlich“ on machines with at most 16 GB.
+    pub ingest_pause: IngestPause,
     /// Notices for the user.
     pub notices: Vec<StartNotice>,
 }
@@ -309,6 +313,7 @@ pub async fn wire(
     };
     let hardware = hub.hardware().map_err(config_error)?;
     let tier = HardwareTier::from_total_ram(hardware.total_ram_bytes);
+    let ingest_pause = IngestPause::for_machine(hardware.total_ram_bytes);
 
     // (4) Store.
     let store = (components.open_store)(paths.database.clone())
@@ -322,6 +327,7 @@ pub async fn wire(
         manifest,
         hub,
         tier,
+        ingest_pause,
     };
     match wire_after_store(rest, components, Arc::clone(&store), emit).await {
         Ok(wired) => Ok(wired),
@@ -344,6 +350,7 @@ struct Rest {
     manifest: ModelManifest,
     hub: Arc<dyn ModelHub>,
     tier: HardwareTier,
+    ingest_pause: IngestPause,
 }
 
 async fn wire_after_store(
@@ -360,6 +367,7 @@ async fn wire_after_store(
         manifest,
         hub,
         tier,
+        ingest_pause,
     } = rest;
     // (5) Index in the space of the embedder's entry.
     let embedding = manifest
@@ -436,10 +444,13 @@ async fn wire_after_store(
         pipeline.chunk_max_tokens as usize,
         idle_unload,
     );
-    let parser: Arc<dyn Parser> = Arc::new(IngestionParser::new(
-        Arc::new(kb_parse::DoclingParser::new(parser_config)),
-        Arc::clone(&models),
-        programs.parse_worker.clone(),
+    let parser: Arc<dyn Parser> = Arc::new(PausingParser::new(
+        Arc::new(IngestionParser::new(
+            Arc::new(kb_parse::DoclingParser::new(parser_config)),
+            Arc::clone(&models),
+            programs.parse_worker.clone(),
+        )),
+        ingest_pause.clone(),
     ));
 
     // (8) Answer model.
@@ -476,6 +487,8 @@ async fn wire_after_store(
     );
 
     // (10) Facade, backend, folder watcher.
+    // No new parse during answers in „Gründlich“ on 16 GB, for the user interface and MCP.
+    let answerer = Arc::new(PausingAnswerer::new(answerer, ingest_pause.clone()));
     let kb = KnowledgeBase::new(ingestor, answerer, store);
     let backend = Backend::new(kb, Arc::clone(&hub), manifest, emit);
     backend.start();
@@ -485,6 +498,7 @@ async fn wire_after_store(
         generator,
         hub,
         tier,
+        ingest_pause,
         notices,
     })
 }
