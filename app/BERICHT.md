@@ -178,6 +178,43 @@ Gegenproben (jeweils rot): `PausingParser` ohne Warten → 8 rot; `PausingAnswer
 - Nach der Antwort bleibt das Antwortmodell bis zum Entladen geladen (ADR 0170, 5 Minuten); nach ADR 0326 geht das Einlesen schon mit dem Ende der Antwort weiter, also neben dem geladenen 12B. Ob die Pause bis zum Entladen dauern soll, entscheidet der Inhaber.
 - Die Oberfläche zeigt die wartende Datei als „wird gelesen“ ohne Hinweis auf die Pause.
 
+## Pause bis zum Entladen des Modells von „Gründlich“ (ADR 0327, 2026-12-27)
+
+Branch `mac-pause-unload` auf `main` d87ce6f. Auftrag: ADR 0327 (Option 1) umsetzen, dazu H1 und H5 aus `docs/pruefung/ingest-pause-16gb.md`. Gebaut und geprüft auf dem MacBook Pro M6 (32 GB; 16 GB über den Hub-Double, Antwortmodell über `kb-llm-fake-server`, keine echten Modelle).
+
+### Was gebaut wurde
+
+- **Haken in kb-llm (kleiner öffentlicher Zusatz, kein Eingriff in kb-core):** `LlamaGenerator::resident_level() -> watch::Receiver<Option<AnswerLevel>>`. Der Wert kommt aus dem Zustandsautomaten des Servers (`manager.rs`): Jede Änderung des Slots läuft jetzt über `State::set_slot`, das `Starting`/`Running` als `Some(level)` und `Empty` als `None` veröffentlicht; `Stopping` behält die Stufe, weil der Prozess noch läuft. `Empty` entsteht erst nach dem Ende des Prozesses (Entladen nach der Leerlaufzeit über `stop`, Absturz über `wait_exit`, gescheiterter Start, Wechsel), unter macOS also erst nach dem Ende des Wächters, der seinerseits auf den Server wartet. `shut_down` (Generator fallen gelassen) meldet sofort `None`. Laden zählt mit, weil es schon Speicher belegt.
+- **App (`ingest_pause.rs`):** `IngestPause::follow_model(receiver)` startet eine Task, die einen `AnswerHold` hält, solange der Wert `Some(Thorough)` ist, und endet, wenn der Kanal schließt; damit läuft die neue Bedingung über denselben Zähler wie die Antworten (Feld umbenannt in `holds`). `PausingAnswerer` bleibt: Er deckt die Zeit vor dem Laden (Suche, Umschreiben) und Antworten ab, deren Laden scheitert. Ohne aktive Pause (über 16 GiB) startet keine Task.
+- **Verdrahtung (`wiring.rs`):** Schritt 8 holt den Empfänger vom `LlamaGenerator`, bevor er zu `Arc<dyn Generator>` wird.
+- **Grenzfälle:** Server stürzt ab oder wird beendet → Slot `Empty` → `None` → Pause frei. App-Beenden mit wartender Datei: Das Warten endet wie bisher am Abbruch-Token des Einlesens; zusätzlich gibt `Wired::shutdown` den Generator frei, `shut_down` meldet `None`, die Task endet. Andere Stufen und ein Wechsel nach „Schnell“ oder „Ausgewogen“ halten nichts bzw. geben frei. Über 16 GiB unverändert.
+- **Doku:** `app/README.md` (Abschnitt 16 GB, Handbuch macOS, neuer Abschnitt „Handbuch: Windows“ mit dem Hinweis, H5), `kb-llm/README.md` (`resident_level`), `docs/todo.md`.
+
+### Tests
+
+- `kb-llm/tests/lifecycle.rs`: `the_resident_level_follows_load_unload_crash_and_drop` (Leerlauf 1 s): `None` vor dem ersten Aufruf, `Thorough` schon während des Ladens, nach dem Aufruf noch `Thorough`, nach dem Entladen `None` mit beendetem Prozess; Absturz (`/fake-exit`) → `None`; Wechsel nach `Fast` meldet `Fast` und bleibt; Fallenlassen → `None`.
+- `app/tests/ingest_pause.rs` (21, vorher 13): mit einem Double der Stufe: geladenes „Gründlich“ hält, Entladen gibt frei; nach einer Antwort (Strom zu Ende und fallen gelassen) wartet der Parse weiter, bis entladen ist; Wechsel nach „Ausgewogen“ gibt frei, „Schnell“/„Ausgewogen“ halten nichts; geschlossener Kanal (Ende der App) gibt frei; über 16 GiB hält nichts. **Mit kurzer Entladezeit** (`with_a_short_idle_time_parsing_goes_on_once_the_thorough_model_is_unloaded`): echter `LlamaGenerator` über den Ersatzserver, Leerlauf 1,5 s, `count_tokens` in „Gründlich“; der Parse wartet, solange das Modell geladen ist, und startet erst nach dem Entladen (frühestens 1,5 s nach dem Aufruf, `loaded_level()` dann `None`). Über die Verdrahtung mit 16-GiB-Hub und Testmanifest mit Stufe „Gründlich“: **H1** `on_16_gb_the_wired_answerer_holds_the_pause_during_a_thorough_answer` (gehaltener Antwortstrom über `KnowledgeBase::ask` hält, Fallenlassen gibt frei, „Schnell“ hält nicht) und `on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end` (nach dem Laden über den Ersatzserver hält die Pause ohne Antwort, `shutdown` gibt sie frei). Die Tests mit Ersatzserver laufen nur mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER` (in der CI gesetzt).
+
+Gegenproben (nach dem Commit je Änderung einzeln, danach Datei aus `HEAD`):
+
+| Nr. | Änderung | Ergebnis |
+|---|---|---|
+| G1 | Verdrahtung ohne `follow_model` | 1 rot (`…wired_thorough_model…`) |
+| G2 | `follow_model` ohne Wirkung | 6 rot, darunter der Test mit kurzer Entladezeit |
+| G3 | Verdrahtung ohne `PausingAnswerer` (M5 der Prüfung) | 1 rot (H1-Test) |
+| G4 | Halten bei „Ausgewogen“ statt „Gründlich“ | 6 rot |
+| K2 | kb-llm: `Empty` veröffentlicht nichts | rot |
+| K3 | kb-llm: Laden (`Starting`) zählt nicht | rot |
+| K1 | kb-llm: `Stopping` meldet sofort `None` | **grün**: Der Ersatzserver endet nach dem Kill in wenigen Millisekunden, das Fenster ist nicht beobachtbar (auch mit `hold_memory_mb` 512 nicht). Die Reihenfolge ist nur durch Lesen belegt. |
+
+### Nicht geprüft und offen
+
+- Kein Lauf auf einem echten 16-GB-Gerät und kein echtes 12B; Speicherdruck nicht gemessen.
+- Windows nicht gebaut und nicht getestet (Code plattformneutral).
+- H6: Die Oberfläche zeigt eine wartende Datei weiter als „wird gelesen“, jetzt bis zu 5 Minuten nach einer Antwort in „Gründlich“. ADR 0327 nennt die Anzeige „wartet“ als Folge; nicht umgesetzt (nicht beauftragt).
+- H4, Vorschlag für die Abnahmen (nicht geändert): in `docs/abnahme-kb-ingest.md` bei H34 und in `docs/abnahme-app.md` beim Einlesen ein Vermerk „Auf Geräten mit höchstens 16 GiB gilt die Frist nicht, solange das Modell von ‚Gründlich‘ geladen ist oder eine Antwort in ‚Gründlich‘ läuft (ADR 0326, ADR 0327); die Frist beginnt mit dem Ende der Pause.“
+- H2 und H3 der Prüfung unverändert (Testzähler beim Drop des wartenden Futures; Fenster zwischen Ende des Wartens und Start des Workers).
+
 ## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
 
 `origin/main` mit ADR 0312 (8f9a4aa) gemergt. Je Punkt:
