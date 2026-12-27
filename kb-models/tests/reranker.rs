@@ -335,24 +335,41 @@ async fn c26_cancel_before_and_during_rerank() {
 async fn the_cancel_check_between_runs_works_on_its_own() {
     for (name, reranker, _, _) in rerankers() {
         reranker.set_stop_running_runs(false);
-        let chunks: Vec<Chunk> = sample_chunks(50);
-        let cancel = CancellationToken::new();
-        let task = {
-            let reranker = reranker.clone();
-            let cancel = cancel.clone();
-            tokio::spawn(async move { reranker.rerank("Würde", &chunks, cancel).await })
+        // A round whose call ended before the cancel is run again (see C26).
+        let mut round = 0;
+        let (result, at_cancel) = loop {
+            round += 1;
+            assert!(
+                round <= 20,
+                "{name}: the call always ended before the cancel"
+            );
+            let base = reranker.runs_started();
+            let chunks: Vec<Chunk> = sample_chunks(50);
+            let cancel = CancellationToken::new();
+            let task = {
+                let reranker = reranker.clone();
+                let cancel = cancel.clone();
+                tokio::spawn(async move { reranker.rerank("Würde", &chunks, cancel).await })
+            };
+            while reranker.runs_started() < base + 3 {
+                tokio::task::yield_now().await;
+            }
+            let hold = reranker.hold_runs();
+            let at_cancel = reranker.runs_started();
+            if at_cancel >= base + 50 {
+                drop(hold);
+                assert!(task.await.unwrap().is_ok(), "{name}");
+                eprintln!("{name}: round {round} ended before the cancel");
+                continue;
+            }
+            cancel.cancel();
+            drop(hold);
+            let result = tokio::time::timeout(Duration::from_secs(5), task)
+                .await
+                .unwrap()
+                .unwrap();
+            break (result, at_cancel);
         };
-        while reranker.runs_started() < 3 {
-            tokio::task::yield_now().await;
-        }
-        let hold = reranker.hold_runs();
-        let at_cancel = reranker.runs_started();
-        cancel.cancel();
-        drop(hold);
-        let result = tokio::time::timeout(Duration::from_secs(5), task)
-            .await
-            .unwrap()
-            .unwrap();
         assert!(
             matches!(result, Err(Error::Cancelled)),
             "{name}: {result:?}"
@@ -361,6 +378,5 @@ async fn the_cancel_check_between_runs_works_on_its_own() {
             reranker.runs_started() <= at_cancel + 1,
             "{name}: at most one run after the cancel"
         );
-        assert!(reranker.runs_started() < 50, "{name}");
     }
 }
