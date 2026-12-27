@@ -18,8 +18,8 @@ use crate::{
     Chunker, Citation, DocumentFormat, DocumentId, DocumentRecord, DocumentStatus, Embedder, Error,
     ErrorKind, FileResult, FileStatus, GenerationEvent, GenerationRequest, Generator, Index,
     IndexEntry, IngestEvent, Ingestor, Message, Parser, PipelineConfig, ProgressCallback, Reranker,
-    Result, Role, ScopeCallback, ScopeEvent, SearchHit, SearchRequest, SourceFile, Store, SyncMode,
-    Timestamp, UiLanguage, canonical_path, path_key,
+    Result, Role, ScopeCallback, ScopeEvent, SearchHit, SearchRequest, SourceFile,
+    StageProgressCallback, Store, SyncMode, Timestamp, UiLanguage, canonical_path, path_key,
 };
 
 /// [`Ingestor`] over a [`MockFiles`] file system, processing files one after the other.
@@ -50,17 +50,33 @@ pub struct MockIngestor {
 
 struct Run<'a> {
     progress: &'a ProgressCallback,
+    files: &'a MockFiles,
     completed: u32,
     total: u32,
 }
 
 impl Run<'_> {
-    fn emit(&self, path: &Path, status: FileStatus) {
-        (self.progress)(IngestEvent {
+    /// The event about `path` with the counts of the run and the size of the file, in
+    /// state `Queued`.
+    fn event_base(&self, path: &Path) -> IngestEvent {
+        IngestEvent {
             path: path.to_path_buf(),
-            status,
+            status: FileStatus::Queued,
             completed: self.completed,
             total: self.total,
+            size_bytes: self
+                .files
+                .metadata(path)
+                .ok()
+                .flatten()
+                .map(|(size, _)| size),
+        }
+    }
+
+    fn emit(&self, path: &Path, status: FileStatus) {
+        (self.progress)(IngestEvent {
+            status,
+            ..self.event_base(path)
         });
     }
 }
@@ -208,11 +224,26 @@ impl MockIngestor {
         cancel: &CancellationToken,
     ) -> Result<(Option<String>, u32)> {
         let path = source.path.as_path();
-        run.emit(path, FileStatus::Parsing);
-        let document = self.parser.parse(source, cancel.clone()).await?;
-        run.emit(path, FileStatus::Chunking);
+        run.emit(path, FileStatus::Parsing { progress: None });
+        let pages: StageProgressCallback = {
+            let progress = Arc::clone(run.progress);
+            let event = run.event_base(path);
+            Arc::new(move |amount| {
+                progress(IngestEvent {
+                    status: FileStatus::Parsing {
+                        progress: Some(amount),
+                    },
+                    ..event.clone()
+                });
+            })
+        };
+        let document = self
+            .parser
+            .parse_with_progress(source, cancel.clone(), pages)
+            .await?;
+        run.emit(path, FileStatus::Chunking { progress: None });
         let chunks = self.chunker.chunk(&document).await?;
-        run.emit(path, FileStatus::Embedding);
+        run.emit(path, FileStatus::Embedding { progress: None });
         let embeddings = self
             .embedder
             .embed_documents(&chunks, cancel.clone())
@@ -225,7 +256,7 @@ impl MockIngestor {
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        run.emit(path, FileStatus::Indexing);
+        run.emit(path, FileStatus::Indexing { progress: None });
         let entries: Vec<IndexEntry> = chunks
             .into_iter()
             .zip(embeddings)
@@ -643,6 +674,7 @@ impl Ingestor for MockIngestor {
 
         let mut run = Run {
             progress: &progress,
+            files: &self.files,
             completed: 0,
             total: u32::try_from(removals.len() + to_process.len())
                 .map_err(|_| Error::InvalidInput("too many files".into()))?,

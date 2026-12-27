@@ -52,6 +52,18 @@ export function compareKeys(a: string, b: string): number {
 /** Stage of a file in a running synchronisation, from `ingest_progress`. */
 export type Stage = "queued" | "parsing" | "chunking" | "embedding" | "indexing";
 
+/**
+ * The stage a row shows for the last state of a file in progress (ADR 0328): a file that
+ * waits for the pause of ADR 0326/0327 shows as waiting, whatever its stage.
+ */
+export function stageOf(progress: {
+  status: FileStatus;
+  waiting: string | null;
+}): Stage | undefined {
+  if (isTerminal(progress.status)) return undefined;
+  return progress.waiting !== null ? "queued" : (progress.status.type as Stage);
+}
+
 /** `true` for the states that end a file in a run. */
 export function isTerminal(status: FileStatus): boolean {
   return ["indexed", "unchanged", "removed", "failed"].includes(status.type);

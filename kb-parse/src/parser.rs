@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use kb_core::{
     CancellationToken, Document, DocumentFormat, Error, HardwareTier, ModelManifest, ModelRole,
-    Parser, Result, SourceFile, async_trait,
+    Parser, ProgressUnit, Result, SourceFile, StageProgress, StageProgressCallback, async_trait,
 };
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt};
 use tokio::process::Command;
 
 use crate::convert::{Converted, Failure, PageOrigin};
-use crate::worker::Reply;
+use crate::worker::{PageProgress, Reply};
 
 /// Page workers and threads per worker of docling.rs (F-A1): set explicitly, measured in
 /// the parser test (`docs/analyse/docling-rs.md`).
@@ -143,7 +143,7 @@ impl DoclingParser {
         source: &SourceFile,
         cancel: CancellationToken,
     ) -> Result<TracedDocument> {
-        let (format, converted) = self.run(source, cancel, true).await?;
+        let (format, converted) = self.run(source, cancel, true, None).await?;
         let docling = converted.docling.clone().unwrap_or_default();
         let sources = converted.sources.clone();
         let origins = converted.origins.clone();
@@ -186,6 +186,7 @@ impl DoclingParser {
         source: &SourceFile,
         cancel: CancellationToken,
         trace: bool,
+        progress: Option<StageProgressCallback>,
     ) -> Result<(DocumentFormat, Converted)> {
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
@@ -227,7 +228,9 @@ impl DoclingParser {
         )))?;
         // If the caller drops this future, `call` is dropped with it and removes the
         // folder; otherwise it is removed here, waiting for a killed worker's files.
-        let result = self.run_in(&call.path, source, models, cancel, trace).await;
+        let result = self
+            .run_in(&call.path, source, models, cancel, trace, progress)
+            .await;
         call.remove().await;
         result.map(|converted| (format, converted))
     }
@@ -239,6 +242,7 @@ impl DoclingParser {
         models: Vec<(ModelRole, PathBuf, String)>,
         cancel: CancellationToken,
         trace: bool,
+        progress: Option<StageProgressCallback>,
     ) -> Result<Converted> {
         let model_dir = call.join("models");
         let temp = call.join("tmp");
@@ -301,8 +305,30 @@ impl DoclingParser {
                 let mut err = Vec::new();
                 let (_, _, status) = tokio::join!(
                     async {
+                        // Progress lines (ADR 0328); everything else is dropped.
                         if let Some(s) = stdout.as_mut() {
-                            let _ = s.read_to_end(&mut out).await;
+                            let mut lines = tokio::io::BufReader::new(s);
+                            let mut last = 0;
+                            loop {
+                                out.clear();
+                                match lines.read_until(b'\n', &mut out).await {
+                                    Ok(0) | Err(_) => break,
+                                    Ok(_) => {}
+                                }
+                                let line = String::from_utf8_lossy(&out);
+                                if let (Some(report), Some(progress)) =
+                                    (PageProgress::parse(&line), progress.as_ref())
+                                    && report.done > last
+                                    && let Some(amount) = StageProgress::new(
+                                        report.done,
+                                        report.total,
+                                        ProgressUnit::Pages,
+                                    )
+                                {
+                                    last = report.done;
+                                    progress(amount);
+                                }
+                            }
                         }
                     },
                     async {
@@ -353,7 +379,19 @@ impl DoclingParser {
 #[async_trait]
 impl Parser for DoclingParser {
     async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
-        let (format, converted) = self.run(source, cancel, false).await?;
+        let (format, converted) = self.run(source, cancel, false, None).await?;
+        Ok(document(source, format, converted))
+    }
+
+    /// Reports the pages of a PDF or image as the worker converts them (ADR 0328), at
+    /// most about four times a second; other formats report nothing.
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        let (format, converted) = self.run(source, cancel, false, Some(progress)).await?;
         Ok(document(source, format, converted))
     }
 }

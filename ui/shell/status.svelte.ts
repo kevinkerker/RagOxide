@@ -1,7 +1,8 @@
 // Model of the status bar (ADR 0034, 0052): the shell evaluates `ingest_progress`,
 // `ingest_finished`, `scope_changed`, `watch_failed` and `model_progress` itself, together
 // with `list_documents` (failed entries) and `get_scope` (folder state).
-import { backend, type ApiError, type Unlisten } from "$api";
+import { backend, type ApiError, type IngestProgress, type Unlisten } from "$api";
+import { endIngestRun, loadIngestProgress, recordIngestProgress } from "./ingest.svelte";
 import { addRemovedExclusion, loadRemovedExclusions, setLibraryRecords } from "./library.svelte";
 import { navigate } from "./navigation.svelte";
 import { recordModelProgress, setup } from "./setup.svelte";
@@ -130,12 +131,27 @@ function endRun(op: string | null): void {
   runs = Object.fromEntries(Object.entries(runs).filter(([run]) => run !== key));
 }
 
+/**
+ * The runs of the files a web view loaded during a run takes from `get_ingest_progress`,
+ * so the status bar shows them before their next event (ADR 0328).
+ */
+function seedRuns(list: IngestProgress[]): void {
+  for (const { op, event } of list) {
+    const key = op ?? "";
+    if (runs[key] === undefined || runs[key].total < event.total) {
+      runs = { ...runs, [key]: { completed: event.completed, total: event.total } };
+    }
+  }
+}
+
 /** Starts listening; returns the function that stops it. */
 export async function startStatus(): Promise<() => void> {
   const documentsLater = debounce(refreshDocuments, 150);
   const setupLater = debounce(() => setup.refresh(), 150);
   const stops: Unlisten[] = await Promise.all([
-    backend.listen("ingest_progress", ({ op, event }) => {
+    backend.listen("ingest_progress", (progress) => {
+      const { op, event } = progress;
+      recordIngestProgress(progress);
       runs = { ...runs, [op ?? ""]: { completed: event.completed, total: event.total } };
       if (["indexed", "unchanged", "removed", "failed"].includes(event.status.type)) {
         documentsLater();
@@ -143,6 +159,7 @@ export async function startStatus(): Promise<() => void> {
     }),
     backend.listen("ingest_finished", ({ op }) => {
       endRun(op);
+      endIngestRun(op);
       documentsLater();
     }),
     backend.listen("scope_changed", ({ event }) => {
@@ -157,6 +174,7 @@ export async function startStatus(): Promise<() => void> {
     backend.listen("watch_failed", (error) => {
       watchError = error;
       endRun(null);
+      endIngestRun(null);
     }),
     backend.listen("settings_changed", () => {
       watchError = null;
@@ -169,7 +187,13 @@ export async function startStatus(): Promise<() => void> {
     }),
   ]);
   // Exclusions dropped before the listeners were in place (desktop app: at start).
-  await Promise.all([refreshDocuments(), refreshScope(), loadRemovedExclusions()]);
+  // The stage of files already in progress (ADR 0328): a web view loaded during a run.
+  await Promise.all([
+    refreshDocuments(),
+    refreshScope(),
+    loadRemovedExclusions(),
+    loadIngestProgress().then(seedRuns, () => {}),
+  ]);
   return () => stops.forEach((stop) => stop());
 }
 

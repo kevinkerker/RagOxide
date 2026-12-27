@@ -737,9 +737,29 @@ message: string, };
  *
  * Stages appear in this order: `Queued`, `Parsing`, `Chunking`, `Embedding`,
  * `Indexing`, then exactly one terminal state (`Indexed`, `Unchanged`, `Removed` or
- * `Failed`). Stages may be skipped, terminal states end the file.
+ * `Failed`). Stages may be skipped, terminal states end the file. A running stage may
+ * be reported several times in a row with a growing amount ([`StageProgress`], ADR
+ * 0328); its first report may come without one.
  */
-export type FileStatus = { "type": "queued" } | { "type": "parsing" } | { "type": "chunking" } | { "type": "embedding" } | { "type": "indexing" } | { "type": "indexed", 
+export type FileStatus = { "type": "queued" } | { "type": "parsing", 
+/**
+ * Pages converted so far ([`ProgressUnit::Pages`]), as the parser reports them;
+ * `None` before its first report and for formats without pages (ADR 0328).
+ */
+progress: StageProgress | null, } | { "type": "chunking", 
+/**
+ * Amount done, where reported; `None` otherwise (ADR 0328).
+ */
+progress: StageProgress | null, } | { "type": "embedding", 
+/**
+ * Chunks embedded so far ([`ProgressUnit::Chunks`]); `None` before the first
+ * report (ADR 0328).
+ */
+progress: StageProgress | null, } | { "type": "indexing", 
+/**
+ * Amount done, where reported; `None` otherwise (ADR 0328).
+ */
+progress: StageProgress | null, } | { "type": "indexed", 
 /**
  * Document the file belongs to.
  */
@@ -766,6 +786,32 @@ kind: ErrorKind,
 message: string, };
 
 /**
+ * How far a running stage of one file is: `done` of `total` units (ADR 0328).
+ *
+ * `done` is at most `total`; within one stage of one file `done` never decreases and
+ * `total` stays the same. Reports may be throttled, so the last one of a stage need
+ * not reach `total`.
+ */
+export type StageProgress = { 
+/**
+ * Units done.
+ */
+done: number, 
+/**
+ * Units of the stage in all, at least 1.
+ */
+total: number, 
+/**
+ * What is counted.
+ */
+unit: ProgressUnit, };
+
+/**
+ * Unit of the amounts in a [`StageProgress`] (ADR 0328).
+ */
+export type ProgressUnit = "pages" | "chunks";
+
+/**
  * Progress event of a synchronisation run, sent through a [`ProgressCallback`].
  */
 export type IngestEvent = { 
@@ -784,7 +830,13 @@ completed: number,
 /**
  * Files in this run so far. Grows while a watched folder reports new files.
  */
-total: number, };
+total: number, 
+/**
+ * Size of the file in bytes as listed for this run, `None` where not known (a
+ * removed document). With the amounts of the stages it weighs the file in the
+ * share of the run that is done (ADR 0328).
+ */
+size_bytes: number | null, };
 
 /**
  * Final state of one file of a synchronisation run.
@@ -1571,7 +1623,12 @@ kind: ErrorKind,
 message: string, };
 
 /**
- * Payload of `ingest_progress`.
+ * Why a file in progress waits (ADR 0328).
+ */
+export type IngestWait = "thorough";
+
+/**
+ * Payload of `ingest_progress`, and one entry of `get_ingest_progress`.
  */
 export type IngestProgress = { 
 /**
@@ -1581,7 +1638,13 @@ op: OperationId | null,
 /**
  * Progress of one file.
  */
-event: IngestEvent, };
+event: IngestEvent, 
+/**
+ * Set while the file waits before its stage can go on, with the reason; the user
+ * interface then shows the file as waiting, not as reading (ADR 0328). `null`
+ * otherwise.
+ */
+waiting: IngestWait | null, };
 
 /**
  * Payload of `ingest_finished`.
@@ -1678,6 +1741,14 @@ export interface Commands {
    * error list). Packages L and M.
    */
   list_documents: { args: null; event: null; result: Array<DocumentRecord> };
+  /**
+   * Returns the last `ingest_progress` of every file in progress, ordered by path: its
+   * stage with the amount and whether it waits (ADR 0328). In `list_documents` such a
+   * file is only `queued`; a view that loads during a synchronisation takes the stage
+   * from here. A file leaves the list at its terminal state and when its run ends
+   * (`ingest_finished`). Packages L and shell.
+   */
+  get_ingest_progress: { args: null; event: null; result: Array<IngestProgress> };
   /**
    * Returns library entry and parsed content (pages, elements, anchors) of a document,
    * `null` if it does not exist. Package M.
@@ -1826,6 +1897,7 @@ export const COMMAND_NAMES = [
   "delete_chat",
   "search",
   "list_documents",
+  "get_ingest_progress",
   "get_document",
   "document_file",
   "open_document",
@@ -1854,7 +1926,9 @@ export interface Events {
   /**
    * Progress of one file of a synchronisation, from `sync` (with `op`) or from the
    * folder watcher (`op` is `null`). A terminal state (`indexed`, `unchanged`,
-   * `removed`, `failed`) means `list_documents` returns new data. Package L.
+   * `removed`, `failed`) means `list_documents` returns new data. A running stage may
+   * come again with a growing amount, and again when the file starts or stops waiting
+   * (`waiting`, ADR 0328). Package L.
    */
   ingest_progress: IngestProgress;
   /**

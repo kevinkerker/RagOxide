@@ -57,7 +57,7 @@ pub use hub::{
 };
 pub use ingest::{
     DocumentRecord, DocumentStatus, FileResult, FileStatus, IngestEvent, ProgressCallback,
-    ScopeCallback, ScopeEvent, SyncMode,
+    ProgressUnit, ScopeCallback, ScopeEvent, StageProgress, StageProgressCallback, SyncMode,
 };
 pub use knowledge_base::KnowledgeBase;
 pub use time::{Clock, SystemClock, Timestamp};

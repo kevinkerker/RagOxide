@@ -11,8 +11,8 @@ use kb_core::{
     SearchMode, SearchRequest, SyncMode, UiLanguage,
 };
 use ragoxide_app::api::{
-    AskAgainArgs, AskArgs, Event, FolderPurpose, FolderStatus, IngestFinished, OperationId,
-    SettingsChange,
+    AskAgainArgs, AskArgs, Event, FolderPurpose, FolderStatus, IngestFinished, IngestProgress,
+    OperationId, SettingsChange,
 };
 use ragoxide_app::backend::{Backend, EventSink};
 use ragoxide_app::mock::{self, MockSetup};
@@ -867,4 +867,49 @@ fn offline_package_levels_names_the_levels_complete_in_the_folder() {
             .is_empty()
     );
     std::fs::remove_dir_all(&package).unwrap();
+}
+
+/// O47 (ADR 0328): while a file is in progress, `ingest_progress` returns its last event
+/// (what a view that loads now needs, `list_documents` says only `queued`); a terminal
+/// state and the end of the run take it out.
+#[test]
+fn the_last_stage_of_a_file_is_kept_until_it_ends() {
+    type Seen = Vec<(IngestProgress, Vec<IngestProgress>)>;
+    let seen: Arc<Mutex<Seen>> = Arc::default();
+    let backend_cell: Arc<OnceLock<Backend>> = Arc::default();
+    let emit: EventSink = {
+        let seen = Arc::clone(&seen);
+        let cell = Arc::clone(&backend_cell);
+        Arc::new(move |event| {
+            if let (Event::IngestProgress(p), Some(backend)) = (event, cell.get()) {
+                seen.lock().unwrap().push((p, backend.ingest_progress()));
+            }
+        })
+    };
+    let MockSetup { backend, files } =
+        block_on(mock::seeded_backend(emit, &mock::MockConfig::default())).unwrap();
+    let _ = backend_cell.set(backend.clone());
+    let pdf = kb_core::mock::fixtures::fixture_path(r"C:\Ablage\pruefordnung.pdf");
+    files.modify(&pdf).unwrap();
+    block_on(backend.sync(op("o47"), SyncMode::Normal)).unwrap();
+    let seen = seen.lock().unwrap().clone();
+    let of_run: Vec<&(IngestProgress, Vec<IngestProgress>)> = seen
+        .iter()
+        .filter(|(p, _)| p.op == Some(op("o47")))
+        .collect();
+    // Queued, the four stages and the terminal state of the changed file.
+    assert!(of_run.len() >= 6, "{of_run:#?}");
+    for (progress, snapshot) in &of_run {
+        let entry = snapshot
+            .iter()
+            .find(|s| s.event.path == progress.event.path);
+        if progress.event.status.is_terminal() {
+            assert!(entry.is_none(), "{progress:?} still kept");
+        } else {
+            assert_eq!(entry, Some(progress), "the last event is kept");
+            assert!(progress.event.size_bytes.is_some(), "the size of the file");
+        }
+    }
+    // The run has ended: nothing is kept.
+    assert!(backend.ingest_progress().is_empty());
 }

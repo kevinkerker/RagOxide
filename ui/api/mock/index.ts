@@ -27,6 +27,8 @@ import type {
   FileStatus,
   FolderPurpose,
   FolderStatus,
+  IngestProgress,
+  IngestWait,
   ModelEntry,
   ModelFileStatus,
   LibraryScope,
@@ -45,13 +47,17 @@ import {
   FIXTURE_CHUNKS,
   FIXTURE_DOCUMENTS,
   FIXTURE_FOLDER,
+  LARGE_PDF,
+  LARGE_PDF_PAGES,
   NO_SOURCES,
+  PAGED_FORMATS,
   OFFLINE_FOLDER,
   OFFLINE_PACKAGE,
   PROJECT_FOLDER,
   UNREACHABLE,
   contentHash,
   exampleChats,
+  fileSize,
   fileName,
   formatOf,
   isBrokenFile,
@@ -91,6 +97,10 @@ export const MOCK_SCENARIOS = {
   "folder-unreachable": "\\\\nas\\Archiv is watched but unreachable; its 5 documents stay.",
   "ingest-error": "C:\\Ablage\\defekt.pdf is in the library as failed (`parse`).",
   ingesting: "A second folder is being read slowly at start (about 15 s).",
+  "ingest-progress":
+    "The second folder is read at start, one step a second, with pages and chunks (ADR 0328); its Wartungshandbuch.pdf has 22,654 pages (219 MB) and takes about half an hour.",
+  "ingest-paused":
+    "Like ingest-progress, but the first PDF or image waits for an answer in „Gründlich“ (ADR 0326, 0327) until the run is cancelled.",
   "stale-sources":
     "pruefordnung.pdf changed on disk since ingestion, notizen.md was removed; chat-stale cites both.",
 } as const;
@@ -495,7 +505,10 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const opened: MockOpened[] = [];
   let pickCount = 0;
-  const ingestTick = has("ingesting") ? Math.max(tickMs, 1) * 25 : tickMs;
+  const progressScenario = has("ingest-progress") || has("ingest-paused");
+  const ingestTick = has("ingesting") || progressScenario ? Math.max(tickMs, 1) * 25 : tickMs;
+  /** The last event of every file in progress, as `get_ingest_progress` returns it (ADR 0328). */
+  const ingestState = new Map<string, IngestProgress>();
 
   function addRecord(document: Document, status: DocumentRecord["status"]): void {
     const id = document.source.document_id;
@@ -525,6 +538,26 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     });
   }
   for (const path of DISK_FILES) files.set(key(path), { path, hash: contentHash(path), stamp: 0 });
+  if (progressScenario) {
+    files.set(key(LARGE_PDF), { path: LARGE_PDF, hash: contentHash(LARGE_PDF), stamp: 0 });
+    // The folder was registered in an earlier session and the app started again: its
+    // files are in the library as `queued` (what the store keeps of a file in progress).
+    for (const path of [...DISK_FILES, LARGE_PDF].filter(
+      (p) => within(key(p), key(PROJECT_FOLDER)) && formatOf(p) !== null,
+    )) {
+      const id = `doc-${contentHash(path).slice(0, 12)}`;
+      records.set(id, {
+        id,
+        path,
+        format: formatOf(path)!,
+        title: null,
+        content_hash: null,
+        size_bytes: null,
+        modified_at: null,
+        status: { type: "queued" },
+      });
+    }
+  }
 
   // ------------------------------------------------------------------ scenarios
   if (has("folder-unreachable")) {
@@ -724,6 +757,42 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   }
 
   // ------------------------------------------------------------------ synchronisation
+  /** Whether `ingest-paused` has let its file wait already. */
+  let pausedOnce = false;
+
+  /** A run ended: its files leave `get_ingest_progress`, then `ingest_finished`. */
+  function finishRun(op: OperationId | null): void {
+    for (const [path, progress] of ingestState) {
+      if (progress.op === op) ingestState.delete(path);
+    }
+    emit("ingest_finished", { op });
+  }
+
+  /** Pages of a PDF or image: the fixture's, the large manual's, else a few per file. */
+  function pagesOf(path: string): number {
+    if (key(path) === key(LARGE_PDF)) return LARGE_PDF_PAGES;
+    const fixture = FIXTURE_DOCUMENTS[fileName(path)];
+    if (fixture) return Math.max(fixture.pages.length, 1);
+    return formatOf(path) === "pdf" ? 120 : 1;
+  }
+
+  /** Steps of the pages in the progress scenarios: the large manual takes long. */
+  function pageSteps(path: string): number {
+    return key(path) === key(LARGE_PDF) ? 1_800 : 10;
+  }
+
+  /** Chunks a file gets when embedded: its fixture chunks, else by its pages. */
+  function chunkCountOf(path: string): number {
+    const fixture = FIXTURE_DOCUMENTS[fileName(path)];
+    if (fixture) {
+      const id = fixture.source.document_id;
+      return Math.max(
+        FIXTURE_CHUNKS.filter((c) => c.provenance.source.document_id === id).length,
+        1,
+      );
+    }
+    return formatOf(path) === "pdf" ? pagesOf(path) * 3 : 4;
+  }
   // One run in the order of the Ingestor contract: folders, exclusions, removals, files.
   async function synchronise(
     op: OperationId | null,
@@ -790,8 +859,19 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       .sort();
     const total = removals.length + candidates.length;
     let completed = 0;
-    const progress = (path: string, status: FileStatus) =>
-      emit("ingest_progress", { op, event: { path, status, completed, total } });
+    const progress = (path: string, status: FileStatus, waiting: IngestWait | null = null) => {
+      const payload: IngestProgress = {
+        op,
+        event: { path, status, completed, total, size_bytes: fileSize(path) },
+        waiting,
+      };
+      if (["indexed", "unchanged", "removed", "failed"].includes(status.type)) {
+        ingestState.delete(key(path));
+      } else {
+        ingestState.set(key(path), structuredClone(payload));
+      }
+      emit("ingest_progress", payload);
+    };
     const results: FileResult[] = [];
     const finish = (path: string, status: FileStatus) => {
       completed += 1;
@@ -801,12 +881,24 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
 
     for (const record of removals) {
       dropDocument(record.id);
-      finish(record.path, { type: "removed", document_id: record.id });
+      // A removed document has no size (kb-core).
+      completed += 1;
+      const status: FileStatus = { type: "removed", document_id: record.id };
+      ingestState.delete(key(record.path));
+      emit("ingest_progress", {
+        op,
+        event: { path: record.path, status, completed, total, size_bytes: null },
+        waiting: null,
+      });
+      results.push({ path: record.path, status });
     }
     candidates.forEach((path) => progress(path, { type: "queued" }));
     for (const path of candidates) {
       if (signal.aborted) throw CANCELLED;
-      finish(path, await processFile(path, mode, (status) => progress(path, status), signal));
+      finish(
+        path,
+        await processFile(path, mode, (status, waiting) => progress(path, status, waiting), signal),
+      );
     }
     return results;
   }
@@ -814,7 +906,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   async function processFile(
     path: string,
     mode: SyncMode,
-    progress: (status: FileStatus) => void,
+    progress: (status: FileStatus, waiting?: IngestWait | null) => void,
     signal: AbortSignal,
   ): Promise<FileStatus> {
     const format = formatOf(path)!;
@@ -844,7 +936,23 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     record.content_hash = null;
     records.set(id, record);
     try {
-      progress({ type: "parsing" });
+      progress({ type: "parsing", progress: null });
+      const paged = PAGED_FORMATS.includes(format);
+      if (paged && has("ingest-paused") && !pausedOnce) {
+        // Waits like the parser for the pause of ADR 0326/0327, until the run is cancelled.
+        pausedOnce = true;
+        progress({ type: "parsing", progress: null }, "thorough");
+        await waitFor(new Promise<void>(() => {}), signal);
+      }
+      const pages = paged ? pagesOf(path) : 0;
+      // Pages in steps, at most four per file in tests; more in the progress scenarios.
+      const pageStep = Math.max(1, Math.ceil(pages / (progressScenario ? pageSteps(path) : 4)));
+      for (let done = pageStep; pages > 0; done += pageStep) {
+        await tick(signal, ingestTick);
+        const shown = Math.min(done, pages);
+        progress({ type: "parsing", progress: { done: shown, total: pages, unit: "pages" } });
+        if (shown === pages) break;
+      }
       await tick(signal, ingestTick);
       if (isBrokenFile(path)) {
         // Failed: no hash, so a citation of an earlier version counts as outdated.
@@ -860,10 +968,22 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         contents.delete(id);
         return { type: "failed", kind: "parse", message };
       }
-      for (const stage of ["chunking", "embedding", "indexing"] as const) {
-        progress({ type: stage });
+      progress({ type: "chunking", progress: null });
+      await tick(signal, ingestTick);
+      const embedChunks = chunkCountOf(path);
+      const chunkStep = Math.max(1, Math.ceil(embedChunks / (progressScenario ? 10 : 2)));
+      progress({ type: "embedding", progress: { done: 0, total: embedChunks, unit: "chunks" } });
+      for (let done = chunkStep; ; done += chunkStep) {
         await tick(signal, ingestTick);
+        const shown = Math.min(done, embedChunks);
+        progress({
+          type: "embedding",
+          progress: { done: shown, total: embedChunks, unit: "chunks" },
+        });
+        if (shown === embedChunks) break;
       }
+      progress({ type: "indexing", progress: null });
+      await tick(signal, ingestTick);
     } catch (error) {
       // State after a cancel: the file stays queued, without chunks and content.
       chunks = chunks.filter((c) => c.provenance.source.document_id !== id);
@@ -900,7 +1020,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   function restartWatcher(): void {
     if (watcher) {
       watcher.abort();
-      emit("ingest_finished", { op: null });
+      finishRun(null);
     }
     const current = new AbortController();
     watcher = current;
@@ -911,13 +1031,13 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         (error: ApiError) => {
           if (error.kind === "cancelled" || current.signal.aborted) return;
           emit("watch_failed", error);
-          emit("ingest_finished", { op: null });
+          finishRun(null);
         },
       ),
     );
   }
 
-  if (has("ingesting")) {
+  if (has("ingesting") || progressScenario) {
     settings.watched_folders.push(PROJECT_FOLDER);
     // Start after the caller had a chance to listen.
     setTimeout(restartWatcher, 0);
@@ -1372,6 +1492,12 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       return search(request);
     },
 
+    async get_ingest_progress() {
+      return [...ingestState.values()]
+        .sort((a, b) => (a.event.path < b.event.path ? -1 : a.event.path > b.event.path ? 1 : 0))
+        .map((p) => structuredClone(p));
+    },
+
     async list_documents() {
       return [...records.values()]
         .map((r) => structuredClone(r))
@@ -1508,7 +1634,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         return await synchronise(op, mode, controller.signal);
       } finally {
         operations.delete(op);
-        emit("ingest_finished", { op });
+        finishRun(op);
       }
     },
 
