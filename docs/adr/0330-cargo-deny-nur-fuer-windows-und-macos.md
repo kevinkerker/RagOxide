@@ -22,3 +22,4 @@ Option 1 (Inhaber, 2026-12-27).
 
 - `deny.toml` bekommt unter `[graph]` die Liste `targets` mit den beiden Plattformen. Pakete, die nur unter anderen Plattformen in den Baum kommen, prüft `cargo deny` nicht mehr; kommt eine Plattform hinzu (z. B. Windows auf ARM oder Linux), wird sie dort ergänzt.
 - O03 in `docs/abnahme-app.md` erlaubt diese eine Änderung an `deny.toml` mit Verweis auf dieses ADR; sonst bleibt „ohne Änderung an `deny.toml`“.
+- Dieselbe Ausnahme gilt für alle Abnahmekriterien mit der Bedingung „ohne Änderung an `deny.toml`“ (u. a. J03 in `docs/abnahme-kb-mcp.md` und die gleichlautenden Kriterien von kb-cli-eval, kb-hub, kb-index, kb-ingest, kb-llm, kb-models, kb-parse, kb-rag; Hinweis H10 der B18-Nachprüfung). Zeilenverweise auf `deny.toml` in diesen Kriterien sind seit der Änderung um drei Zeilen verschoben (`allow` jetzt Z. 25–41).
