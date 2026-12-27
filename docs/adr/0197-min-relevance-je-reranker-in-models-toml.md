@@ -1,6 +1,7 @@
 # 0197: `min_relevance` steht am Reranker-Eintrag in `models.toml`
 
 - **Datum:** 2026-12-05
+- **Ergänzt durch:** ADR 0332 (bge 0,002)
 - **Status:** angenommen, ergänzt [0183](0183-ausweich-reranker-gte-multilingual.md) und beantwortet die dort offene Frage, wo der Wert je Modell steht
 
 ## Kontext
