@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use kb_core::{CancellationToken, Parser, ProgressUnit, StageProgress};
-use kb_parse::DoclingParser;
 
 /// Collects the reports of a parse.
 fn collector() -> (
@@ -49,7 +48,7 @@ printf '{"ok":{"title":"Stub","language":null,"pages":[],"elements":[]}}' > "$2"
 fn a_progress_reaches_the_caller_in_order_without_other_output() {
     let mut config = config(temp_dir("no-models"));
     config.worker = stub_worker();
-    let parser = DoclingParser::new(config);
+    let parser = kb_parse::DoclingParser::new(config);
     let source = source(&testdata("structure.md"));
     let (seen, progress) = collector();
     let document = run(parser.parse_with_progress(&source, CancellationToken::new(), progress))
