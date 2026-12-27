@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
+use kb_core::mock::{MockChunker, MockParser, MockTokenCounter};
 use kb_core::*;
 use kb_ingest::{FileIngestor, MAX_PARALLEL_FILES};
 
@@ -315,4 +316,222 @@ fn h29_at_most_two_files_are_in_progress_at_once() {
     });
     assert_eq!(tracker.max.load(Ordering::SeqCst), 2);
     assert_eq!(tracker.total_parses(), 24);
+}
+
+/// Reports the pages 1 to 4 of 4 of every PDF, then parses with the mock parser.
+struct PagesParser(MockParser);
+
+#[async_trait]
+impl Parser for PagesParser {
+    async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
+        self.0.parse(source, cancel).await
+    }
+
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        if source.path.extension().is_some_and(|e| e == "pdf") {
+            for page in 1..=4 {
+                progress(StageProgress::new(page, 4, ProgressUnit::Pages).unwrap());
+            }
+        }
+        self.0.parse(source, cancel).await
+    }
+}
+
+/// Counts its calls and waits `pause` in each.
+struct SlowEmbedder {
+    inner: Arc<dyn Embedder>,
+    pause: Duration,
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[async_trait]
+impl Embedder for SlowEmbedder {
+    fn space(&self) -> EmbeddingSpace {
+        self.inner.space()
+    }
+
+    async fn embed_query(&self, query: &str) -> Result<Embedding> {
+        self.inner.embed_query(query).await
+    }
+
+    async fn embed_documents(
+        &self,
+        chunks: &[Chunk],
+        cancel: CancellationToken,
+    ) -> Result<Vec<Embedding>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        tokio::time::sleep(self.pause).await;
+        self.inner.embed_documents(chunks, cancel).await
+    }
+}
+
+/// A library over `W\pruefordnung.pdf` with pages from the parser, small chunks and an
+/// embedder that waits `pause` per call; returns its run and the embedder's calls.
+fn paged_run(pause: Duration) -> (Lib, Outcome, usize) {
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let lib = Lib::build(
+        |p| {
+            p.parser = Arc::new(PagesParser(MockParser::new()));
+            p.chunker = Arc::new(MockChunker::new(Arc::new(MockTokenCounter), 4));
+            p.embedder = Arc::new(SlowEmbedder {
+                inner: Arc::clone(&p.embedder),
+                pause,
+                calls: counted,
+            });
+        },
+        |i| i,
+    );
+    lib.file("W\\pruefordnung.pdf");
+    lib.file("W\\notizen.md");
+    lib.set_watched(&["W"]);
+    let run = lib.sync();
+    check_progress(&run.events, Some(&run.results), true, true).unwrap();
+    let calls = calls.load(Ordering::SeqCst);
+    (lib, run, calls)
+}
+
+fn amounts(run: &Outcome, path: &std::path::Path, stage: &str) -> Vec<Option<(u32, u32)>> {
+    run.events
+        .iter()
+        .filter(|e| e.path == path)
+        .filter(|e| {
+            matches!(
+                (&e.status, stage),
+                (FileStatus::Parsing { .. }, "parsing")
+                    | (FileStatus::Embedding { .. }, "embedding")
+            )
+        })
+        .map(|e| e.status.progress().map(|p| (p.done, p.total)))
+        .collect()
+}
+
+/// H57: the pages of the parser go out as `Parsing` with their amount, after the stage
+/// without one; every event of a listed file carries its size.
+#[test]
+fn h57_pages_and_sizes_reach_the_events() {
+    let (lib, run, _) = paged_run(Duration::ZERO);
+    let pdf = lib.p("W\\pruefordnung.pdf");
+    assert_eq!(
+        amounts(&run, &pdf, "parsing"),
+        [None, Some((1, 4)), Some((2, 4)), Some((3, 4)), Some((4, 4))]
+    );
+    assert!(
+        amounts(&run, &lib.p("W\\notizen.md"), "parsing")
+            .iter()
+            .all(Option::is_none)
+    );
+    for name in ["W\\pruefordnung.pdf", "W\\notizen.md"] {
+        let size = std::fs::metadata(lib.p(name)).unwrap().len();
+        let path = lib.p(name);
+        let sizes: Vec<Option<u64>> = run
+            .events
+            .iter()
+            .filter(|e| e.path == path)
+            .map(|e| e.size_bytes)
+            .collect();
+        assert!(!sizes.is_empty());
+        assert!(sizes.iter().all(|s| *s == Some(size)), "{name}: {sizes:?}");
+    }
+    // A removed document has no size.
+    lib.remove("W\\notizen.md");
+    let run = lib.sync();
+    let removed: Vec<&IngestEvent> = run
+        .events
+        .iter()
+        .filter(|e| matches!(e.status, FileStatus::Removed { .. }))
+        .collect();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].size_bytes, None);
+}
+
+/// H58: `Embedding` starts with 0 of all chunks and ends with all of them; between, at
+/// most one report per 250 ms. A fast embedder gives just the two, a slow one one per
+/// call. The vectors are those of one call over all chunks.
+#[test]
+fn h58_embedding_reports_its_chunks() {
+    let (lib, fast, calls) = paged_run(Duration::ZERO);
+    let pdf = lib.p("W\\pruefordnung.pdf");
+    let reported = amounts(&fast, &pdf, "embedding");
+    let total = reported[0].unwrap().1;
+    assert!(
+        calls >= 3,
+        "several slices: {calls} calls for {total} chunks"
+    );
+    assert_eq!(reported, [Some((0, total)), Some((total, total))]);
+
+    let (lib, slow, calls) = paged_run(Duration::from_millis(300));
+    let reported = amounts(&slow, &lib.p("W\\pruefordnung.pdf"), "embedding");
+    let done: Vec<u32> = reported.iter().map(|r| r.unwrap().0).collect();
+    assert_eq!(done.first(), Some(&0));
+    assert_eq!(done.last(), Some(&total));
+    assert!(done.windows(2).all(|w| w[0] < w[1]), "{done:?}");
+    // notizen.md has its own calls; the PDF reports after each of its slices.
+    assert!(
+        done.len() >= 3 && done.len() <= calls + 1,
+        "{done:?}, {calls} calls"
+    );
+
+    // Every chunk got its vector and is in the index.
+    assert!(matches!(
+        slow.status(&lib.p("W\\pruefordnung.pdf")),
+        Some(FileStatus::Indexed { chunks, .. }) if *chunks == total
+    ));
+}
+
+/// Reports the pages 1 to 4 of 4 and, at its first call, changes the file while it reads
+/// it (F4).
+struct ChangingParser {
+    inner: PagesParser,
+    changed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl Parser for ChangingParser {
+    async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
+        self.inner.parse(source, cancel).await
+    }
+
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        if !self.changed.swap(true, Ordering::SeqCst) {
+            let mut content = std::fs::read(&source.path).unwrap();
+            content.extend_from_slice(b" more");
+            std::fs::write(&source.path, content).unwrap();
+        }
+        self.inner
+            .parse_with_progress(source, cancel, progress)
+            .await
+    }
+}
+
+/// H57, K74 (exception): a file that changed while it was read is read again, and its
+/// pages start again from `Parsing` without an amount and page 1.
+#[test]
+fn h57_a_file_read_again_counts_its_pages_from_the_start() {
+    let lib = Lib::build(
+        |p| {
+            p.parser = Arc::new(ChangingParser {
+                inner: PagesParser(MockParser::new()),
+                changed: std::sync::atomic::AtomicBool::new(false),
+            })
+        },
+        |i| i,
+    );
+    lib.file("W\\pruefordnung.pdf");
+    lib.set_watched(&["W"]);
+    let run = lib.sync();
+    let pdf = lib.p("W\\pruefordnung.pdf");
+    assert!(indexed(run.status(&pdf)), "{:?}", run.results);
+    let once = [None, Some((1, 4)), Some((2, 4)), Some((3, 4)), Some((4, 4))];
+    assert_eq!(amounts(&run, &pdf, "parsing"), [once, once].concat());
 }

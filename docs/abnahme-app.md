@@ -275,3 +275,11 @@ Getroffen vom Inhaber am 2026-12-05. Die Optionen der Fassung 1 (1 Eigene Empfeh
 - **O-12 GPU:** Option 1, nur CPU in O; ADR 0249.
 - **O-13 Ausnahmen:** Option 1, zwei Ausnahmen in `ui/`, Release-Profil über Umgebungsvariablen; ADR 0250.
 - **O-14 Smoke-Test-Umgebung:** Option 3, Windows-Sandbox statt VM; ADR 0251.
+
+## Nachtrag 2026-12-27: Fortschritt beim Einlesen (ADR 0328) – Vorschlag
+
+**Vorschlag des Bau-Agenten, noch nicht abgenommen.** Grundlage: ADR 0328 und `kb-core` Fassung 15. Branch `ingest-progress`.
+
+- **O54** `ingest_state::IngestTracker` merkt sich je Datei (`path_key`) das letzte `ingest_progress` mit Lauf, Menge und Wartegrund; ein Endzustand und das Ende des Laufs (`ingest_finished`, auch beim Neustart des Ordnerwächters und nach `watch_failed`) entfernen sie. Neuer Befehl `get_ingest_progress() -> IngestProgress[]`, nach Pfad geordnet; die Schnittstelle hat 32 Befehle und 7 Ereignisse. Prüfung: Einheitentests in `src/ingest_state.rs`, `tests/backend.rs::the_last_stage_of_a_file_is_kept_until_it_ends` (bei jedem Ereignis enthält `ingest_progress()` genau dieses Ereignis, nach einem Endzustand und am Ende des Laufs nichts mehr).
+- **O55** `IngestProgress::waiting: Option<IngestWait>` (`IngestWait::Thorough`). `PausingParser::with_notice` meldet, welche Datei auf die Pause nach ADR 0326/0327 zu warten beginnt und wann sie weitergeht; die App setzt dann `waiting` im Tracker und sendet `ingest_progress` sofort. `PausingParser` und `IngestionParser` reichen `parse_with_progress` an den inneren Parser weiter. Prüfung: `tests/ingest_pause.rs::on_16_gb_a_waiting_file_is_reported_as_waiting` (echte Verdrahtung: Ereignis und `get_ingest_progress` mit `waiting`, danach ohne) und `the_pausing_parser_forwards_progress_and_tells_who_waits`.
+- **O56** Bindings und Texte: `ui/api/bindings.ts` mit `IngestWait`, `IngestProgress.waiting` und `get_ingest_progress`; `app/README.md` Abschnitt „Fortschritt beim Einlesen“ und Pause; `ui/README.md` Befehl, Ereignis, Szenarien `ingest-progress` und `ingest-paused`. Prüfung: am Text, `bindings_are_up_to_date`.

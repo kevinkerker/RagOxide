@@ -22,6 +22,7 @@ pub mod backend;
 mod bindings;
 mod commands;
 pub mod ingest_pause;
+pub mod ingest_state;
 pub mod lazy;
 pub mod log;
 pub mod mcp;

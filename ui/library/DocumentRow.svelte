@@ -1,11 +1,12 @@
 <!-- One document of the list (L12, L14, L15; definition "Zeilenmenü"): the file name opens
      it in the document view, the full path is its description, the state stands as word
-     and sign. The menu "…" shows it in the document, opens the file, shows it in its
+     and sign; a file in progress says how far it is (page x of y, chunks) with a bar, or
+     why it waits (ADR 0328). The menu "…" shows it in the document, opens the file, shows it in its
      folder, excludes the file or its subfolder. A refusal stands as a sentence at the row. -->
 <script lang="ts">
   import { tick } from "svelte";
   import { backend, type ApiError } from "$api";
-  import { evidence, Icon, t } from "$shell";
+  import { evidence, i18n, Icon, t, type FileProgress } from "$shell";
   import Glyph from "./Glyph.svelte";
   import { menu, placeMenu } from "./menu";
   import { subfolderOf, type DocumentState, type ExcludeTarget, type Row } from "./model";
@@ -13,13 +14,39 @@
   interface Props {
     row: Row;
     status: DocumentState;
+    /** The last state of the file while it is in progress (ADR 0328). */
+    progress?: FileProgress;
     /** Documents in a folder, for "Unterordner … ausschließen (n Dokumente)". */
     countOf: (path: string) => number;
     /** Excludes at once; resolves with the refusal, `null` if it worked. */
     onexclude: (target: ExcludeTarget) => Promise<ApiError | null>;
   }
 
-  let { row, status, countOf, onexclude }: Props = $props();
+  let { row, status, progress, countOf, onexclude }: Props = $props();
+
+  /** Amount of the running stage, while it is the stage shown. */
+  const amount = $derived(
+    progress && progress.waiting === null && progress.status.type === status
+      ? "progress" in progress.status
+        ? progress.status.progress
+        : null
+      : null,
+  );
+  const number = $derived(new Intl.NumberFormat(i18n.language));
+  /** Set when the row says more than its stage: amount or reason, on a line of its own. */
+  const detailed = $derived(amount !== null || (!!progress?.waiting && status === "queued"));
+  const label = $derived.by(() => {
+    if (progress?.waiting && status === "queued") {
+      return t(`library.list.waiting.${progress.waiting}`);
+    }
+    if (amount) {
+      return t(`library.list.progress.${amount.unit}`, {
+        done: number.format(amount.done),
+        total: number.format(amount.total),
+      });
+    }
+    return t(`library.list.state.${status}`);
+  });
 
   let open = $state(false);
   let failure = $state<string | null>(null);
@@ -82,13 +109,13 @@
   };
 </script>
 
-<li class="row" data-state={status}>
+<li class="row" data-state={status} data-detail={detailed ? "" : undefined}>
   <button type="button" class="name" aria-describedby={pathId} onclick={show}>{row.name}</button>
   <span id={pathId} class="visually-hidden">{row.record.path}</span>
   <span class="state">
     {#if SIGN[status] === "error"}<Icon name="error" />{:else}<Glyph
         name={SIGN[status] as "check" | "pending" | "busy"}
-      />{/if}{t(`library.list.state.${status}`)}
+      />{/if}{label}
   </span>
   <div class="anchor">
     <button
@@ -142,6 +169,19 @@
       </ul>
     {/if}
   </div>
+  {#if amount}
+    <div
+      class="bar"
+      role="progressbar"
+      aria-label={t("library.list.progressLabel", { name: row.name })}
+      aria-valuemin="0"
+      aria-valuemax={amount.total}
+      aria-valuenow={amount.done}
+      aria-valuetext={label}
+    >
+      <span style:width="{(amount.done / amount.total) * 100}%"></span>
+    </div>
+  {/if}
   {#if failure}<p class="failure">{failure}</p>{/if}
 </li>
 
@@ -188,6 +228,19 @@
 
   .state :global(svg) {
     flex: none;
+  }
+
+  /* Amount or reason: under the name, so a narrow list keeps the name whole. */
+  [data-detail] .name {
+    grid-column: 1 / 3;
+  }
+
+  [data-detail] .state {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    margin: 0 var(--space-2) var(--space-1);
+    text-align: left;
   }
 
   [data-state="failed"] .state {
@@ -261,6 +314,21 @@
   .menu button:hover,
   .menu button:focus-visible {
     background: var(--color-frame);
+  }
+
+  .bar {
+    grid-column: 1 / -1;
+    height: var(--progress-height);
+    margin: 0 var(--space-2) var(--space-2);
+    border-radius: var(--radius-mark);
+    background: var(--color-track);
+    overflow: hidden;
+  }
+
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--color-accent-text);
   }
 
   .failure {

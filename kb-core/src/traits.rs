@@ -34,7 +34,9 @@ use crate::error::Result;
 use crate::hub::{
     HardwareInfo, MissingModelFile, ModelProgressCallback, ModelStorage, ResolvedModel,
 };
-use crate::ingest::{DocumentRecord, FileResult, ProgressCallback, ScopeCallback, SyncMode};
+use crate::ingest::{
+    DocumentRecord, FileResult, ProgressCallback, ScopeCallback, StageProgressCallback, SyncMode,
+};
 
 /// A change to the settings, applied atomically by [`Store::update_settings`]. On
 /// `Err` nothing is saved.
@@ -91,6 +93,23 @@ pub trait Parser: Send + Sync {
     /// parser model is [`Error::Model`](crate::Error::Model) with the role or the file in
     /// its message. Neither is ever `NotFound`.
     async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document>;
+
+    /// Parses like [`Parser::parse`] and reports how far the parse is through `progress`
+    /// (ADR 0328): pages converted of the pages in all, in
+    /// [`ProgressUnit::Pages`](crate::ProgressUnit), as often as the implementation
+    /// finds useful (at most about four times a second is enough for a display). Result
+    /// and errors are those of `parse`. Formats without pages report nothing, and a
+    /// parser that cannot tell its progress keeps this default, which calls `parse` and
+    /// reports nothing. A wrapper around another parser forwards `progress`.
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        let _ = progress;
+        self.parse(source, cancel).await
+    }
 }
 
 /// Splits a [`Document`] into [`Chunk`]s (package B, `kb-chunk`).

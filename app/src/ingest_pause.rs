@@ -26,7 +26,8 @@ use std::task::{Context, Poll};
 use futures::{Stream, StreamExt};
 use kb_core::{
     AnswerEvent, AnswerLevel, AnswerStream, Answerer, CancellationToken, ChatTurn, Document, Error,
-    Parser, Result, SearchHit, SearchRequest, SourceFile, UiLanguage, async_trait,
+    Parser, Result, SearchHit, SearchRequest, SourceFile, StageProgressCallback, UiLanguage,
+    async_trait,
 };
 use tokio::sync::watch;
 
@@ -112,6 +113,16 @@ impl IngestPause {
     /// Returns once no answer in „Gründlich“ runs and its model is not loaded,
     /// [`Error::Cancelled`] on `cancel`.
     pub async fn wait(&self, cancel: &CancellationToken) -> Result<()> {
+        self.wait_noticed(cancel, &|_| {}).await
+    }
+
+    /// Like [`IngestPause::wait`]; `notice(true)` comes right before it waits and
+    /// `notice(false)` when the wait ends, also by cancel. Nothing when it need not wait.
+    pub async fn wait_noticed(
+        &self,
+        cancel: &CancellationToken,
+        notice: &(dyn Fn(bool) + Send + Sync),
+    ) -> Result<()> {
         let Some(shared) = &self.0 else {
             return Ok(());
         };
@@ -119,6 +130,7 @@ impl IngestPause {
         if *holds.borrow_and_update() == 0 {
             return Ok(());
         }
+        notice(true);
         shared.waiting.fetch_add(1, Ordering::SeqCst);
         let result = tokio::select! {
             // The sender lives in `shared`, so the receiver never sees it closed.
@@ -126,6 +138,7 @@ impl IngestPause {
             () = cancel.cancelled() => Err(Error::Cancelled),
         };
         shared.waiting.fetch_sub(1, Ordering::SeqCst);
+        notice(false);
         result
     }
 }
@@ -142,24 +155,63 @@ impl Drop for AnswerHold {
     }
 }
 
+/// Told when a file starts (`true`) or stops (`false`) waiting for the pause.
+pub type WaitNotice = Arc<dyn Fn(&std::path::Path, bool) + Send + Sync>;
+
 /// [`Parser`] that starts no new parse while the pause holds.
 pub struct PausingParser {
     inner: Arc<dyn Parser>,
     pause: IngestPause,
+    notice: Option<WaitNotice>,
 }
 
 impl PausingParser {
     /// `inner` parses once `pause` lets it.
     pub fn new(inner: Arc<dyn Parser>, pause: IngestPause) -> Self {
-        Self { inner, pause }
+        Self {
+            inner,
+            pause,
+            notice: None,
+        }
+    }
+
+    /// Tells `notice` which file waits, so that the user interface shows it as waiting
+    /// (ADR 0328).
+    pub fn with_notice(mut self, notice: WaitNotice) -> Self {
+        self.notice = Some(notice);
+        self
+    }
+
+    async fn wait(&self, source: &SourceFile, cancel: &CancellationToken) -> Result<()> {
+        match &self.notice {
+            Some(notice) => {
+                let path = source.path.as_path();
+                self.pause
+                    .wait_noticed(cancel, &|waiting| notice(path, waiting))
+                    .await
+            }
+            None => self.pause.wait(cancel).await,
+        }
     }
 }
 
 #[async_trait]
 impl Parser for PausingParser {
     async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
-        self.pause.wait(&cancel).await?;
+        self.wait(source, &cancel).await?;
         self.inner.parse(source, cancel).await
+    }
+
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        self.wait(source, &cancel).await?;
+        self.inner
+            .parse_with_progress(source, cancel, progress)
+            .await
     }
 }
 

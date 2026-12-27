@@ -136,7 +136,15 @@
     "revealFailed": "The file could not be shown in its folder.",
     "excludeFailed": "This could not be excluded.",
     "missing": "The document is no longer in the library.",
-    "none": "No documents yet. They appear once the registered folders have been read."
+    "none": "No documents yet. They appear once the registered folders have been read.",
+    "waiting": {
+      "thorough": "Waiting until “Thorough” is done"
+    },
+    "progress": {
+      "pages": "Reading page {done} of {total}",
+      "chunks": "Search model working: section {done} of {total}"
+    },
+    "progressLabel": "Progress of {name}"
   },
   "undo": {
     "file": "“{name}” excluded. The file stays in its folder.",
@@ -147,5 +155,23 @@
     "button": "Undo",
     "failed": "This could not be undone.",
     "label": "Undo the exclusion"
+  },
+  "overall": {
+    "label": "Reading in overall",
+    "files": {
+      "one": "{completed} of {total} file",
+      "other": "{completed} of {total} files"
+    },
+    "percent": "{percent} %",
+    "estimating": "calculating time left",
+    "remaining": {
+      "underMinute": "less than 1 min left",
+      "minutes": "about {minutes} min left",
+      "hoursMinutes": "about {hours} h {minutes} min left",
+      "hours": "about {hours} h left"
+    },
+    "waiting": {
+      "thorough": "waiting until “Thorough” is done"
+    }
   }
 }

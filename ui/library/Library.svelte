@@ -17,11 +17,12 @@
     type LibraryScope,
     type ScopeEvent,
   } from "$api";
-  import { libraryStatus, removedExclusions, t, viewport } from "$shell";
+  import { ingestProgress, libraryStatus, removedExclusions, t, viewport } from "$shell";
   import Action from "./Action.svelte";
   import Details from "./Details.svelte";
   import DocumentList from "./DocumentList.svelte";
   import FolderCard from "./FolderCard.svelte";
+  import Overall from "./Overall.svelte";
   import Section from "./Section.svelte";
   import UndoBar from "./UndoBar.svelte";
   import {
@@ -31,6 +32,7 @@
     parentOf,
     pathKey,
     removedWith,
+    stageOf,
     visibleRows,
     within,
     type ExcludeTarget,
@@ -42,9 +44,22 @@
   let scope = $state<LibraryScope | null>(null);
   let documents = $state.raw<DocumentRecord[] | null>(null);
   let loadError = $state<ApiError | null>(null);
-  /** Running stage per file key, and the files of the running synchronisation (terminal or not). */
-  let stages = $state.raw<Record<string, Stage>>({});
-  let run = $state.raw<Record<string, boolean>>({});
+  /**
+   * The last state per file key, kept by the shell over changes of view (ADR 0328), the
+   * stage the rows show, and the files of the running synchronisation (done or not).
+   */
+  const progress = $derived(
+    Object.fromEntries(Object.values(ingestProgress.files).map((p) => [pathKey(p.path), p])),
+  );
+  const stages = $derived.by(() => {
+    const result: Record<string, Stage> = {};
+    for (const [key, p] of Object.entries(progress)) {
+      const stage = stageOf(p);
+      if (stage) result[key] = stage;
+    }
+    return result;
+  });
+  const run = $derived(ingestProgress.members);
   /** Folders deregistered in this session: their documents leave the list at once (L07). */
   let hidden = $state<string[]>([]);
   let undo = $state<{ seq: number; path: string; name: string; count: number | null } | null>(null);
@@ -68,11 +83,8 @@
         : t("library.undo.folder", { name: undo.name, count: undo.count }),
   );
 
-  // Events change these at once; the reactive copies follow in batches, so a run over
-  // thousands of files does not rebuild the list per event.
-  let stagesNow: Record<string, Stage> = {};
-  let runNow: Record<string, boolean> = {};
-  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Files in progress (with stage) the list did not have, for which it was reloaded. */
+  const requested: Record<string, true> = {};
   let documentsTimer: ReturnType<typeof setTimeout> | undefined;
   let scopeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -99,16 +111,6 @@
   async function load() {
     loadError = null;
     await Promise.all([loadDocuments(), loadScope()]);
-  }
-
-  function flush() {
-    flushTimer = undefined;
-    stages = { ...stagesNow };
-    run = { ...runNow };
-  }
-
-  function flushLater() {
-    flushTimer ??= setTimeout(flush, 50);
   }
 
   function documentsLater() {
@@ -140,16 +142,18 @@
     void load();
     const stop = subscribe({
       ingest_progress: ({ event }) => {
+        // A file that is done changes the list; so does one in progress that the list
+        // does not have yet (a folder just registered: the record exists from `queued`).
+        // Once per such file and stage: a file without a record of its own (its id is
+        // taken) would otherwise reload the list at every page.
         const key = pathKey(event.path);
-        const terminal = isTerminal(event.status);
-        runNow[key] = terminal;
-        if (terminal) {
-          delete stagesNow[key];
+        const ask = `${key}\n${event.status.type}`;
+        if (isTerminal(event.status)) {
           documentsLater();
-        } else {
-          stagesNow[key] = event.status.type as Stage;
+        } else if (!known.has(key) && !Object.hasOwn(requested, ask)) {
+          requested[ask] = true;
+          documentsLater();
         }
-        flushLater();
       },
       scope_changed: ({ event }) => {
         applyScope(event);
@@ -159,23 +163,14 @@
     });
     return () => {
       stop();
-      clearTimeout(flushTimer);
       clearTimeout(documentsTimer);
       clearTimeout(scopeTimer);
     };
   });
 
-  // The run is over (the shell says so, also after a cancel): no file reads any more.
-  $effect(() => {
-    if (libraryStatus.ingest === null) {
-      stagesNow = {};
-      runNow = {};
-      clearTimeout(flushTimer);
-      flush();
-    }
-  });
-
   const rows = $derived<Row[]>(scope && documents ? visibleRows(documents, scope, hidden) : []);
+  /** Keys of the documents loaded, to notice a file in progress the list does not have. */
+  const known = $derived(new Set((documents ?? []).map((d) => pathKey(d.path))));
   const failedRows = $derived(rows.filter((row) => isFailed(row.record)));
   const empty = $derived(scope !== null && scope.folders.length === 0 && rows.length === 0);
 
@@ -345,6 +340,9 @@
       {#if undoFailed}<p class="failure">{t("library.undo.failed")}</p>{/if}
     </div>
   {/if}
+  {#if libraryStatus.ingest}
+    <Overall files={libraryStatus.ingest} overall={ingestProgress.overall} />
+  {/if}
   <div class="columns" class:stacked={viewport.mode === "narrow"}>
     <div class="state">
       <Section
@@ -436,7 +434,14 @@
       </Section>
     </div>
 
-    <DocumentList {rows} {scope} {stages} onexclude={exclude} bind:heading={listHeading} />
+    <DocumentList
+      {rows}
+      {scope}
+      {stages}
+      {progress}
+      onexclude={exclude}
+      bind:heading={listHeading}
+    />
   </div>
 {/if}
 

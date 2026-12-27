@@ -500,6 +500,18 @@ async fn wired_over(
     level: AnswerLevel,
     server: Option<PathBuf>,
 ) -> (Wired, PathBuf) {
+    wired_emitting(root, total_ram_bytes, models, level, server, no_events()).await
+}
+
+/// [`wired_over`] with `emit` receiving the events of the backend.
+async fn wired_emitting(
+    root: &std::path::Path,
+    total_ram_bytes: u64,
+    models: &TestModels,
+    level: AnswerLevel,
+    server: Option<PathBuf>,
+    emit: ragoxide_app::backend::EventSink,
+) -> (Wired, PathBuf) {
     let folder = root.join("Dokumente");
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("pruefung.md");
@@ -514,7 +526,7 @@ async fn wired_over(
             total_ram_bytes,
         }) as Arc<dyn ModelHub>)
     });
-    let wired = wire(config, components, no_events()).await.unwrap();
+    let wired = wire(config, components, emit).await.unwrap();
     let backend = &wired.backend;
     backend.allow_picked(FolderPurpose::OfflinePackage, &models.package);
     backend
@@ -774,4 +786,127 @@ async fn on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end() {
     let pause = wired.ingest_pause.clone();
     wired.shutdown().await;
     until_free(&pause, Duration::from_secs(5)).await;
+}
+
+/// O55 (ADR 0328): on 16 GB a file that waits for a thorough answer is reported as
+/// waiting, in `ingest_progress` and in what `get_ingest_progress` returns, and as going
+/// on once the answer ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_16_gb_a_waiting_file_is_reported_as_waiting() {
+    use ragoxide_app::api::{Event, IngestWait};
+    let root = tempfile::tempdir().unwrap();
+    let models = test_models_in(root.path(), 768);
+    let events: Arc<std::sync::Mutex<Vec<Event>>> = Arc::default();
+    let sink = Arc::clone(&events);
+    let (wired, file) = wired_emitting(
+        root.path(),
+        16 * GIB,
+        &models,
+        AnswerLevel::Fast,
+        None,
+        Arc::new(move |event| sink.lock().unwrap().push(event)),
+    )
+    .await;
+    let waits = |events: &[Event]| -> Vec<Option<IngestWait>> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::IngestProgress(p) if p.event.path == file => Some(p.waiting),
+                _ => None,
+            })
+            .collect()
+    };
+    let hold = wired.ingest_pause.hold();
+    read_in(&wired, root.path()).await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while wired.ingest_pause.waiting() == 0 {
+        assert!(Instant::now() < deadline, "no parse waits");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let snapshot = wired.backend.ingest_progress();
+    let entry = snapshot
+        .iter()
+        .find(|p| p.event.path == file)
+        .expect("the waiting file is kept");
+    assert_eq!(entry.waiting, Some(IngestWait::Thorough));
+    assert!(matches!(
+        entry.event.status,
+        kb_core::FileStatus::Parsing { progress: None }
+    ));
+    assert_eq!(
+        waits(&events.lock().unwrap()).last(),
+        Some(&Some(IngestWait::Thorough))
+    );
+    drop(hold);
+    until_failed(&wired, &file).await;
+    let seen = waits(&events.lock().unwrap());
+    // Queued and parsing without, then waiting, then going on and the failure without.
+    let first = seen.iter().position(Option::is_some).unwrap();
+    assert!(seen[..first].iter().all(Option::is_none), "{seen:?}");
+    assert!(seen[first + 1..].contains(&None), "{seen:?}");
+    assert_eq!(seen.last(), Some(&None));
+    wired.shutdown().await;
+}
+
+/// O55: the pausing parser forwards the progress of the parser it wraps and tells which
+/// file waits.
+#[tokio::test]
+async fn the_pausing_parser_forwards_progress_and_tells_who_waits() {
+    use kb_core::{ProgressUnit, StageProgress, StageProgressCallback};
+    struct Pages;
+    #[async_trait]
+    impl Parser for Pages {
+        async fn parse(&self, _: &SourceFile, _: CancellationToken) -> Result<Document> {
+            Err(Error::Parse("only with progress".into()))
+        }
+        async fn parse_with_progress(
+            &self,
+            _: &SourceFile,
+            _: CancellationToken,
+            progress: StageProgressCallback,
+        ) -> Result<Document> {
+            progress(StageProgress::new(1, 2, ProgressUnit::Pages).unwrap());
+            progress(StageProgress::new(2, 2, ProgressUnit::Pages).unwrap());
+            Err(Error::Parse("done".into()))
+        }
+    }
+    let pause = IngestPause::new(16 * GIB, 16 * GIB);
+    let notices: Arc<std::sync::Mutex<Vec<(PathBuf, bool)>>> = Arc::default();
+    let sink = Arc::clone(&notices);
+    let parser = Arc::new(
+        PausingParser::new(Arc::new(Pages), pause.clone()).with_notice(Arc::new(
+            move |path, waiting| sink.lock().unwrap().push((path.to_path_buf(), waiting)),
+        )),
+    );
+    let reports: Arc<std::sync::Mutex<Vec<u32>>> = Arc::default();
+    let into = Arc::clone(&reports);
+    let progress: StageProgressCallback = Arc::new(move |p| into.lock().unwrap().push(p.done));
+    // Without a hold: no notice, the pages pass through.
+    let error = parser
+        .parse_with_progress(&source(), CancellationToken::new(), Arc::clone(&progress))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("done"), "{error}");
+    assert_eq!(*reports.lock().unwrap(), [1, 2]);
+    assert!(notices.lock().unwrap().is_empty());
+    // With a hold: waiting, then going on, then the pages.
+    let hold = pause.hold();
+    let task = {
+        let parser = Arc::clone(&parser);
+        let progress = Arc::clone(&progress);
+        tokio::spawn(async move {
+            parser
+                .parse_with_progress(&source(), CancellationToken::new(), progress)
+                .await
+        })
+    };
+    until_waiting(&pause, 1).await;
+    assert_eq!(*notices.lock().unwrap(), [(source().path, true)]);
+    drop(hold);
+    task.await.unwrap().unwrap_err();
+    assert_eq!(
+        *notices.lock().unwrap(),
+        [(source().path, true), (source().path, false)]
+    );
+    assert_eq!(*reports.lock().unwrap(), [1, 2, 1, 2]);
 }

@@ -711,7 +711,14 @@ describe("no source and similar passages", () => {
     view();
     mock.emit("ingest_progress", {
       op: null,
-      event: { path: "C:\\Ablage\\neu.pdf", status: { type: "parsing" }, completed: 1, total: 3 },
+      event: {
+        path: "C:\\Ablage\\neu.pdf",
+        status: { type: "parsing", progress: null },
+        completed: 1,
+        total: 3,
+        size_bytes: null,
+      },
+      waiting: null,
     });
     await ask(`${QUESTION} mock:no-sources`);
     const title = await screen.findByRole("heading", { level: 3 });

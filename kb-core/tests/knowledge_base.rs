@@ -1110,10 +1110,10 @@ fn a_broken_file_does_not_stop_the_run_and_progress_is_reported() {
             pdf.as_slice(),
             [
                 FileStatus::Queued,
-                FileStatus::Parsing,
-                FileStatus::Chunking,
-                FileStatus::Embedding,
-                FileStatus::Indexing,
+                FileStatus::Parsing { progress: None },
+                FileStatus::Chunking { progress: None },
+                FileStatus::Embedding { progress: None },
+                FileStatus::Indexing { progress: None },
                 FileStatus::Indexed { .. }
             ]
         ));

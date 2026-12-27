@@ -375,13 +375,26 @@ impl From<kb_core::Error> for ApiError {
     }
 }
 
-/// Payload of `ingest_progress`.
+/// Why a file in progress waits (ADR 0328).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum IngestWait {
+    /// No new parse starts while an answer in „Gründlich“ runs or its model is loaded,
+    /// on machines with at most 16 GB (ADR 0326, ADR 0327).
+    Thorough,
+}
+
+/// Payload of `ingest_progress`, and one entry of `get_ingest_progress`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct IngestProgress {
     /// Operation of the `sync` call, `null` for the folder watcher.
     pub op: Option<OperationId>,
     /// Progress of one file.
     pub event: IngestEvent,
+    /// Set while the file waits before its stage can go on, with the reason; the user
+    /// interface then shows the file as waiting, not as reading (ADR 0328). `null`
+    /// otherwise.
+    pub waiting: Option<IngestWait>,
 }
 
 /// Payload of `ingest_finished`.
@@ -469,7 +482,9 @@ macro_rules! events {
 events! {
     /// Progress of one file of a synchronisation, from `sync` (with `op`) or from the
     /// folder watcher (`op` is `null`). A terminal state (`indexed`, `unchanged`,
-    /// `removed`, `failed`) means `list_documents` returns new data. Package L.
+    /// `removed`, `failed`) means `list_documents` returns new data. A running stage may
+    /// come again with a growing amount, and again when the file starts or stops waiting
+    /// (`waiting`, ADR 0328). Package L.
     IngestProgress(IngestProgress) => "ingest_progress";
     /// A synchronisation run ended: a `sync` call (with `op`) returned, completed,
     /// cancelled or failed, or a run of the folder watcher (`op` is `null`) was stopped
