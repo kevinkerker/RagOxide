@@ -1,8 +1,9 @@
 <!-- One watched folder in the left column (L05 to L07): full path, its documents, its state
      with word and sign ("Noch nicht geprüft", up to date, "Liest ein: x von y Dateien"
-     with a bar, or unreachable as a warning card with "Erneut prüfen"). "Unterordner
-     ausschließen …" through the folder dialog; "Abmelden" asks inside the card, not as a
-     dialog, names what disappears and keeps the focus on the safe choice. -->
+     with a bar whose room stays when it is not reading (ADR 0331), or unreachable as a
+     warning card with "Erneut prüfen"). "Unterordner ausschließen …" through the folder
+     dialog; "Abmelden" asks inside the card, not as a dialog, names what disappears and
+     keeps the focus on the safe choice. -->
 <script lang="ts">
   import { tick } from "svelte";
   import {
@@ -140,12 +141,11 @@
     <p>{t(`library.folders.error.${unavailable.kind}`)}</p>
     <Details text={unavailable.message} />
   {:else if reading}
-    <p class="state">
-      <Glyph name="busy" />{t("library.folders.reading", {
-        completed: reading.completed,
-        total: reading.total,
-      })}
-    </p>
+    {@const text = t("library.folders.reading", {
+      completed: reading.completed,
+      total: reading.total,
+    })}
+    <p class="state" title={text}><Glyph name="busy" /><span>{text}</span></p>
     <div
       class="bar"
       role="progressbar"
@@ -153,14 +153,22 @@
       aria-valuemin="0"
       aria-valuemax={reading.total}
       aria-valuenow={reading.completed}
+      aria-valuetext={text}
     >
       <span style:width="{reading.total > 0 ? (reading.completed / reading.total) * 100 : 0}%"
       ></span>
     </div>
-  {:else if unknown}
-    <p class="state"><Glyph name="pending" />{t("library.folders.unknown")}</p>
   {:else}
-    <p class="state ok"><Glyph name="check" />{t("library.folders.available")}</p>
+    {#if unknown}
+      <p class="state"><Glyph name="pending" /><span>{t("library.folders.unknown")}</span></p>
+    {:else}
+      <p class="state ok">
+        <Glyph name="check" /><span>{t("library.folders.available")}</span>
+      </p>
+    {/if}
+    <!-- The room of the bar, empty and silent: the card keeps its height when reading
+         begins or ends (ADR 0331). -->
+    <div class="bar rest" aria-hidden="true"></div>
   {/if}
 
   {#if confirming}
@@ -256,6 +264,16 @@
     gap: var(--space-1);
   }
 
+  /* One line in every state: in a narrow column (window of 700 px) a wrap would change the
+     card's height when reading begins or ends (ADR 0331). The whole text stays in the
+     title and the value of the bar. */
+  .state span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .state.ok {
     color: var(--color-success-text);
   }
@@ -265,6 +283,10 @@
     border-radius: var(--radius-mark);
     background: var(--color-track);
     overflow: hidden;
+  }
+
+  .bar.rest {
+    background: none;
   }
 
   .bar span {

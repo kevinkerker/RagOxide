@@ -1168,6 +1168,43 @@ test("L62 the line's texts: with and without time left, in both languages", asyn
   expect(line(at(null))).toBe("3 of 5 files · 38 % · calculating time left");
 });
 
+test("L65 without a run the line keeps its place with a calm text and no progress bar", async () => {
+  await fresh();
+  const rest = { percent: null, remainingSeconds: null, waiting: null };
+  const line = (props: Record<string, unknown>) => {
+    const view = render(Overall, { files: null, overall: rest, ...props });
+    const text = view.container.querySelector("p")!.textContent;
+    // Cut with „…“ when too long, the whole text stays in the title.
+    expect(view.container.querySelector("p")!.title).toBe(text);
+    const bars = view.container.querySelectorAll(".bar");
+    expect(bars).toHaveLength(1);
+    expect(bars[0].getAttribute("role")).toBeNull();
+    expect(bars[0].getAttribute("aria-hidden")).toBe("true");
+    view.unmount();
+    return text;
+  };
+  expect(line({ rest: "done" })).toBe("Alles eingelesen");
+  expect(line({ rest: "idle" })).toBe("Einlesen ruht");
+  expect(line({ rest: "idle", failed: 1 })).toBe("Einlesen ruht · 1 Datei fehlgeschlagen");
+  expect(line({ rest: "idle", failed: 1200 })).toBe("Einlesen ruht · 1.200 Dateien fehlgeschlagen");
+  expect(line({ rest: "empty" })).toBe("Noch kein Ordner angemeldet");
+  i18n.language = "en";
+  expect(line({ rest: "done" })).toBe("Everything read in");
+  expect(line({ rest: "idle", failed: 2 })).toBe("Not reading in · 2 files failed");
+  expect(line({ rest: "empty" })).toBe("No folder added yet");
+});
+
+test("L65 the library shows the calm line, and the card keeps the room of its bar", async () => {
+  const mock = await fresh();
+  await ready();
+  await waitFor(() => expect(screen.getByText("Alles eingelesen")).toBeTruthy());
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(card("C:\\Ablage").querySelector(".bar[aria-hidden='true']")).not.toBeNull();
+  await mock.api.remove_folder({ path: "C:\\Ablage" });
+  await waitFor(() => expect(screen.getByText("Noch kein Ordner angemeldet")).toBeTruthy());
+  expect(screen.getByRole("heading", { level: 2, name: "Noch keine Dokumente" })).toBeTruthy();
+});
+
 test("L63 a file of a folder just registered shows its stage before it is done", async () => {
   const mock = await fresh({ tickMs: 40 });
   // Without the fixture folder: no other file of the run ends first and reloads the list.
