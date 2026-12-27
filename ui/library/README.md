@@ -11,7 +11,7 @@ Stand 2026-12-05. Die Bibliothek nach dem Entwurf „Stand und Liste“ (`docs/a
 | `Section.svelte`                                  | aufklappbarer Abschnitt der linken Spalte (Knopf mit `aria-expanded`), Handlungen daneben, Hinweise über dem aufklappbaren Teil                                                                                                                              |
 | `DocumentList.svelte`                             | rechte Spalte: Suche, Filter mit Zahlen, Gruppen nach Ordner und Unterordner, gesunde Gruppen eingeklappt, „weitere zeigen“                                                                                                                                  |
 | `DocumentRow.svelte`                              | eine Zeile: Dateiname (öffnet in der Dokumentansicht), voller Pfad als Beschreibung, Zustand, Menü „…“; in Arbeit mit Menge („Liest Seite x von y“, „Suchmodell rechnet: Abschnitt x von y“) und Balken oder mit Wartegrund, dann unter dem Namen (ADR 0328) |
-| `Overall.svelte`                                  | Zeile über der Bibliothek während eines Laufs: „n von m Dateien · x % · noch etwa …“ mit Balken, „Restzeit wird berechnet“, Wartegrund während der Pause (ADR 0328)                                                                                          |
+| `Overall.svelte`                                  | Zeile über der Bibliothek, immer gleich hoch und einzeilig (ADR 0331): im Lauf „n von m Dateien · x % · noch etwa …“ mit Balken (ADR 0328), sonst ruhiger Text wie „Alles eingelesen“, Platz des Balkens leer ohne `progressbar`                             |
 | `UndoBar.svelte`                                  | „… ausgeschlossen“ mit „Rückgängig“ als benannte Gruppe, 10 s, länger solange Zeiger oder Fokus darin sind; angesagt über die dauerhaft vorhandene Live-Region von `Library.svelte`                                                                          |
 | `model.ts`                                        | reine Funktionen: Pfadschlüssel (Kleinschreibung, NFC, ganze Pfadteile), Reihenfolge nach Codepunkt, sichtbare Zeilen, Gruppen, Zählungen, Zustand einer Zeile                                                                                               |
 | `menu.ts`                                         | Tastatur und Zeiger des Zeilenmenüs (Muster „Menu Button“)                                                                                                                                                                                                   |
@@ -79,6 +79,7 @@ Komponententests in `ui/library/*.test.ts`, Browser-Tests in `ui/library/e2e/`.
 | L49                           | `shell/extensions.test.ts` „L49 …“                                                                                                     | `e2e/icons.spec.ts` (16 und 20 px, hell und dunkel)                                             |
 | L58–L63 (Vorschlag, ADR 0328) | `Library.test.ts` „L58 …“ bis „L63 …“, `shell/ingest.test.ts` (L62)                                                                    | –                                                                                               |
 | L64 (Vorschlag, ADR 0328)     | –                                                                                                                                      | `e2e/progress.spec.ts` (Chromium und WebKit, Bilder in `docs/pruefung/bilder/ingest-progress/`) |
+| L65 (Vorschlag, ADR 0331)     | `Library.test.ts` „L65 …“ (zwei)                                                                                                       | `e2e/fixed-progress.spec.ts` (Chromium, WebKit; Bilder `bilder/library-fixed-progress/`)        |
 
 ## Gegenproben (L42)
 
@@ -104,6 +105,8 @@ Komponententests in `ui/library/*.test.ts`, Browser-Tests in `ui/library/e2e/`.
 | Stufen beim Start laden (L60)                       | `get_ingest_progress` beim Start nicht geladen    | „L60 …“                              |
 | Wartegrund vor Stufe (L61)                          | `stageOf` ohne Blick auf `waiting`                | „L61 …“, `e2e/progress.spec.ts`      |
 | Stufe über den Wechsel der Ansicht (L59)            | Stufen nur in der Komponente, ab Einhängen        | „L59 …“                              |
+| Platz der Zeile fest (L65, ADR 0331)                | Zeile nur im Lauf (Stand vor ADR 0331)            | `e2e/fixed-progress.spec.ts` (42 px) |
+| Platz des Kartenbalkens fest (L65)                  | Karte ohne leeren Platz, Zustand bricht um        | `e2e/fixed-progress.spec.ts` (12–34) |
 
 ## Abweichungen vom Entwurf
 
@@ -123,4 +126,5 @@ Komponententests in `ui/library/*.test.ts`, Browser-Tests in `ui/library/e2e/`.
 - Gesamtzeile (ADR 0328, vom Inhaber so belassen): „n von m Dateien“ zählt auch unverändert gemeldete Dateien mit, die Prozente nicht (sie tragen keine Arbeit). Das ergibt etwa „11 von 13 Dateien · 2 %“, wenn eine große Datei noch liest.
 - Restzeit (ADR 0328, vom Inhaber so belassen): Sie folgt dem Durchsatz in Bytes je Sekunde. Kommt nach kleinen, schnell gelesenen Dateien eine große, langsame (etwa ein Scan-PDF), steigt sie stetig, bis die Glättung den neuen Durchsatz erreicht hat (Mock: 15 → 30 min in 150 s).
 - Liest eine Datei neu, weil sie sich beim Lesen geändert hat, beginnen ihre Seiten wieder bei 1 und die Restzeit rechnet ab dort neu.
+- Platz der Zeile und des Kartenbalkens (ADR 0331): Ohne Lauf stehen Zeile und leerer Platz des Balkens trotzdem da, jede Karte ist 12 px höher als vorher. Zustandszeile der Karte und Gesamtzeile brechen nicht um, sondern kürzen mit „…“; im Fenster mit 700 px wird so „Liest ein: 1 von 2 Dateien“ in der schmalen linken Spalte zu „Liest ein: 1 von 2 Dat…“. Der ganze Text steht im `title` und im Wert des Balkens.
 - Der native Ordnerdialog, Bildschirmleser und echte Windows-Skalierung sind nicht geprüft (siehe Bericht).

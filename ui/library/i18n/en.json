@@ -170,6 +170,15 @@
       "hoursMinutes": "about {hours} h {minutes} min left",
       "hours": "about {hours} h left"
     },
+    "rest": {
+      "empty": "No folder added yet",
+      "done": "Everything read in",
+      "idle": "Not reading in",
+      "failed": {
+        "one": "{number} file failed",
+        "other": "{number} files failed"
+      }
+    },
     "waiting": {
       "thorough": "waiting until “Thorough” is done"
     }

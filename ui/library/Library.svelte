@@ -173,6 +173,7 @@
   const known = $derived(new Set((documents ?? []).map((d) => pathKey(d.path))));
   const failedRows = $derived(rows.filter((row) => isFailed(row.record)));
   const empty = $derived(scope !== null && scope.folders.length === 0 && rows.length === 0);
+  const allIndexed = $derived(rows.every((row) => row.record.status.type === "indexed"));
 
   /** Files of `folder` in the running synchronisation: done and in all. */
   function readingOf(folder: string): { completed: number; total: number } | null {
@@ -297,6 +298,16 @@
   >
 {/snippet}
 
+<!-- Always there once loaded, the same height with and without a run (ADR 0331). -->
+{#snippet overallLine()}
+  <Overall
+    files={libraryStatus.ingest}
+    overall={ingestProgress.overall}
+    rest={empty ? "empty" : allIndexed ? "done" : "idle"}
+    failed={failedRows.length}
+  />
+{/snippet}
+
 {#snippet addFolderFailure()}
   {#if addFailure}
     <div class="failure">
@@ -315,6 +326,7 @@
 {:else if scope === null || documents === null}
   <p class="message">{t("library.loading")}</p>
 {:else if empty}
+  {@render overallLine()}
   <section class="empty" aria-labelledby="library-empty">
     <h2 id="library-empty">{t("library.empty.heading")}</h2>
     <p>{t("library.empty.text")}</p>
@@ -340,9 +352,7 @@
       {#if undoFailed}<p class="failure">{t("library.undo.failed")}</p>{/if}
     </div>
   {/if}
-  {#if libraryStatus.ingest}
-    <Overall files={libraryStatus.ingest} overall={ingestProgress.overall} />
-  {/if}
+  {@render overallLine()}
   <div class="columns" class:stacked={viewport.mode === "narrow"}>
     <div class="state">
       <Section

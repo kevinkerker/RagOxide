@@ -170,6 +170,15 @@
       "hoursMinutes": "noch etwa {hours} h {minutes} min",
       "hours": "noch etwa {hours} h"
     },
+    "rest": {
+      "empty": "Noch kein Ordner angemeldet",
+      "done": "Alles eingelesen",
+      "idle": "Einlesen ruht",
+      "failed": {
+        "one": "{number} Datei fehlgeschlagen",
+        "other": "{number} Dateien fehlgeschlagen"
+      }
+    },
     "waiting": {
       "thorough": "wartet, bis „Gründlich“ fertig ist"
     }
