@@ -402,7 +402,7 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, aktueller Bau: `main` acd44bf vom 2026-12-27 mit App Nap, Pause nach ADR 0326/0327, Fortschritt nach ADR 0328 und App-Icon nach ADR 0329, DMG `bfb35f83…65f8`, 115.617.197 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
+Dateien der `.app` (O23-mac, aktueller Bau: `main` 7b1156b vom 2026-12-27 mit App Nap, Pause nach ADR 0326/0327, Fortschritt nach ADR 0328, App-Icon nach ADR 0329, fester Fortschrittszeile nach ADR 0331 und `min_relevance` 0,002 für bge nach ADR 0332, DMG `d752f679…86e7`, 115.619.028 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
@@ -410,7 +410,7 @@ Dateien der `.app` (O23-mac, aktueller Bau: `main` acd44bf vom 2026-12-27 mit Ap
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
 | `Contents/MacOS/kb-parse-worker` | 44725344 | `9cb8b05f3aee22509d64b854b4cc0beac018c44e5de14424ca0d71294f219004` |
-| `Contents/MacOS/ragoxide` | 239828384 | `e1f158ebb1909d26f51771dad35ffbda66c4223cce12da6c2c2f4c6ee7aff258` |
+| `Contents/MacOS/ragoxide` | 239828384 | `a107c5958ae34abffd22a9ec0e196dc4a939eb4849bf8839120b853655138e40` |
 | `Contents/MacOS/ragoxide-mcp` | 916992 | `bec7e3a8093d52157288a989f75c408163105b5e16a67efc96e2eb9b75f9d0f2` |
 | `Contents/Resources/icon.icns` | 448435 | `ba8950530fdeb3733ddb888f7dc6783909f892dd83a0daab191a05ca7af9032b` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
