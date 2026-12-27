@@ -1,7 +1,7 @@
 # 0327: Pause des Einlesens bis zum Entladen des Modells von „Gründlich“
 
 - **Datum:** 2026-12-27
-- **Status:** vorgeschlagen (in der Nachtsession offen geblieben, Entscheidung des Inhabers steht aus)
+- **Status:** angenommen
 
 ## Kontext
 
@@ -16,9 +16,9 @@ ADR 0326 pausiert auf Geräten mit höchstens 16 GB die Parser-Arbeit, solange e
 
 ## Entscheidung
 
-Offen. Empfehlung: Option 1, weil sie die Absicht von ADR 0326 vollständig erfüllt und mit dem vorhandenen Zähler klein umzusetzen ist.
+Option 1 (Inhaber, 2026-12-27): Sie erfüllt die Absicht von ADR 0326 vollständig und ist mit dem vorhandenen Zähler klein umzusetzen.
 
 ## Folgen
 
 - Bei Option 1 hält das Laden des Modells von „Gründlich“ die Pause statt der einzelnen Antwort; ein Test mit kurzer Entladezeit zeigt, dass das Einlesen nach dem Entladen weiterläuft. Die Oberfläche sollte dann anzeigen, dass das Einlesen wartet (heute zeigt sie die Datei als „wird gelesen“).
-- Bis zur Entscheidung gilt ADR 0326 in der umgesetzten Form.
+- Bis zur Umsetzung gilt ADR 0326 in der umgesetzten Form (Pause nur während der Antwort).
