@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- App icon, drawing for 48 px and larger (ADR 0329). Rendered by render.mjs. -->
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a7bd0"/><stop offset="1" stop-color="#1f4e8c"/></linearGradient>
+    <linearGradient id="handle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcd8ce"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb0f0" stop-opacity="0.92"/><stop offset="1" stop-color="#2a62ab" stop-opacity="0.94"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eaf2fd" stop-opacity="0.94"/><stop offset="1" stop-color="#b9d0f0" stop-opacity="0.9"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.25"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0b1f3d" flood-opacity="0.28"/></filter>
+  </defs>
+  <path d="M383.41 100L640.59 100C722.19 100 763 100 806.92 113.89C854.88 131.34 892.66 169.12 910.11 217.08C924 261 924 301.81 924 383.41L924 640.59C924 722.19 924 763 910.11 806.92C892.66 854.88 854.88 892.66 806.92 910.11C763 924 722.19 924 640.59 924L383.41 924C301.81 924 261 924 217.08 910.11C169.12 892.66 131.34 854.88 113.89 806.92C100 763 100 722.19 100 640.59L100 383.41C100 301.81 100 261 113.89 217.08C131.34 169.12 169.12 131.34 217.08 113.89C261 100 301.81 100 383.41 100Z" fill="url(#plate)"/>
+  <!-- sheet -->
+  <rect x="248" y="176" width="430" height="588" rx="56" fill="#ffffff" filter="url(#shadow)"/>
+  <rect x="314" y="250" width="190" height="34" rx="17" fill="#c9d6ea"/>
+  <rect x="314" y="324" width="298" height="34" rx="17" fill="#c9d6ea"/>
+  <!-- magnifier with the found passage -->
+  <g filter="url(#shadow)">
+    <rect x="530" y="768" width="72" height="176" rx="36" fill="url(#handle)" transform="rotate(-45 566 566)"/>
+    <circle cx="566" cy="566" r="212" fill="url(#ring)"/>
+  </g>
+  <circle cx="566" cy="566" r="170" fill="url(#glass)"/>
+  <path d="M404.8 512H727.2A170 170 0 0 1 727.2 620H404.8A170 170 0 0 1 404.8 512Z" fill="#ffd64f"/>
+  <circle cx="566" cy="566" r="170" fill="none" stroke="#0f2747" stroke-opacity="0.45" stroke-width="6"/>
+  <circle cx="566" cy="566" r="208" fill="none" stroke="url(#rim)" stroke-width="8"/>
+  <path d="M452 492A136 136 0 0 1 520 438" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+</svg>

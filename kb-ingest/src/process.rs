@@ -5,11 +5,13 @@ use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use futures::FutureExt;
 use kb_core::{
-    CancellationToken, DocumentFormat, DocumentId, DocumentRecord, DocumentStatus, Error,
-    ErrorKind, FileStatus, IndexEntry, Result, SourceFile, SyncMode, path_key,
+    CancellationToken, DocumentFormat, DocumentId, DocumentRecord, DocumentStatus, Embedding,
+    Error, ErrorKind, FileStatus, IndexEntry, ProgressUnit, Result, SourceFile, StageProgress,
+    StageProgressCallback, SyncMode, path_key,
 };
 
 use crate::Inner;
@@ -21,6 +23,14 @@ use crate::util::{blocking, race, split};
 /// Re-processings of a file that changed while it was read before it counts as failed
 /// (F4).
 const MAX_REPEATS: usize = 2;
+
+/// Chunks per call of the embedder, so that the stage `Embedding` can report its amount
+/// (ADR 0328). The embedder of `kb-models` embeds one chunk at a time anyway.
+pub(crate) const EMBED_SLICE: usize = 16;
+
+/// Shortest time between two reports of the amount embedded; the first and the last
+/// are always sent (ADR 0328).
+pub(crate) const EMBED_REPORT_INTERVAL: Duration = Duration::from_millis(250);
 
 /// One file to process.
 pub(crate) struct FileJob {
@@ -305,20 +315,29 @@ impl Work {
         // indexed version (F3).
         self.upsert(DocumentStatus::Queued, None).await?;
 
-        self.stages.emit(&FileStatus::Parsing);
+        self.stages.emit(&FileStatus::Parsing { progress: None });
         let parser = Arc::clone(&self.inner.parser);
+        // The parser's pages go out as they come (ADR 0328).
+        let pages: StageProgressCallback = {
+            let stages = self.stages.clone();
+            Arc::new(move |amount| {
+                stages.emit(&FileStatus::Parsing {
+                    progress: Some(amount),
+                });
+            })
+        };
         let document = match self
             .component(
                 "parser",
                 ErrorKind::Parse,
-                parser.parse(&source, self.token.clone()),
+                parser.parse_with_progress(&source, self.token.clone(), pages),
             )
             .await?
         {
             Ok(document) => document,
             Err(failure) => return Ok(Err(failure)),
         };
-        self.stages.emit(&FileStatus::Chunking);
+        self.stages.emit(&FileStatus::Chunking { progress: None });
         let chunker = Arc::clone(&self.inner.chunker);
         let chunks = match self
             .component("chunker", ErrorKind::Chunk, chunker.chunk(&document))
@@ -327,16 +346,7 @@ impl Work {
             Ok(chunks) => chunks,
             Err(failure) => return Ok(Err(failure)),
         };
-        self.stages.emit(&FileStatus::Embedding);
-        let embedder = Arc::clone(&self.inner.embedder);
-        let embeddings = match self
-            .component(
-                "embedder",
-                ErrorKind::Model,
-                embedder.embed_documents(&chunks, self.token.clone()),
-            )
-            .await?
-        {
+        let embeddings = match self.embed(&chunks).await? {
             Ok(embeddings) => embeddings,
             Err(failure) => return Ok(Err(failure)),
         };
@@ -360,7 +370,7 @@ impl Work {
         if self.token.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        self.stages.emit(&FileStatus::Indexing);
+        self.stages.emit(&FileStatus::Indexing { progress: None });
         let entries: Vec<IndexEntry> = chunks
             .into_iter()
             .zip(embeddings)
@@ -382,6 +392,48 @@ impl Work {
             Err(error) => return Err(error),
         }
         Ok(Ok((document.title, count)))
+    }
+
+    /// Embeds `chunks` in slices of [`EMBED_SLICE`] and reports the amount after a slice,
+    /// at most every [`EMBED_REPORT_INTERVAL`] and always after the last (ADR 0328). The
+    /// stage starts with 0 of all chunks, or without an amount for a document without
+    /// chunks.
+    async fn embed(&self, chunks: &[kb_core::Chunk]) -> Step<Vec<Embedding>> {
+        let total = u32::try_from(chunks.len()).unwrap_or(u32::MAX);
+        let amount = |done: usize| {
+            StageProgress::new(
+                u32::try_from(done).unwrap_or(u32::MAX),
+                total,
+                ProgressUnit::Chunks,
+            )
+        };
+        self.stages.emit(&FileStatus::Embedding {
+            progress: amount(0),
+        });
+        let embedder = Arc::clone(&self.inner.embedder);
+        let mut embeddings = Vec::with_capacity(chunks.len());
+        let mut reported = Instant::now();
+        for slice in chunks.chunks(EMBED_SLICE) {
+            match self
+                .component(
+                    "embedder",
+                    ErrorKind::Model,
+                    embedder.embed_documents(slice, self.token.clone()),
+                )
+                .await?
+            {
+                Ok(part) => embeddings.extend(part),
+                Err(failure) => return Ok(Err(failure)),
+            }
+            let done = embeddings.len().min(chunks.len());
+            if done == chunks.len() || reported.elapsed() >= EMBED_REPORT_INTERVAL {
+                reported = Instant::now();
+                self.stages.emit(&FileStatus::Embedding {
+                    progress: amount(done),
+                });
+            }
+        }
+        Ok(Ok(embeddings))
     }
 
     /// Runs one component call against the cancel token, catching a panic (F11, F12).

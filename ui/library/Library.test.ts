@@ -10,8 +10,18 @@ import {
   type EventName,
   type LibraryScope,
 } from "$api";
-import { evidence, i18n, navigate, navigation, removedExclusions, startStatus } from "$shell";
+import {
+  evidence,
+  i18n,
+  navigate,
+  navigation,
+  removedExclusions,
+  resetShell,
+  startStatus,
+  type OverallProgress,
+} from "$shell";
 import Library from "./Library.svelte";
+import Overall from "./Overall.svelte";
 import { ERROR_KINDS } from "./model";
 import { fresh, settle, spied } from "./testkit";
 
@@ -100,7 +110,8 @@ test("L05 L04 reading a new folder: „Liest ein: x von y Dateien“ with a bar,
   await mock.whenIdle();
   await within(projects).findByText("Aktuell");
   expect(within(projects).queryByRole("progressbar")).toBeNull();
-  expect(projects.textContent).toContain("4 Dokumente");
+  // All five, the failed defekt.pdf too: a file in progress joins the list at once.
+  await waitFor(() => expect(projects.textContent).toContain("5 Dokumente"));
 });
 
 test("L04 L05 „Ordner anmelden“ through the dialog for watch; a closed dialog changes nothing", async () => {
@@ -401,7 +412,8 @@ test("L12 a row: the name, the full path as its description, the state with word
   for (const [type, word] of stages) {
     mock.emit("ingest_progress", {
       op: "probe",
-      event: { path, status: { type } as never, completed: 0, total: 2 },
+      event: { path, status: { type } as never, completed: 0, total: 2, size_bytes: null },
+      waiting: null,
     });
     await waitFor(() =>
       expect(
@@ -913,7 +925,14 @@ test("L03 subscriptions end with the library: mounted and removed five times", a
   calls.length = 0;
   mock.emit("ingest_progress", {
     op: null,
-    event: { path: "C:\\Ablage\\x.md", status: { type: "queued" }, completed: 0, total: 1 },
+    event: {
+      path: "C:\\Ablage\\x.md",
+      status: { type: "queued" },
+      completed: 0,
+      total: 1,
+      size_bytes: null,
+    },
+    waiting: null,
   });
   mock.emit("ingest_finished", { op: null });
   mock.emit("scope_changed", {
@@ -959,3 +978,225 @@ test("L29 the kinds in the test are all the kinds there are", () => {
   };
   expect([...ERROR_KINDS].sort()).toEqual(Object.keys(all).sort());
 });
+
+// ADR 0328: how far a file is, kept over a change of view and a reload, and the line of
+// the whole run.
+
+const HANDBOOK = `${PROJECTS}\\Handbuch Kühlzelle.pdf`;
+const rowOf = (name: string) => screen.getByRole("button", { name }).closest("li")!;
+
+/** Sends one `ingest_progress` of the run `probe` about the fixture PDF. */
+function probe(
+  mock: Awaited<ReturnType<typeof fresh>>,
+  status: DocumentRecord["status"] | Record<string, unknown>,
+  waiting: "thorough" | null = null,
+) {
+  mock.emit("ingest_progress", {
+    op: "probe",
+    event: {
+      path: "C:\\Ablage\\pruefordnung.pdf",
+      status: status as never,
+      completed: 0,
+      total: 2,
+      size_bytes: 4_800_000,
+    },
+    waiting,
+  });
+}
+
+test("L58 a row says how far the file is: page x of y, chunks, with a bar", async () => {
+  const mock = await fresh();
+  await ready();
+  await openGroups();
+  probe(mock, { type: "parsing", progress: { done: 1234, total: 22654, unit: "pages" } });
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain("Liest Seite 1.234 von 22.654"),
+  );
+  const bar = within(rowOf("pruefordnung.pdf")).getByRole("progressbar", {
+    name: "Fortschritt von pruefordnung.pdf",
+  });
+  expect(bar.getAttribute("aria-valuenow")).toBe("1234");
+  expect(bar.getAttribute("aria-valuemax")).toBe("22654");
+  probe(mock, { type: "embedding", progress: { done: 120, total: 900, unit: "chunks" } });
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain(
+      "Suchmodell rechnet: Abschnitt 120 von 900",
+    ),
+  );
+  // Without an amount, the word of the stage and no bar.
+  probe(mock, { type: "chunking", progress: null });
+  await waitFor(() => expect(rowOf("pruefordnung.pdf").textContent).toContain("wird zerlegt"));
+  expect(within(rowOf("pruefordnung.pdf")).queryByRole("progressbar")).toBeNull();
+  mock.emit("ingest_finished", { op: "probe" });
+  await waitFor(() => expect(rowOf("pruefordnung.pdf").textContent).toContain("Eingelesen"));
+  // English numbers and text.
+  i18n.language = "en";
+  probe(mock, { type: "parsing", progress: { done: 1234, total: 22654, unit: "pages" } });
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain("Reading page 1,234 of 22,654"),
+  );
+  mock.emit("ingest_finished", { op: "probe" });
+});
+
+test("L59 the stage stays over a change of view: the library opened again still shows it", async () => {
+  const mock = await fresh();
+  const first = render(Library);
+  await screen.findByRole("heading", { level: 2, name: "Dokumente" });
+  await openGroups();
+  probe(mock, { type: "parsing", progress: { done: 3, total: 10, unit: "pages" } });
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain("Liest Seite 3 von 10"),
+  );
+  first.unmount();
+  // No event while the library is closed; the record says only „queued“.
+  await ready();
+  await openGroups();
+  expect(rowOf("pruefordnung.pdf").textContent).toContain("Liest Seite 3 von 10");
+  mock.emit("ingest_finished", { op: "probe" });
+});
+
+test("L60 a file already in progress when the interface starts shows its stage, not „Wartet“", async () => {
+  const mock = await fresh({ scenarios: ["ingest-paused"] });
+  // The run is under way before the shell listens again (web view loaded during a run).
+  await vi.waitFor(async () => {
+    const list = await mock.api.get_ingest_progress();
+    expect(list.find((p) => p.event.path === HANDBOOK)?.waiting).toBe("thorough");
+  });
+  resetShell();
+  await startStatus();
+  await ready();
+  await openGroups();
+  await waitFor(() =>
+    expect(rowOf("Handbuch Kühlzelle.pdf").textContent).toContain(
+      "Wartet, bis „Gründlich“ fertig ist",
+    ),
+  );
+  await endPausedRun(mock);
+});
+
+test("L60 a file reading when the interface starts shows its page, without any event", async () => {
+  const mock = await fresh();
+  // The backend keeps a file reading; no event comes after the start.
+  spied(mock, {
+    get_ingest_progress: async () => [
+      {
+        op: null,
+        event: {
+          path: "C:\\Ablage\\pruefordnung.pdf",
+          status: { type: "parsing", progress: { done: 7, total: 10, unit: "pages" } },
+          completed: 0,
+          total: 1,
+          size_bytes: 4_800_000,
+        },
+        waiting: null,
+      },
+    ],
+  });
+  resetShell();
+  await startStatus();
+  await ready();
+  await openGroups();
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain("Liest Seite 7 von 10"),
+  );
+  expect(within(rowOf("pruefordnung.pdf")).getByRole("progressbar")).toBeTruthy();
+  // The status bar took the run from the list too; its end clears both.
+  mock.emit("ingest_finished", { op: null });
+  await waitFor(() => expect(screen.queryByText(/Liest Seite/)).toBeNull());
+});
+
+test("L61 a file that waits for „Gründlich“ shows as waiting with the reason, in the row and the line", async () => {
+  const mock = await fresh({ scenarios: ["ingest-paused"] });
+  await ready();
+  // The folder's files are `queued` in the library from an earlier session (app started
+  // again); its first PDF waits and never ends.
+  await waitFor(() =>
+    expect(rowOf("Handbuch Kühlzelle.pdf").textContent).toContain(
+      "Wartet, bis „Gründlich“ fertig ist",
+    ),
+  );
+  expect(within(rowOf("Handbuch Kühlzelle.pdf")).queryByRole("progressbar")).toBeNull();
+  const overall = screen.getByRole("progressbar", { name: "Einlesen insgesamt" });
+  expect(overall.getAttribute("aria-valuetext")).toMatch(
+    /^\d+ von \d+ Dateien · 0 % · wartet, bis „Gründlich“ fertig ist$/,
+  );
+  await endPausedRun(mock);
+});
+
+test("L62 the line of the run: files, percent by work, „Restzeit wird berechnet“, then the time", async () => {
+  const mock = await fresh({ scenarios: ["ingesting"] });
+  await ready();
+  const overall = await screen.findByRole("progressbar", { name: "Einlesen insgesamt" });
+  await waitFor(() =>
+    expect(overall.getAttribute("aria-valuetext")).toMatch(
+      /^\d+ von \d+ Dateien · \d+ % · Restzeit wird berechnet$/,
+    ),
+  );
+  await mock.whenIdle();
+  await waitFor(() =>
+    expect(screen.queryByRole("progressbar", { name: "Einlesen insgesamt" })).toBeNull(),
+  );
+});
+
+test("L62 the line's texts: with and without time left, in both languages", async () => {
+  await fresh();
+  const files = { completed: 3, total: 5 };
+  const line = (overall: OverallProgress) => {
+    const view = render(Overall, { files, overall });
+    const text = view.container.querySelector("p")!.textContent;
+    view.unmount();
+    return text;
+  };
+  const at = (remainingSeconds: number | null) => ({
+    percent: 38,
+    remainingSeconds,
+    waiting: null,
+  });
+  expect(line(at(null))).toBe("3 von 5 Dateien · 38 % · Restzeit wird berechnet");
+  expect(line(at(7200))).toBe("3 von 5 Dateien · 38 % · noch etwa 2 h");
+  expect(line(at(80 * 60))).toBe("3 von 5 Dateien · 38 % · noch etwa 1 h 20 min");
+  expect(line(at(7 * 60))).toBe("3 von 5 Dateien · 38 % · noch etwa 7 min");
+  expect(line(at(20))).toBe("3 von 5 Dateien · 38 % · noch weniger als 1 min");
+  expect(line({ percent: null, remainingSeconds: null, waiting: null })).toBe(
+    "3 von 5 Dateien · Restzeit wird berechnet",
+  );
+  expect(line({ percent: 38, remainingSeconds: null, waiting: "thorough" })).toBe(
+    "3 von 5 Dateien · 38 % · wartet, bis „Gründlich“ fertig ist",
+  );
+  i18n.language = "en";
+  expect(line(at(7200))).toBe("3 of 5 files · 38 % · about 2 h left");
+  expect(line(at(null))).toBe("3 of 5 files · 38 % · calculating time left");
+});
+
+test("L63 a file of a folder just registered shows its stage before it is done", async () => {
+  const mock = await fresh({ tickMs: 40 });
+  // Without the fixture folder: no other file of the run ends first and reloads the list.
+  await mock.api.remove_folder({ path: "C:\\Ablage" });
+  await mock.whenIdle();
+  render(Library);
+  await screen.findByRole("button", { name: "Ordner anmelden" });
+  const terminal: string[] = [];
+  const stop = await backend.listen("ingest_progress", ({ event }) => {
+    if (["indexed", "failed", "unchanged"].includes(event.status.type)) terminal.push(event.path);
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "Ordner anmelden" }));
+  // Its record is `queued` from the start of its processing; the list notices the file in
+  // progress and loads it, without waiting for a finished file.
+  await waitFor(
+    () => {
+      expect(rowOf("Handbuch Kühlzelle.pdf").textContent).toMatch(
+        /Liest Seite \d+ von 120|wird gelesen/,
+      );
+      expect(terminal).toEqual([]);
+    },
+    { interval: 5 },
+  );
+  stop();
+  await mock.whenIdle();
+});
+
+/** Ends the run of `ingest-paused`, whose file waits until it is cancelled. */
+async function endPausedRun(mock: Awaited<ReturnType<typeof fresh>>) {
+  await mock.api.remove_folder({ path: PROJECTS });
+  await mock.whenIdle();
+}

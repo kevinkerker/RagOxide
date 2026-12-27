@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- App icon, simplified drawing for 32 px and smaller (ADR 0329). Rendered by render.mjs. -->
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a7bd0"/><stop offset="1" stop-color="#1f4e8c"/></linearGradient>
+  </defs>
+  <path d="M383.41 100L640.59 100C722.19 100 763 100 806.92 113.89C854.88 131.34 892.66 169.12 910.11 217.08C924 261 924 301.81 924 383.41L924 640.59C924 722.19 924 763 910.11 806.92C892.66 854.88 854.88 892.66 806.92 910.11C763 924 722.19 924 640.59 924L383.41 924C301.81 924 261 924 217.08 910.11C169.12 892.66 131.34 854.88 113.89 806.92C100 763 100 722.19 100 640.59L100 383.41C100 301.81 100 261 113.89 217.08C131.34 169.12 169.12 131.34 217.08 113.89C261 100 301.81 100 383.41 100Z" fill="url(#plate)"/>
+  <rect x="192" y="160" width="448" height="608" rx="64" fill="#ffffff"/>
+  <rect x="510" y="782" width="100" height="176" rx="50" fill="#ffffff" transform="rotate(-45 560 560)"/>
+  <circle cx="560" cy="560" r="192" fill="#ffffff"/>
+  <path d="M383.68 484H736.32A192 192 0 0 1 736.32 636H383.68A192 192 0 0 1 383.68 484Z" fill="#ffd64f"/>
+  <circle cx="560" cy="560" r="192" fill="none" stroke="#14345f" stroke-width="72"/>
+</svg>

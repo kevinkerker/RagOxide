@@ -98,11 +98,14 @@ fn converter(format: DocumentFormat) -> DocumentConverter {
 
 #[cfg(feature = "docling")]
 /// Converts the file at `path` of `format`. With `trace`, the result carries the docling
-/// JSON and the source item of every element.
+/// JSON and the source item of every element. `on_page` receives the pages converted and
+/// the pages in all after every page of a PDF or image (ADR 0328), from the threads of
+/// docling.rs.
 pub(crate) fn convert(
     path: &Path,
     format: DocumentFormat,
     trace: bool,
+    on_page: Option<std::sync::Arc<dyn Fn(usize, usize) + Send + Sync>>,
 ) -> Result<Converted, Failure> {
     let bytes = std::fs::read(path).map_err(|e| Failure::Io(format!("{}: {e}", path.display())))?;
     if format == DocumentFormat::Xlsb {
@@ -124,7 +127,22 @@ pub(crate) fn convert(
         SourceDocument::from_named_bytes(&name, bytes, None)
     }
     .map_err(|e| Failure::Parse(e.to_string()))?;
-    let result = converter(format)
+    let mut converter = converter(format);
+    if let Some(on_page) = on_page {
+        converter = converter.progress_callback(std::sync::Arc::new(
+            move |event: &docling::ProgressEvent| {
+                if let docling::ProgressKind::PageCompleted {
+                    completed_pages,
+                    total_pages,
+                    ..
+                } = event.kind
+                {
+                    on_page(completed_pages, total_pages);
+                }
+            },
+        ));
+    }
+    let result = converter
         .convert(source)
         .map_err(|e| Failure::Parse(e.to_string()))?;
     if result.status == ConversionStatus::Failure {

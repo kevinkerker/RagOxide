@@ -114,6 +114,25 @@ export const DISK_FILES = [
   String.raw`${OFFLINE_FOLDER}\Altakten.pdf`,
 ];
 
+/**
+ * A large manual in the second folder for the scenarios `ingest-progress` and
+ * `ingest-paused` (ADR 0328), like the PDF of 22,654 pages that led to it.
+ */
+export const LARGE_PDF = String.raw`${PROJECT_FOLDER}\Wartungshandbuch.pdf`;
+export const LARGE_PDF_PAGES = 22_654;
+
+/** Formats whose parser reports pages (ADR 0328). */
+export const PAGED_FORMATS: readonly DocumentFormat[] = ["pdf", "image"];
+
+/** Size of a file on the mock disk in bytes, as the listing reports it. */
+export function fileSize(path: string): number {
+  if (path.toLowerCase() === LARGE_PDF.toLowerCase()) return 219_000_000;
+  const format = formatOf(path);
+  if (format === "pdf") return 4_800_000;
+  if (format === "image") return 1_200_000;
+  return 60_000;
+}
+
 /** Directories that cannot be read. */
 export const UNREACHABLE = [OFFLINE_FOLDER];
 

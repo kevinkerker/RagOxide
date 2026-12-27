@@ -43,6 +43,8 @@ Ein `sync` prüft zuerst das Token: Ist es schon abgebrochen, endet der Aufruf m
 
 Ereignisse: `Queued` kommt für jede Datei, die einen Auftrag bekommt, vor ihrer Verarbeitung. Danach folgen die Stufen `Parsing`, `Chunking`, `Embedding` und `Indexing` und genau ein Endzustand. Entfernte Dateien und Dateien über die Abkürzung bekommen nur den Endzustand. `completed` zählt die Endzustände dieses Laufs, `total` die Dateien, die der Lauf berührt. Das Ergebnis enthält genau ein `FileResult` je berührter Datei.
 
+Mengen (ADR 0328, `kb-core` Fassung 15): `Parsing` kommt zuerst ohne Menge, danach mit jeder Meldung des Parsers (`Parser::parse_with_progress`, Seiten) noch einmal, unverändert durchgereicht. Beim Einbetten ruft H den Embedder in Scheiben zu 16 Abschnitten auf (`EMBED_SLICE`; das Embedding von `kb-models` rechnet ohnehin einen Abschnitt nach dem anderen, das Ergebnis ist dasselbe) und meldet `Embedding` mit 0 von allen Abschnitten, nach einer Scheibe höchstens alle 250 ms (`EMBED_REPORT_INTERVAL`) und nach der letzten immer mit allen. Ein Dokument ohne Abschnitte meldet `Embedding` ohne Menge. `Chunking` und `Indexing` kommen ohne Menge. Jedes Ereignis einer Datei mit Auftrag und jedes über die Abkürzung trägt `size_bytes` aus der Auflistung des Laufs; entfernte Dokumente tragen `None`.
+
 ## Warteschlange und Parallelität (ADR 0176)
 
 Alle Läufe eines Ingestors teilen eine Warteschlange (`src/queue.rs`). Ein Auftrag (eine Datei verarbeiten oder ein Dokument entfernen) ist ein geteiltes Future, das jeder wartende Lauf selbst antreibt; es gibt keine eigene Task. Braucht ein Lauf eine Datei, die gerade ein anderer verarbeitet, hängt er sich an den laufenden Auftrag an, wenn dessen Ergebnis auch für ihn gilt. Dann meldet er Stufen und Endzustand mit seinen eigenen Zählern. Sonst wartet er, bis der Auftrag endet, und startet danach den eigenen. Ein Auftrag mit `Full` gilt für jeden Lauf, einer ohne `Full` nicht für einen Lauf mit `Full`. Eine Datei wird damit nie zweimal zugleich verarbeitet, und ein Lauf zählt nur seine eigenen Dateien.
@@ -323,7 +325,7 @@ Alle Tests liegen in `kb-ingest/tests/`, Einheitentests in `src/`. Sie laufen un
 | `watch`: behält den Umfang bis zum Neustart (Wortlaut bis `kb-core` Fassung 13; H folgt ADR 0261: neuer Umfang je Durchlauf) | `h36_a_…`, `h36_b_…`, `h36_c_…` |
 | `watch`: endet nach dem Abbruch mit `Ok(())` | `h39_…`, `h01_…` |
 | `watch`: Änderungen hinter Junctions | `h45_09_…` |
-| `FileStatus`: Stufen in Reihenfolge, genau ein Endzustand | `check_progress`, `h25_h26_…` |
+| `FileStatus`: Stufen in Reihenfolge, genau ein Endzustand; eine laufende Stufe darf mit wachsender Menge wiederkommen (Fassung 15) | `check_progress`, `h25_h26_…`, `h57_…`, `h58_…` |
 | `IngestEvent`: `completed` und `total`, `total` wächst in `watch` | `h25_h26_…`, `h34_…` |
 | `SyncMode::RetryFailed` | `h21_…` |
 | `SyncMode::Full`, auch Ausnahme nur online | `h17_…`, `h44_…` |

@@ -178,6 +178,43 @@ Gegenproben (jeweils rot): `PausingParser` ohne Warten → 8 rot; `PausingAnswer
 - Nach der Antwort bleibt das Antwortmodell bis zum Entladen geladen (ADR 0170, 5 Minuten); nach ADR 0326 geht das Einlesen schon mit dem Ende der Antwort weiter, also neben dem geladenen 12B. Ob die Pause bis zum Entladen dauern soll, entscheidet der Inhaber.
 - Die Oberfläche zeigt die wartende Datei als „wird gelesen“ ohne Hinweis auf die Pause.
 
+## Pause bis zum Entladen des Modells von „Gründlich“ (ADR 0327, 2026-12-27)
+
+Branch `mac-pause-unload` auf `main` d87ce6f. Auftrag: ADR 0327 (Option 1) umsetzen, dazu H1 und H5 aus `docs/pruefung/ingest-pause-16gb.md`. Gebaut und geprüft auf dem MacBook Pro M6 (32 GB; 16 GB über den Hub-Double, Antwortmodell über `kb-llm-fake-server`, keine echten Modelle).
+
+### Was gebaut wurde
+
+- **Haken in kb-llm (kleiner öffentlicher Zusatz, kein Eingriff in kb-core):** `LlamaGenerator::resident_level() -> watch::Receiver<Option<AnswerLevel>>`. Der Wert kommt aus dem Zustandsautomaten des Servers (`manager.rs`): Jede Änderung des Slots läuft jetzt über `State::set_slot`, das `Starting`/`Running` als `Some(level)` und `Empty` als `None` veröffentlicht; `Stopping` behält die Stufe, weil der Prozess noch läuft. `Empty` entsteht erst nach dem Ende des Prozesses (Entladen nach der Leerlaufzeit über `stop`, Absturz über `wait_exit`, gescheiterter Start, Wechsel), unter macOS also erst nach dem Ende des Wächters, der seinerseits auf den Server wartet. `shut_down` (Generator fallen gelassen) meldet sofort `None`. Laden zählt mit, weil es schon Speicher belegt.
+- **App (`ingest_pause.rs`):** `IngestPause::follow_model(receiver)` startet eine Task, die einen `AnswerHold` hält, solange der Wert `Some(Thorough)` ist, und endet, wenn der Kanal schließt; damit läuft die neue Bedingung über denselben Zähler wie die Antworten (Feld umbenannt in `holds`). `PausingAnswerer` bleibt: Er deckt die Zeit vor dem Laden (Suche, Umschreiben) und Antworten ab, deren Laden scheitert. Ohne aktive Pause (über 16 GiB) startet keine Task.
+- **Verdrahtung (`wiring.rs`):** Schritt 8 holt den Empfänger vom `LlamaGenerator`, bevor er zu `Arc<dyn Generator>` wird.
+- **Grenzfälle:** Server stürzt ab oder wird beendet → Slot `Empty` → `None` → Pause frei. App-Beenden mit wartender Datei: Das Warten endet wie bisher am Abbruch-Token des Einlesens; zusätzlich gibt `Wired::shutdown` den Generator frei, `shut_down` meldet `None`, die Task endet. Andere Stufen und ein Wechsel nach „Schnell“ oder „Ausgewogen“ halten nichts bzw. geben frei. Über 16 GiB unverändert.
+- **Doku:** `app/README.md` (Abschnitt 16 GB, Handbuch macOS, neuer Abschnitt „Handbuch: Windows“ mit dem Hinweis, H5), `kb-llm/README.md` (`resident_level`), `docs/todo.md`.
+
+### Tests
+
+- `kb-llm/tests/lifecycle.rs`: `the_resident_level_follows_load_unload_crash_and_drop` (Leerlauf 1 s): `None` vor dem ersten Aufruf, `Thorough` schon während des Ladens, nach dem Aufruf noch `Thorough`, nach dem Entladen `None` mit beendetem Prozess; Absturz (`/fake-exit`) → `None`; Wechsel nach `Fast` meldet `Fast` und bleibt; Fallenlassen → `None`.
+- `app/tests/ingest_pause.rs` (21, vorher 13): mit einem Double der Stufe: geladenes „Gründlich“ hält, Entladen gibt frei; nach einer Antwort (Strom zu Ende und fallen gelassen) wartet der Parse weiter, bis entladen ist; Wechsel nach „Ausgewogen“ gibt frei, „Schnell“/„Ausgewogen“ halten nichts; geschlossener Kanal (Ende der App) gibt frei; über 16 GiB hält nichts. **Mit kurzer Entladezeit** (`with_a_short_idle_time_parsing_goes_on_once_the_thorough_model_is_unloaded`): echter `LlamaGenerator` über den Ersatzserver, Leerlauf 1,5 s, `count_tokens` in „Gründlich“; der Parse wartet, solange das Modell geladen ist, und startet erst nach dem Entladen (frühestens 1,5 s nach dem Aufruf, `loaded_level()` dann `None`). Über die Verdrahtung mit 16-GiB-Hub und Testmanifest mit Stufe „Gründlich“: **H1** `on_16_gb_the_wired_answerer_holds_the_pause_during_a_thorough_answer` (gehaltener Antwortstrom über `KnowledgeBase::ask` hält, Fallenlassen gibt frei, „Schnell“ hält nicht) und `on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end` (nach dem Laden über den Ersatzserver hält die Pause ohne Antwort, `shutdown` gibt sie frei). Die Tests mit Ersatzserver laufen nur mit `RAGOXIDE_TEST_FAKE_LLAMA_SERVER` (in der CI gesetzt).
+
+Gegenproben (nach dem Commit je Änderung einzeln, danach Datei aus `HEAD`):
+
+| Nr. | Änderung | Ergebnis |
+|---|---|---|
+| G1 | Verdrahtung ohne `follow_model` | 1 rot (`…wired_thorough_model…`) |
+| G2 | `follow_model` ohne Wirkung | 6 rot, darunter der Test mit kurzer Entladezeit |
+| G3 | Verdrahtung ohne `PausingAnswerer` (M5 der Prüfung) | 1 rot (H1-Test) |
+| G4 | Halten bei „Ausgewogen“ statt „Gründlich“ | 6 rot |
+| K2 | kb-llm: `Empty` veröffentlicht nichts | rot |
+| K3 | kb-llm: Laden (`Starting`) zählt nicht | rot |
+| K1 | kb-llm: `Stopping` meldet sofort `None` | **grün**: Der Ersatzserver endet nach dem Kill in wenigen Millisekunden, das Fenster ist nicht beobachtbar (auch mit `hold_memory_mb` 512 nicht). Die Reihenfolge ist nur durch Lesen belegt. |
+
+### Nicht geprüft und offen
+
+- Kein Lauf auf einem echten 16-GB-Gerät und kein echtes 12B; Speicherdruck nicht gemessen.
+- Windows nicht gebaut und nicht getestet (Code plattformneutral).
+- H6: Die Oberfläche zeigt eine wartende Datei weiter als „wird gelesen“, jetzt bis zu 5 Minuten nach einer Antwort in „Gründlich“. ADR 0327 nennt die Anzeige „wartet“ als Folge; nicht umgesetzt (nicht beauftragt).
+- H4, Vorschlag für die Abnahmen (nicht geändert): in `docs/abnahme-kb-ingest.md` bei H34 und in `docs/abnahme-app.md` beim Einlesen ein Vermerk „Auf Geräten mit höchstens 16 GiB gilt die Frist nicht, solange das Modell von ‚Gründlich‘ geladen ist oder eine Antwort in ‚Gründlich‘ läuft (ADR 0326, ADR 0327); die Frist beginnt mit dem Ende der Pause.“
+- H2 und H3 der Prüfung unverändert (Testzähler beim Drop des wartenden Futures; Fenster zwischen Ende des Wartens und Start des Workers).
+
 ## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
 
 `origin/main` mit ADR 0312 (8f9a4aa) gemergt. Je Punkt:
@@ -365,17 +402,17 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, aktueller Bau: Stufe 2 MCP mit ADR 0322 vom 2026-12-26, DMG `5dc961d2…f1bb7`, 115.211.217 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
+Dateien der `.app` (O23-mac, aktueller Bau: `main` acd44bf vom 2026-12-27 mit App Nap, Pause nach ADR 0326/0327 und Fortschritt nach ADR 0328, DMG `bfb35f83…65f8`, 115.617.197 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 3866 | `21898f3afdd070d2547b711f53efdcd2792167516efe1b3d3aeed663dcd4c603` |
+| `Contents/_CodeSignature/CodeResources` | 3866 | `702db430f0adffc6f760ccea892c18b837580d5747e028bedd930db1666269d1` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
-| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239710048 | `321d550af511d4897e0f0e2be6f7b96b0d46de68a9835e5a39184669d22e08f6` |
+| `Contents/MacOS/kb-parse-worker` | 44725344 | `9cb8b05f3aee22509d64b854b4cc0beac018c44e5de14424ca0d71294f219004` |
+| `Contents/MacOS/ragoxide` | 239828384 | `e1f158ebb1909d26f51771dad35ffbda66c4223cce12da6c2c2f4c6ee7aff258` |
 | `Contents/MacOS/ragoxide-mcp` | 916992 | `bec7e3a8093d52157288a989f75c408163105b5e16a67efc96e2eb9b75f9d0f2` |
-| `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
+| `Contents/Resources/icon.icns` | 448435 | `ba8950530fdeb3733ddb888f7dc6783909f892dd83a0daab191a05ca7af9032b` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
 | `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee` |
 | `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118167 | `6a2e5dd4b9a92d52574dd3471dadd50a45c7aad26ff13ed9644e57efc7a45bf9` |

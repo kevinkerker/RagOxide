@@ -6,7 +6,7 @@
      a limited number of rows at once, with "weitere zeigen", so a large library stays fast. -->
 <script lang="ts">
   import type { ApiError, LibraryScope } from "$api";
-  import { Icon, t } from "$shell";
+  import { Icon, t, type FileProgress } from "$shell";
   import DocumentRow from "./DocumentRow.svelte";
   import {
     categoryOf,
@@ -25,12 +25,14 @@
     rows: Row[];
     scope: LibraryScope;
     stages: Readonly<Record<string, Stage>>;
+    /** The last state of the files in progress by key, for amount and reason (ADR 0328). */
+    progress: Readonly<Record<string, FileProgress>>;
     onexclude: (target: ExcludeTarget) => Promise<ApiError | null>;
     /** The heading, so the caller can put the focus on it. */
     heading?: HTMLElement;
   }
 
-  let { rows, scope, stages, onexclude, heading = $bindable() }: Props = $props();
+  let { rows, scope, stages, progress, onexclude, heading = $bindable() }: Props = $props();
 
   /** Rows rendered at once in all open groups together while searching or filtering. */
   const ROW_BUDGET = 300;
@@ -178,7 +180,13 @@
           {#if open}
             <ul id={bodyId}>
               {#each group.matches.slice(0, limit) as row (row.key)}
-                <DocumentRow {row} status={states.get(row.key)!} countOf={countIn} {onexclude} />
+                <DocumentRow
+                  {row}
+                  status={states.get(row.key)!}
+                  progress={progress[row.key]}
+                  countOf={countIn}
+                  {onexclude}
+                />
               {/each}
             </ul>
             {#if group.matches.length > limit}

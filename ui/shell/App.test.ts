@@ -129,7 +129,14 @@ test("the status bar shows ingestion, download, errors and unreachable folders",
   await within(bar).findByText("Bibliothek aktuell · 7 Dokumente");
   mock.emit("ingest_progress", {
     op: "s1",
-    event: { path: "C:\\Ablage\\a.pdf", status: { type: "parsing" }, completed: 1, total: 3 },
+    event: {
+      path: "C:\\Ablage\\a.pdf",
+      status: { type: "parsing", progress: null },
+      completed: 1,
+      total: 3,
+      size_bytes: null,
+    },
+    waiting: null,
   });
   mock.emit("watch_failed", { kind: "store", message: "disk full" });
   mock.emit("scope_changed", {
@@ -178,7 +185,14 @@ test("after a cancelled synchronisation the status bar does not stay on reading 
   // A run of the folder watcher that a restart stops ends as well.
   mock.emit("ingest_progress", {
     op: null,
-    event: { path: "C:\\Ablage\\a.pdf", status: { type: "parsing" }, completed: 0, total: 4 },
+    event: {
+      path: "C:\\Ablage\\a.pdf",
+      status: { type: "parsing", progress: null },
+      completed: 0,
+      total: 4,
+      size_bytes: null,
+    },
+    waiting: null,
   });
   await within(bar).findByText(/Liest ein/);
   mock.emit("ingest_finished", { op: null });
@@ -195,7 +209,14 @@ test("the status bar announces state changes, not every progress step", async ()
   const step = (completed: number) =>
     mock.emit("ingest_progress", {
       op: "s",
-      event: { path: "C:\\Ablage\\a.pdf", status: { type: "parsing" }, completed, total: 3 },
+      event: {
+        path: "C:\\Ablage\\a.pdf",
+        status: { type: "parsing", progress: null },
+        completed,
+        total: 3,
+        size_bytes: null,
+      },
+      waiting: null,
     });
   step(0);
   await waitFor(() => expect(live.textContent).toBe("Bibliothek liest ein"));
@@ -409,7 +430,14 @@ test("the chat area can read the state of the library", async () => {
   expect(libraryStatus.ingest).toBeNull();
   mock.emit("ingest_progress", {
     op: null,
-    event: { path: "C:\\Ablage\\a.pdf", status: { type: "parsing" }, completed: 1, total: 3 },
+    event: {
+      path: "C:\\Ablage\\a.pdf",
+      status: { type: "parsing", progress: null },
+      completed: 1,
+      total: 3,
+      size_bytes: null,
+    },
+    waiting: null,
   });
   expect(libraryStatus.ingest).toEqual({ completed: 1, total: 3 });
 });

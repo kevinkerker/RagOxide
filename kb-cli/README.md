@@ -130,14 +130,16 @@ Mit `--json` ist jede Zeile auf stdout ein JSON-Objekt mit dem Feld `kind`; die 
 
 | Befehl | Zeilen |
 |---|---|
-| `ingest` | je Ereignis `scope` bzw. `ingest` in der Reihenfolge der Ereignisse, dann `summary` |
+| `ingest` | je Ereignis `scope` bzw. `ingest` in der Reihenfolge der Ereignisse, dann `summary`. Seit `kb-core` Fassung 15 (ADR 0328) tragen die laufenden Stufen `progress` (`null` oder `{done, total, unit}` in `pages` bzw. `chunks`) und jedes Ereignis `size_bytes`; `parsing` und `embedding` kommen je Datei mehrmals (gedrosselt, höchstens etwa viermal je Sekunde), und eine Datei, die sich beim Lesen geändert hat, beginnt wieder mit `parsing`. |
 | `search` | genau eine Zeile `hits` |
 | `ask` | je `AnswerEvent` eine Zeile `answer` (Deltas mit rohen Marken, `Done` mit geprüftem Text), dann `summary` |
 | `status` | genau eine Zeile `status` |
 
 ```json
 {"event":{"folder":"C:\\Ablage","type":"folder_available"},"kind":"scope"}
-{"event":{"completed":7,"path":"C:\\Ablage\\wartung-scan.png","status":{"chunks":1,"document_id":"doc-wartung-scan","type":"indexed"},"total":7},"kind":"ingest"}
+{"event":{"completed":3,"path":"C:\\Ablage\\pruefordnung.pdf","size_bytes":1000,"status":{"progress":null,"type":"parsing"},"total":7},"kind":"ingest"}
+{"event":{"completed":3,"path":"C:\\Ablage\\pruefordnung.pdf","size_bytes":1000,"status":{"progress":{"done":2,"total":2,"unit":"pages"},"type":"parsing"},"total":7},"kind":"ingest"}
+{"event":{"completed":7,"path":"C:\\Ablage\\wartung-scan.png","size_bytes":1000,"status":{"chunks":1,"document_id":"doc-wartung-scan","type":"indexed"},"total":7},"kind":"ingest"}
 {"counts":{"failed":0,"indexed":7,"removed":0,"unchanged":0},"duration_ms":5,"folders_unavailable":0,"kind":"summary"}
 ```
 

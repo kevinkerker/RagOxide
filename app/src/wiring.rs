@@ -12,7 +12,8 @@
 //! 5. index (E) in the embedding space of the embedder's entry; an index of another
 //!    space or format is renamed and built again (F-O5, ADR 0158),
 //! 6. parser (A) with the worker next to the program and `work/` as working folder; on
-//!    machines with at most 16 GB it waits during answers in „Gründlich“ (ADR 0326),
+//!    machines with at most 16 GB it waits while the model of „Gründlich“ is loaded or
+//!    answers (ADR 0326, ADR 0327),
 //! 7. stand-ins for embedder, token counter, chunker and reranker (C, B) that load on
 //!    first use ([`LazyModels`], F-O3, F-O19); no reranker below the minimum (ADR 0056),
 //! 8. answer model (F) with `llama-server` from its folder next to the program,
@@ -30,12 +31,14 @@ use futures::future::BoxFuture;
 use kb_core::{
     CancellationToken, Document, DocumentStatus, EmbeddingSpace, Error, Generator, HardwareTier,
     Index, KnowledgeBase, ModelHub, ModelManifest, ModelRole, Parser, PipelineConfig, Result,
-    SourceFile, Store, async_trait,
+    SourceFile, StageProgressCallback, Store, async_trait,
 };
 
 use crate::activity::{AwakeAnswerer, AwakeIngestor};
+use crate::api::{Event, IngestWait};
 use crate::backend::{Backend, EventSink};
-use crate::ingest_pause::{IngestPause, PausingAnswerer, PausingParser};
+use crate::ingest_pause::{IngestPause, PausingAnswerer, PausingParser, WaitNotice};
+use crate::ingest_state::IngestTracker;
 use crate::lazy::{DEFAULT_IDLE_UNLOAD, LazyModels, ModelLoader, OnnxLoader};
 use crate::paths::{AppPaths, Programs};
 use crate::start_error::{StartError, StartFailure};
@@ -157,7 +160,8 @@ pub struct Wired {
     pub hub: Arc<dyn ModelHub>,
     /// Hardware tier of this machine.
     pub tier: HardwareTier,
-    /// Holds back parsing during answers in „Gründlich“ on machines with at most 16 GB.
+    /// Holds back parsing while the model of „Gründlich“ is loaded or answers, on
+    /// machines with at most 16 GB.
     pub ingest_pause: IngestPause,
     /// Notices for the user.
     pub notices: Vec<StartNotice>,
@@ -194,22 +198,42 @@ impl IngestionParser {
             worker,
         }
     }
+
+    /// `Error::Parse` if the worker program is missing.
+    async fn worker_present(&self) -> Result<()> {
+        let present = tokio::fs::metadata(&self.worker)
+            .await
+            .is_ok_and(|meta| meta.is_file());
+        if present {
+            Ok(())
+        } else {
+            Err(Error::Parse(format!(
+                "the parse worker {} is missing; the app must be installed again",
+                self.worker.display()
+            )))
+        }
+    }
 }
 
 #[async_trait]
 impl Parser for IngestionParser {
     async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
         let _use = self.models.hold_embedder();
-        let present = tokio::fs::metadata(&self.worker)
-            .await
-            .is_ok_and(|meta| meta.is_file());
-        if !present {
-            return Err(Error::Parse(format!(
-                "the parse worker {} is missing; the app must be installed again",
-                self.worker.display()
-            )));
-        }
+        self.worker_present().await?;
         self.inner.parse(source, cancel).await
+    }
+
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        let _use = self.models.hold_embedder();
+        self.worker_present().await?;
+        self.inner
+            .parse_with_progress(source, cancel, progress)
+            .await
     }
 }
 
@@ -445,27 +469,34 @@ async fn wire_after_store(
         pipeline.chunk_max_tokens as usize,
         idle_unload,
     );
-    let parser: Arc<dyn Parser> = Arc::new(PausingParser::new(
-        Arc::new(IngestionParser::new(
-            Arc::new(kb_parse::DoclingParser::new(parser_config)),
-            Arc::clone(&models),
-            programs.parse_worker.clone(),
-        )),
-        ingest_pause.clone(),
-    ));
-
-    // (8) Answer model.
-    let generator: Arc<dyn Generator> = Arc::new(
-        kb_llm::LlamaGenerator::new(generator_config(
-            &manifest,
-            &paths,
-            &programs,
-            tier,
-            pipeline.context_tokens,
-            threads,
-        ))
-        .map_err(config_error)?,
+    // The last stage of every file, for `get_ingest_progress`; a file waiting for the
+    // pause shows as waiting (ADR 0328).
+    let tracker = Arc::new(IngestTracker::new());
+    let parser: Arc<dyn Parser> = Arc::new(
+        PausingParser::new(
+            Arc::new(IngestionParser::new(
+                Arc::new(kb_parse::DoclingParser::new(parser_config)),
+                Arc::clone(&models),
+                programs.parse_worker.clone(),
+            )),
+            ingest_pause.clone(),
+        )
+        .with_notice(wait_notice(Arc::clone(&tracker), Arc::clone(&emit))),
     );
+
+    // (8) Answer model. While its model of „Gründlich“ is loaded, no new parse on 16 GB
+    // (ADR 0327).
+    let llama = kb_llm::LlamaGenerator::new(generator_config(
+        &manifest,
+        &paths,
+        &programs,
+        tier,
+        pipeline.context_tokens,
+        threads,
+    ))
+    .map_err(config_error)?;
+    ingest_pause.follow_model(llama.resident_level());
+    let generator: Arc<dyn Generator> = Arc::new(llama);
 
     // (9) Ingestion and answering.
     let embedder = models.embedder();
@@ -492,7 +523,7 @@ async fn wire_after_store(
     // No new parse during answers in „Gründlich“ on 16 GB, for the user interface and MCP.
     let answerer = Arc::new(PausingAnswerer::new(answerer, ingest_pause.clone()));
     let kb = KnowledgeBase::new(ingestor, answerer, store);
-    let backend = Backend::new(kb, Arc::clone(&hub), manifest, emit);
+    let backend = Backend::with_tracker(kb, Arc::clone(&hub), manifest, emit, tracker);
     backend.start();
     Ok(Wired {
         backend,
@@ -502,6 +533,17 @@ async fn wire_after_store(
         tier,
         ingest_pause,
         notices,
+    })
+}
+
+/// Marks a file as waiting for the pause of ADR 0326/0327 in `tracker` and tells the user
+/// interface (`ingest_progress` with `waiting`, ADR 0328).
+pub fn wait_notice(tracker: Arc<IngestTracker>, emit: EventSink) -> WaitNotice {
+    Arc::new(move |path, waiting| {
+        let reason = waiting.then_some(IngestWait::Thorough);
+        if let Some(progress) = tracker.set_waiting(path, reason) {
+            emit(Event::IngestProgress(progress));
+        }
     })
 }
 

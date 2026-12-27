@@ -38,6 +38,7 @@ use crate::api::{
     FolderPurpose, FolderStatus, IngestFinished, IngestProgress, LevelState, LibraryScope,
     ModelProgress, OperationId, ScopeNotice, SettingsChange, SetupState, WatchedFolder,
 };
+use crate::ingest_state::IngestTracker;
 
 /// Receives the events the backend broadcasts. Must not block.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
@@ -74,10 +75,18 @@ struct Inner {
     ended: tokio::sync::Notify,
     /// Set by `shutdown`: no new operation, no new watcher.
     stopped: AtomicBool,
+    /// The last stage of every file in progress (ADR 0328).
+    ingest: Arc<IngestTracker>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The files of the run `op` leave `ingest`, then `ingest_finished` goes out.
+fn finish_run(ingest: &IngestTracker, emit: &EventSink, op: Option<OperationId>) {
+    ingest.end_run(op.as_ref());
+    emit(Event::IngestFinished(IngestFinished { op }));
 }
 
 /// Removes an operation from the registry when the command ends, also on error.
@@ -103,6 +112,18 @@ impl Backend {
         manifest: ModelManifest,
         emit: EventSink,
     ) -> Self {
+        Self::with_tracker(kb, hub, manifest, emit, Arc::new(IngestTracker::new()))
+    }
+
+    /// Like [`Backend::new`], with the tracker of the stages that the parser also tells
+    /// which file waits for the pause ([`crate::wiring::wait_notice`], ADR 0328).
+    pub fn with_tracker(
+        kb: KnowledgeBase,
+        hub: Arc<dyn ModelHub>,
+        manifest: ModelManifest,
+        emit: EventSink,
+        ingest: Arc<IngestTracker>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 kb,
@@ -118,6 +139,7 @@ impl Backend {
                 active: AtomicUsize::new(0),
                 ended: tokio::sync::Notify::new(),
                 stopped: AtomicBool::new(false),
+                ingest,
             }),
         }
     }
@@ -374,12 +396,23 @@ impl Backend {
 
     fn progress_callback(&self, op: Option<OperationId>) -> ProgressCallback {
         let emit = Arc::clone(&self.inner.emit);
+        let ingest = Arc::clone(&self.inner.ingest);
         Arc::new(move |event| {
-            emit(Event::IngestProgress(IngestProgress {
-                op: op.clone(),
-                event,
-            }));
+            emit(Event::IngestProgress(ingest.record(op.clone(), event)));
         })
+    }
+
+    /// The last stage of every file in progress, with its amount and whether it waits
+    /// (ADR 0328): what a view that loads now needs besides `list_documents`, where such
+    /// a file is only `queued`.
+    pub fn ingest_progress(&self) -> Vec<IngestProgress> {
+        self.inner.ingest.snapshot()
+    }
+
+    /// Ends a run for the user interface: its files leave the tracker, then
+    /// `ingest_finished`.
+    fn finish_run(&self, op: Option<OperationId>) {
+        finish_run(&self.inner.ingest, &self.inner.emit, op);
     }
 
     fn scope_callback(&self, op: Option<OperationId>) -> ScopeCallback {
@@ -444,20 +477,22 @@ impl Backend {
             let mut current = lock(&self.inner.watcher);
             if let Some(previous) = current.replace(cancel.clone()) {
                 previous.cancel();
-                self.emit(Event::IngestFinished(IngestFinished { op: None }));
+                self.finish_run(None);
             }
         }
         let kb = self.inner.kb.clone();
         let emit = Arc::clone(&self.inner.emit);
+        let ingest = Arc::clone(&self.inner.ingest);
         let watcher = Arc::clone(&self.inner.watcher);
         let progress: ProgressCallback = {
             let emit = Arc::clone(&emit);
+            let ingest = Arc::clone(&ingest);
             let watcher = Arc::clone(&watcher);
             let cancel = cancel.clone();
             Arc::new(move |event| {
                 let _current = lock(&watcher);
                 if !cancel.is_cancelled() {
-                    emit(Event::IngestProgress(IngestProgress { op: None, event }));
+                    emit(Event::IngestProgress(ingest.record(None, event)));
                 }
             })
         };
@@ -484,7 +519,7 @@ impl Backend {
             if let Err(error) = result {
                 emit(Event::WatchFailed(error.into()));
             }
-            emit(Event::IngestFinished(IngestFinished { op: None }));
+            finish_run(&ingest, &emit, None);
         });
         // The previous watcher was cancelled above; only the newest is awaited at
         // shutdown, an older one ends on its own.
@@ -580,7 +615,7 @@ impl Backend {
             .kb
             .sync(progress, scope, mode, registration.cancel.clone())
             .await;
-        self.emit(Event::IngestFinished(IngestFinished { op: Some(op) }));
+        self.finish_run(Some(op));
         Ok(result?)
     }
 
