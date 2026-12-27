@@ -799,6 +799,87 @@ async fn idle_models_of_the_large_levels_are_unloaded() {
     assert_eq!(generator.loaded_level(), None);
 }
 
+/// ADR 0327: `resident_level` names the level whose process lives, from the start of
+/// the load until the process has ended: after the idle unload, a crash and a switch,
+/// and `None` once the generator is dropped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_resident_level_follows_load_unload_crash_and_drop() {
+    let setup = Setup::new();
+    let config = GeneratorConfig {
+        idle_timeout: Duration::from_secs(1),
+        ..setup.config(HardwareTier::Supported)
+    };
+    let generator = Arc::new(LlamaGenerator::new(config).unwrap());
+    let mut resident = generator.resident_level();
+    assert_eq!(
+        *resident.borrow_and_update(),
+        None,
+        "nothing before the first call"
+    );
+
+    // While the model loads it is already resident.
+    setup.control(json!({"load_ms": 800}));
+    let count = {
+        let generator = generator.clone();
+        tokio::spawn(async move { generator.count_tokens(AnswerLevel::Thorough, "a").await })
+    };
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        resident.wait_for(|level| *level == Some(AnswerLevel::Thorough)),
+    )
+    .await
+    .expect("resident while loading")
+    .unwrap();
+    assert_eq!(generator.loaded_level(), None, "still loading");
+    count.await.unwrap().unwrap();
+    setup.control(json!({}));
+
+    // Stays after the call until the idle unload, then `None` with the process ended.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        *resident.borrow(),
+        Some(AnswerLevel::Thorough),
+        "not yet idle"
+    );
+    tokio::time::timeout(Duration::from_secs(5), resident.wait_for(Option::is_none))
+        .await
+        .expect("unloaded after the idle time")
+        .unwrap();
+    assert_eq!(setup.alive(), 0, "the process has ended when None is seen");
+
+    // A crash ends it as well.
+    generator
+        .count_tokens(AnswerLevel::Thorough, "a")
+        .await
+        .unwrap();
+    assert_eq!(*resident.borrow_and_update(), Some(AnswerLevel::Thorough));
+    setup.kill_running();
+    tokio::time::timeout(Duration::from_secs(5), resident.wait_for(Option::is_none))
+        .await
+        .expect("None after the crash")
+        .unwrap();
+
+    // A switch names the new level; `Fast` stays resident.
+    generator
+        .count_tokens(AnswerLevel::Thorough, "a")
+        .await
+        .unwrap();
+    generator
+        .count_tokens(AnswerLevel::Fast, "a")
+        .await
+        .unwrap();
+    assert_eq!(*resident.borrow_and_update(), Some(AnswerLevel::Fast));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(*resident.borrow(), Some(AnswerLevel::Fast));
+
+    // Dropping the generator ends it.
+    drop(generator);
+    tokio::time::timeout(Duration::from_secs(5), resident.wait_for(Option::is_none))
+        .await
+        .expect("None after the drop")
+        .unwrap();
+}
+
 /// Handles and threads of this process (PowerShell `Get-Process`).
 #[cfg(windows)]
 fn handles_and_threads() -> (u64, u64) {
