@@ -35,9 +35,14 @@ App Nap (B1): Solange ein Modell lädt oder in Gebrauch ist (jeder `UseGuard`, a
 
 Pfadlänge (O40): Die Modellverwaltung nimmt nur Modelldateien und Teil-Dateien an, deren Pfad `<Daten>/models/partial files/<id>/<path>` höchstens 259 Zeichen hat. Die App prüft vor dem Anlegen von Ordnern, ob der Datenordner dafür kurz genug ist (`paths::max_data_dir_chars`), und endet sonst mit eigener Meldung samt größter Länge (Code 18). Mit dem heutigen `models.toml` sind das 183 Zeichen.
 
-## Einlesen während „Gründlich“ auf 16 GB (ADR 0326)
+## Einlesen während „Gründlich“ auf 16 GB (ADR 0326, ADR 0327)
 
-Eine Antwort in „Gründlich“ belegt rund 12,7 GB, der Parse-Worker beim Einlesen bis 3,9 GB (B17); auf einem Gerät mit 16 GB lagert macOS dann aus. Auf Geräten mit höchstens `PAUSE_INGEST_MAX_RAM_BYTES` (16 GiB) physischem Speicher, wie ihn die Modellverwaltung meldet (`sysinfo`: unter macOS `hw.memsize`, unter Windows der gesamte physische Speicher), startet deshalb während einer Antwort in „Gründlich“ kein neuer Parse-Worker (`ingest_pause.rs`). `PausingAnswerer` zählt die Antwort vom Aufruf von `ask` an (das Laden des Modells belegt schon Speicher), bis ihr Strom endet oder fallen gelassen wird; ein gescheiterter oder abgebrochener Aufruf endet ebenso. `PausingParser` liegt um `IngestionParser` und wartet vor jeder Datei asynchron, bis keine solche Antwort mehr läuft; ein Abbruch des Einlesens beendet das Warten. Eine Datei, die schon umgewandelt wird, läuft zu Ende; Zerlegen und Einbetten bereits umgewandelter Dateien laufen weiter. Die wartende Datei steht so lange auf „Liest ein: wird gelesen“ (`Parsing`). Antworten der Oberfläche und über MCP gehen durch denselben Answerer. Über 16 GiB und in den anderen Stufen ändert sich nichts. Nicht abgedeckt: Nach der Antwort bleibt das Antwortmodell bis zum Entladen geladen (ADR 0170, 5 Minuten); das Einlesen läuft dann schon wieder. Tests: `tests/ingest_pause.rs`.
+Eine Antwort in „Gründlich“ belegt rund 12,7 GB, der Parse-Worker beim Einlesen bis 3,9 GB (B17); auf einem Gerät mit 16 GB lagert macOS dann aus. Nach der Antwort bleibt das Modell bis zum Entladen geladen (ADR 0170, 5 Minuten). Auf Geräten mit höchstens `PAUSE_INGEST_MAX_RAM_BYTES` (16 GiB) physischem Speicher, wie ihn die Modellverwaltung meldet (`sysinfo`: unter macOS `hw.memsize`, unter Windows der gesamte physische Speicher), startet deshalb kein neuer Parse-Worker, solange das Modell von „Gründlich“ geladen ist oder eine Antwort in „Gründlich“ läuft (`ingest_pause.rs`). Zwei Dinge halten die Pause, gemeinsam gezählt:
+
+- `PausingAnswerer` zählt die Antwort vom Aufruf von `ask` an, bis ihr Strom endet oder fallen gelassen wird; ein gescheiterter oder abgebrochener Aufruf endet ebenso. Das deckt die Zeit vor dem Laden (Suche, Umschreiben) und Antworten ab, deren Laden scheitert.
+- `IngestPause::follow_model` folgt `LlamaGenerator::resident_level()` (kb-llm, ADR 0327): Solange dort „Gründlich“ steht, also vom Start des Servers mit diesem Modell (Laden eingeschlossen) bis sein Prozess beendet ist, hält eine Task die Pause. Frei wird sie nach dem Entladen nach der Leerlaufzeit, nach einem Absturz oder Beenden des Servers, beim Wechsel in eine andere Stufe und beim Ende der App (der Generator wird fallen gelassen, der Kanal schließt).
+
+`PausingParser` liegt um `IngestionParser` und wartet vor jeder Datei asynchron, bis beides vorbei ist; ein Abbruch des Einlesens und das Beenden der App beenden das Warten. Eine Datei, die schon umgewandelt wird, läuft zu Ende; Zerlegen und Einbetten bereits umgewandelter Dateien laufen weiter. Die wartende Datei steht so lange auf „Liest ein: wird gelesen“ (`Parsing`), nach einer Antwort in „Gründlich“ also bis zu 5 Minuten. Antworten der Oberfläche und über MCP gehen durch denselben Answerer und denselben Generator. Über 16 GiB und in den anderen Stufen ändert sich nichts. Tests: `tests/ingest_pause.rs`, dazu `the_resident_level_follows_load_unload_crash_and_drop` in `kb-llm/tests/lifecycle.rs`.
 
 ## Pfade (F-O6)
 
@@ -79,8 +84,14 @@ Release-Workflow: `.github/workflows/release-macos.yml` auf `macos-latest`, nur 
 - **Aktualisieren:** die App beenden, die neue Fassung aus dem DMG nach `Programme` ziehen und ersetzen; die Daten bleiben. Nach dem Ersetzen fragt Gatekeeper wie beim ersten Start.
 - **Entfernen:** die App in den Papierkorb legen. Die Daten bleiben unter `~/Library/Application Support/dev.kerker.ragoxide` (Modelle, Datenbank, Index, Protokoll); wer sie nicht mehr braucht, löscht diesen Ordner und die Daten der Web-Ansicht unter `~/Library/WebKit/dev.kerker.ragoxide` und `~/Library/Caches/dev.kerker.ragoxide`.
 - **Datenschutz:** Die Datenbank ist nicht eigens verschlüsselt (ADR 0121); FileVault sollte eingeschaltet sein.
-- **Mac mit 16 GB:** Während einer Antwort in „Gründlich“ beginnt die App keine neue Datei beim Einlesen; danach geht das Einlesen von selbst weiter (ADR 0326). Mit mehr als 16 GB laufen beide gleichzeitig.
+- **Mac mit 16 GB:** Während einer Antwort in „Gründlich“ und danach, solange deren Modell geladen bleibt (bis zu 5 Minuten nach der letzten Antwort in „Gründlich“), beginnt die App keine neue Datei beim Einlesen; danach geht das Einlesen von selbst weiter (ADR 0326, ADR 0327). Mit mehr als 16 GB laufen beide gleichzeitig.
 - **Bedienen mit der Tastatur:** Wie in Safari und jeder Mac-App führt Tab ohne die Systemeinstellung „Tastaturnavigation“ nur zu Eingabefeldern und Listen. Knöpfe, Menüs, Filter und Zitatmarken erreicht man dann mit Wahl+Tab (rückwärts Wahl+Umschalt+Tab). Wer die App ganz mit der Tastatur bedient, schaltet unter Systemeinstellungen → „Tastatur“ die „Tastaturnavigation“ ein; dann erreicht Tab jedes Bedienelement (ADR 0306).
+
+## Handbuch: Windows
+
+Das vollständige Handbuch für Windows folgt mit O43; bis dahin der Hinweis, der beide Plattformen betrifft:
+
+- **PC mit 16 GB:** Während einer Antwort in „Gründlich“ und danach, solange deren Modell geladen bleibt (bis zu 5 Minuten nach der letzten Antwort in „Gründlich“), beginnt die App keine neue Datei beim Einlesen; danach geht das Einlesen von selbst weiter (ADR 0326, ADR 0327). Maßgeblich ist der gesamte physische Speicher, wie Windows ihn meldet (bei 16 GB eingebautem Speicher meist etwas weniger); mit mehr als 16 GiB laufen beide gleichzeitig.
 
 ## Smoke-Test macOS (F-O13-mac, B14, ADR 0307)
 

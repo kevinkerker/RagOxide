@@ -66,6 +66,17 @@ impl LlamaGenerator {
         self.shared.loaded().map(|(level, _)| level)
     }
 
+    /// Follows the level whose server process lives: `Some(level)` from the start of the
+    /// server of `level` (loading the model included) until its process has ended, after
+    /// a switch, an idle unload (ADR 0170) or a crash; `None` while no process lives.
+    /// Lets the app hold back other memory-hungry work while a large model is in memory
+    /// (ADR 0327). The value leaves a level only after its process has ended, so the
+    /// memory of the model is free once it does; only dropping the generator publishes
+    /// `None` at once, while the server is killed without waiting.
+    pub fn resident_level(&self) -> tokio::sync::watch::Receiver<Option<AnswerLevel>> {
+        self.shared.resident()
+    }
+
     /// Process id of the running server, `None` if none runs. For diagnostics and the
     /// measurement program.
     pub fn server_pid(&self) -> Option<u32> {

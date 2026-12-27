@@ -45,6 +45,30 @@ struct State {
     users: usize,
     /// Callers waiting to replace the current slot by another level.
     switch_waiters: usize,
+    /// The level whose server process lives (starting, running or stopping), published
+    /// with every change of the slot ([`State::set_slot`]).
+    resident: watch::Sender<Option<AnswerLevel>>,
+}
+
+impl State {
+    /// Replaces the slot and publishes the level whose process lives: the level of a
+    /// starting or running server, `None` once the slot is empty (the process has
+    /// ended). `Stopping` keeps the level, its process still runs.
+    fn set_slot(&mut self, slot: Slot) {
+        let resident = match &slot {
+            Slot::Starting { level, .. } | Slot::Running { level, .. } => Some(Some(*level)),
+            Slot::Empty => Some(None),
+            Slot::Stopping => None,
+        };
+        self.slot = slot;
+        if let Some(level) = resident {
+            self.resident.send_if_modified(|current| {
+                let changed = *current != level;
+                *current = level;
+                changed
+            });
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -87,6 +111,7 @@ impl Shared {
                 slot_id: 0,
                 users: 0,
                 switch_waiters: 0,
+                resident: watch::channel(None).0,
             }),
             changed: Notify::new(),
             activity: watch::channel(0).0,
@@ -116,14 +141,24 @@ impl Shared {
         }
     }
 
+    /// Follows the level whose server process lives (see [`State::set_slot`]).
+    pub(crate) fn resident(&self) -> watch::Receiver<Option<AnswerLevel>> {
+        self.lock().resident.subscribe()
+    }
+
     /// Stops the server and every start, without waiting (the generator is dropped).
+    /// Publishes that no level is resident: the server is killed and nothing uses the
+    /// generator any more.
     pub(crate) fn shut_down(&self) {
         self.shutdown.cancel();
-        match &self.lock().slot {
+        let state = self.lock();
+        match &state.slot {
             Slot::Running { server, .. } => server.kill(),
             Slot::Starting { abort, .. } => abort.cancel(),
             Slot::Empty | Slot::Stopping => {}
         }
+        state.resident.send_replace(None);
+        drop(state);
         self.changed();
     }
 
@@ -188,7 +223,7 @@ impl Shared {
             }
             match &state.slot {
                 Slot::Running { server, .. } if server.exited_now().is_some() => {
-                    state.slot = Slot::Empty;
+                    state.set_slot(Slot::Empty);
                 }
                 Slot::Running { level: loaded, .. } | Slot::Starting { level: loaded, .. }
                     if *loaded == level && state.switch_waiters > 0 =>
@@ -274,11 +309,11 @@ impl Shared {
         // Cancelled by a switch and, as a child, by dropping the generator.
         let abort = self.shutdown.child_token();
         let (done, ready) = watch::channel(None);
-        state.slot = Slot::Starting {
+        state.set_slot(Slot::Starting {
             level,
             abort: abort.clone(),
             ready: ready.clone(),
-        };
+        });
         tokio::spawn(start_task(self.clone(), level, state.slot_id, abort, done));
         ready
     }
@@ -296,6 +331,7 @@ impl Shared {
             }
             // The start task sees `Stopping`, stops its process and empties the slot.
             Slot::Starting { abort, .. } => abort.cancel(),
+            // Nothing to stop: the slot stays as it was, nothing to publish.
             other => state.slot = other,
         }
     }
@@ -304,7 +340,7 @@ impl Shared {
     fn stopped(&self, slot_id: u64) {
         let mut state = self.lock();
         if state.slot_id == slot_id && matches!(state.slot, Slot::Stopping) {
-            state.slot = Slot::Empty;
+            state.set_slot(Slot::Empty);
         }
         drop(state);
         self.changed();
@@ -382,17 +418,19 @@ async fn start_task(
             // `shut_down` takes the lock as well: either it has run (cancelled) or it
             // will see the running server and kill it.
             (Ok(server), true, Slot::Starting { .. }) if !shared.shutdown.is_cancelled() => {
-                state.slot = Slot::Running {
+                state.set_slot(Slot::Running {
                     level,
                     server: server.clone(),
-                };
+                });
             }
             (Ok(server), true, Slot::Starting { .. }) => {
-                state.slot = Slot::Stopping;
+                state.set_slot(Slot::Stopping);
                 stop = Some(server.clone());
             }
             (Ok(server), _, _) => stop = Some(server.clone()),
-            (Err(_), true, Slot::Starting { .. } | Slot::Stopping) => state.slot = Slot::Empty,
+            (Err(_), true, Slot::Starting { .. } | Slot::Stopping) => {
+                state.set_slot(Slot::Empty);
+            }
             (Err(_), _, _) => {}
         }
     }
@@ -506,7 +544,7 @@ async fn supervise(
             _ = server.wait_exit() => {
                 let mut state = shared.lock();
                 if state.slot_id == slot_id && matches!(state.slot, Slot::Running { .. }) {
-                    state.slot = Slot::Empty;
+                    state.set_slot(Slot::Empty);
                 }
                 drop(state);
                 shared.changed();
@@ -525,7 +563,7 @@ async fn supervise(
                     let ours = state.slot_id == slot_id
                         && matches!(state.slot, Slot::Running { .. });
                     if ours && unchanged && state.users == 0 {
-                        state.slot = Slot::Stopping;
+                        state.set_slot(Slot::Stopping);
                         true
                     } else {
                         false

@@ -12,7 +12,8 @@
 //! 5. index (E) in the embedding space of the embedder's entry; an index of another
 //!    space or format is renamed and built again (F-O5, ADR 0158),
 //! 6. parser (A) with the worker next to the program and `work/` as working folder; on
-//!    machines with at most 16 GB it waits during answers in „Gründlich“ (ADR 0326),
+//!    machines with at most 16 GB it waits while the model of „Gründlich“ is loaded or
+//!    answers (ADR 0326, ADR 0327),
 //! 7. stand-ins for embedder, token counter, chunker and reranker (C, B) that load on
 //!    first use ([`LazyModels`], F-O3, F-O19); no reranker below the minimum (ADR 0056),
 //! 8. answer model (F) with `llama-server` from its folder next to the program,
@@ -157,7 +158,8 @@ pub struct Wired {
     pub hub: Arc<dyn ModelHub>,
     /// Hardware tier of this machine.
     pub tier: HardwareTier,
-    /// Holds back parsing during answers in „Gründlich“ on machines with at most 16 GB.
+    /// Holds back parsing while the model of „Gründlich“ is loaded or answers, on
+    /// machines with at most 16 GB.
     pub ingest_pause: IngestPause,
     /// Notices for the user.
     pub notices: Vec<StartNotice>,
@@ -454,18 +456,19 @@ async fn wire_after_store(
         ingest_pause.clone(),
     ));
 
-    // (8) Answer model.
-    let generator: Arc<dyn Generator> = Arc::new(
-        kb_llm::LlamaGenerator::new(generator_config(
-            &manifest,
-            &paths,
-            &programs,
-            tier,
-            pipeline.context_tokens,
-            threads,
-        ))
-        .map_err(config_error)?,
-    );
+    // (8) Answer model. While its model of „Gründlich“ is loaded, no new parse on 16 GB
+    // (ADR 0327).
+    let llama = kb_llm::LlamaGenerator::new(generator_config(
+        &manifest,
+        &paths,
+        &programs,
+        tier,
+        pipeline.context_tokens,
+        threads,
+    ))
+    .map_err(config_error)?;
+    ingest_pause.follow_model(llama.resident_level());
+    let generator: Arc<dyn Generator> = Arc::new(llama);
 
     // (9) Ingestion and answering.
     let embedder = models.embedder();

@@ -1,6 +1,7 @@
-//! No new parse during an answer in „Gründlich“ on machines with at most 16 GB (ADR 0326):
-//! the pause with doubles for parser and answerer, and over the real wiring with a model
-//! hub that reports the RAM.
+//! No new parse during an answer in „Gründlich“ and while its model is loaded, on machines
+//! with at most 16 GB (ADR 0326, ADR 0327): the pause with doubles for parser, answerer and
+//! the resident level, with the answer model over the stand-in server and a short idle
+//! time, and over the real wiring with a model hub that reports the RAM.
 
 mod common;
 
@@ -14,17 +15,18 @@ use futures::channel::mpsc;
 use kb_core::{
     AnswerEvent, AnswerLevel, AnswerStream, Answerer, CancellationToken, ChatTurn, Document,
     DocumentId, DocumentStatus, Error, ErrorKind, HardwareInfo, HardwareTier, MissingModelFile,
-    ModelHub, ModelProgressCallback, ModelStorage, Parser, ResolvedModel, Result, SearchHit,
-    SearchRequest, SourceFile, UiLanguage, async_trait,
+    ModelHub, ModelManifest, ModelProgressCallback, ModelStorage, Parser, ResolvedModel, Result,
+    SearchHit, SearchRequest, SourceFile, UiLanguage, async_trait,
 };
 use ragoxide_app::api::{FolderPurpose, OperationId};
 use ragoxide_app::ingest_pause::{
     IngestPause, PAUSE_INGEST_MAX_RAM_BYTES, PausingAnswerer, PausingParser,
 };
 use ragoxide_app::wiring::{Components, Wired, wire};
-use tokio::sync::Semaphore;
+use sha2::{Digest, Sha256};
+use tokio::sync::{Semaphore, watch};
 
-use common::{config, no_events, test_models_in};
+use common::{GENERATOR_ID, TestModels, config, fake_server, no_events, test_models_in};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 /// Time in which a parse that is not held back has surely started.
@@ -317,6 +319,101 @@ async fn other_levels_hold_nothing_back() {
     }
 }
 
+/// The pause with a resident level the test sets (ADR 0327).
+fn pair_following(total_ram_bytes: u64) -> (Pair, watch::Sender<Option<AnswerLevel>>) {
+    let p = pair(total_ram_bytes, ParserDouble::open(), Answer::Stream);
+    let (resident, receiver) = watch::channel(None);
+    p.pause.follow_model(receiver);
+    (p, resident)
+}
+
+/// Waits until a parse waits, at most five seconds.
+async fn until_waiting(pause: &IngestPause, waiting: usize) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while pause.waiting() < waiting {
+        assert!(Instant::now() < deadline, "no parse waits");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test]
+async fn on_16_gb_no_parse_starts_while_the_thorough_model_is_resident() {
+    let (p, resident) = pair_following(16 * GIB);
+    resident.send_replace(Some(AnswerLevel::Thorough));
+    tokio::time::sleep(SETTLE).await;
+    let parse = spawn_parse(&p.parser);
+    until_waiting(&p.pause, 1).await;
+    tokio::time::sleep(SETTLE).await;
+    assert_eq!(p.parses.started(), 0, "no parse while the model is loaded");
+    // Unloaded after the idle time (or ended by a crash): the parse starts.
+    resident.send_replace(None);
+    until_started(&p.parses, 1).await;
+    parse.await.unwrap().unwrap_err();
+}
+
+#[tokio::test]
+async fn after_a_thorough_answer_parsing_waits_until_the_model_is_unloaded() {
+    let (p, resident) = pair_following(16 * GIB);
+    // `ask` holds the pause before the model loads; loading makes it resident.
+    let mut stream = ask(&p.answerer, AnswerLevel::Thorough).await.unwrap();
+    resident.send_replace(Some(AnswerLevel::Thorough));
+    let parse = spawn_parse(&p.parser);
+    until_waiting(&p.pause, 1).await;
+    p.answers.end_streams();
+    assert!(stream.next().await.is_none());
+    drop(stream);
+    tokio::time::sleep(SETTLE).await;
+    assert_eq!(
+        p.parses.started(),
+        0,
+        "the model stays loaded after the answer"
+    );
+    resident.send_replace(None);
+    until_started(&p.parses, 1).await;
+    parse.await.unwrap().unwrap_err();
+}
+
+#[tokio::test]
+async fn a_switch_to_another_level_lets_parsing_go_on() {
+    let (p, resident) = pair_following(16 * GIB);
+    resident.send_replace(Some(AnswerLevel::Thorough));
+    tokio::time::sleep(SETTLE).await;
+    let parse = spawn_parse(&p.parser);
+    until_waiting(&p.pause, 1).await;
+    resident.send_replace(Some(AnswerLevel::Balanced));
+    until_started(&p.parses, 1).await;
+    parse.await.unwrap().unwrap_err();
+    // Fast and Balanced hold nothing back.
+    for level in [AnswerLevel::Fast, AnswerLevel::Balanced] {
+        resident.send_replace(Some(level));
+        tokio::time::sleep(SETTLE).await;
+        spawn_parse(&p.parser).await.unwrap().unwrap_err();
+    }
+    assert_eq!(p.parses.started(), 3);
+}
+
+#[tokio::test]
+async fn a_dropped_answer_model_lets_parsing_go_on() {
+    // The end of the app drops the answer model and with it the sender.
+    let (p, resident) = pair_following(16 * GIB);
+    resident.send_replace(Some(AnswerLevel::Thorough));
+    tokio::time::sleep(SETTLE).await;
+    let parse = spawn_parse(&p.parser);
+    until_waiting(&p.pause, 1).await;
+    drop(resident);
+    until_started(&p.parses, 1).await;
+    parse.await.unwrap().unwrap_err();
+}
+
+#[tokio::test]
+async fn above_16_gb_the_resident_model_holds_nothing_back() {
+    let (p, resident) = pair_following(16 * GIB + 1);
+    resident.send_replace(Some(AnswerLevel::Thorough));
+    tokio::time::sleep(SETTLE).await;
+    spawn_parse(&p.parser).await.unwrap().unwrap_err();
+    assert_eq!(p.parses.started(), 1);
+}
+
 /// The wait runs on the executor without blocking it: on a runtime with one thread a
 /// timer and the answer go on while a parse waits.
 #[test]
@@ -391,11 +488,23 @@ impl ModelHub for RamHub {
 /// one Markdown file; returns the wiring and the record status of the file.
 async fn wired_with(root: &std::path::Path, total_ram_bytes: u64) -> (Wired, PathBuf) {
     let models = test_models_in(root, 768);
+    wired_over(root, total_ram_bytes, &models, AnswerLevel::Fast, None).await
+}
+
+/// [`wired_with`] over `models` with the models of `level` provided and `server` as
+/// `llama-server`.
+async fn wired_over(
+    root: &std::path::Path,
+    total_ram_bytes: u64,
+    models: &TestModels,
+    level: AnswerLevel,
+    server: Option<PathBuf>,
+) -> (Wired, PathBuf) {
     let folder = root.join("Dokumente");
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("pruefung.md");
     std::fs::write(&file, "# Prüfintervall\n\nJedes Jahr.\n").unwrap();
-    let mut config = config(&root.join("data"), &models.manifest, None);
+    let mut config = config(&root.join("data"), &models.manifest, server);
     config.programs.parse_worker = root.join("no-worker-here");
     let mut components = Components::default();
     let build_hub = Arc::clone(&components.build_hub);
@@ -409,11 +518,7 @@ async fn wired_with(root: &std::path::Path, total_ram_bytes: u64) -> (Wired, Pat
     let backend = &wired.backend;
     backend.allow_picked(FolderPurpose::OfflinePackage, &models.package);
     backend
-        .provide_models(
-            OperationId("p".into()),
-            AnswerLevel::Fast,
-            Some(models.package.clone()),
-        )
+        .provide_models(OperationId("p".into()), level, Some(models.package.clone()))
         .await
         .unwrap();
     (wired, kb_core::canonical_path(&file).unwrap_or(file))
@@ -488,4 +593,185 @@ async fn above_16_gb_the_wired_parser_does_not_wait() {
     };
     assert_eq!(kind, ErrorKind::Parse, "{message}");
     wired.shutdown().await;
+}
+
+/// Id of the test answer model of „Gründlich“.
+const THOROUGH_ID: &str = "test-generator-thorough";
+
+/// The test models with an answer model of „Gründlich“ (the stand-in file of the fast one
+/// under another id) in manifest and offline package.
+fn thorough_models(root: &std::path::Path) -> TestModels {
+    let mut models = test_models_in(root, 768);
+    let source = models.package.join(GENERATOR_ID).join("model.gguf");
+    let target = models.package.join(THOROUGH_ID).join("model.gguf");
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::copy(&source, &target).unwrap();
+    let bytes = std::fs::read(&target).unwrap();
+    let sha: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    models.manifest.push_str(&format!(
+        r#"
+[[models]]
+id = "{THOROUGH_ID}"
+name = "test answer model thorough"
+role = "generator"
+level = "thorough"
+tiers = ["supported", "below_minimum"]
+preference = 1
+license = "FSL-1.1-ALv2"
+source = "test"
+
+[[models.files]]
+path = "model.gguf"
+sha256 = "{sha}"
+size_bytes = {}
+"#,
+        bytes.len()
+    ));
+    models
+}
+
+/// Whether the pause still holds `SETTLE` after the call.
+async fn holds(pause: &IngestPause) -> bool {
+    tokio::time::timeout(SETTLE, pause.wait(&CancellationToken::new()))
+        .await
+        .is_err()
+}
+
+/// Waits until the pause no longer holds, at most `limit`.
+async fn until_free(pause: &IngestPause, limit: Duration) {
+    tokio::time::timeout(limit, pause.wait(&CancellationToken::new()))
+        .await
+        .expect("the pause still holds")
+        .unwrap();
+}
+
+/// ADR 0327 with the real answer model over the stand-in server and an idle time of
+/// 1.5 s: after an answer in „Gründlich“ no parse starts until the model is unloaded,
+/// then it does.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_a_short_idle_time_parsing_goes_on_once_the_thorough_model_is_unloaded() {
+    let Some(server) =
+        fake_server("with_a_short_idle_time_parsing_goes_on_once_the_thorough_model_is_unloaded")
+    else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let models = thorough_models(root.path());
+    let manifest = ModelManifest::from_toml_str(&models.manifest).unwrap();
+    let model_dir = root.path().join("models");
+    let file = model_dir.join(THOROUGH_ID).join("model.gguf");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::copy(models.package.join(THOROUGH_ID).join("model.gguf"), &file).unwrap();
+    let mut generator_config = kb_llm::GeneratorConfig::new(
+        manifest,
+        &model_dir,
+        HardwareTier::Supported,
+        4096,
+        server,
+        2,
+    );
+    let idle = Duration::from_millis(1500);
+    generator_config.idle_timeout = idle;
+    let generator = kb_llm::LlamaGenerator::new(generator_config).unwrap();
+
+    let parses = ParserDouble::open();
+    let pause = IngestPause::new(16 * GIB, 16 * GIB);
+    pause.follow_model(generator.resident_level());
+    let parser = Arc::new(PausingParser::new(parses.clone(), pause.clone()));
+
+    // The call loads the model of „Gründlich“ and ends.
+    use kb_core::Generator as _;
+    generator
+        .count_tokens(AnswerLevel::Thorough, "eins zwei")
+        .await
+        .expect("count tokens through the stand-in");
+    let ended = Instant::now();
+    let parse = spawn_parse(&parser);
+    until_waiting(&pause, 1).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(parses.started(), 0, "no parse while the model is loaded");
+    assert_eq!(generator.loaded_level(), Some(AnswerLevel::Thorough));
+    until_started(&parses, 1).await;
+    assert!(
+        ended.elapsed() >= idle,
+        "the parse started {:?} after the call, before the unload",
+        ended.elapsed()
+    );
+    assert_eq!(generator.loaded_level(), None, "unloaded");
+    parse.await.unwrap().unwrap_err();
+    assert_eq!(pause.waiting(), 0);
+}
+
+/// H1 of the review of ADR 0326: the wired answerer holds the pause during an answer in
+/// „Gründlich“ (here before any model loads: without `llama-server` the answer ends with
+/// an error, its stream is held unread).
+#[tokio::test(flavor = "multi_thread")]
+async fn on_16_gb_the_wired_answerer_holds_the_pause_during_a_thorough_answer() {
+    let root = tempfile::tempdir().unwrap();
+    let models = thorough_models(root.path());
+    let (wired, _) = wired_over(root.path(), 16 * GIB, &models, AnswerLevel::Thorough, None).await;
+    assert!(!holds(&wired.ingest_pause).await, "free before the answer");
+    let kb = wired.backend.knowledge_base();
+    let stream = kb
+        .ask(
+            "Wie oft?",
+            None,
+            AnswerLevel::Thorough,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("the thorough answer starts");
+    assert!(holds(&wired.ingest_pause).await, "held during the answer");
+    drop(stream);
+    until_free(&wired.ingest_pause, Duration::from_secs(5)).await;
+    // Other levels hold nothing back.
+    let stream = kb
+        .ask(
+            "Wie oft?",
+            None,
+            AnswerLevel::Fast,
+            CancellationToken::new(),
+        )
+        .await
+        .expect("the fast answer starts");
+    assert!(!holds(&wired.ingest_pause).await, "Fast holds nothing back");
+    drop(stream);
+    wired.shutdown().await;
+}
+
+/// ADR 0327 over the wiring: once the model of „Gründlich“ is loaded the pause holds
+/// without an answer; the end of the app frees it.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end() {
+    let Some(server) =
+        fake_server("on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end")
+    else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let models = thorough_models(root.path());
+    let (wired, _) = wired_over(
+        root.path(),
+        16 * GIB,
+        &models,
+        AnswerLevel::Thorough,
+        Some(server),
+    )
+    .await;
+    assert!(!holds(&wired.ingest_pause).await, "free before the load");
+    wired
+        .generator
+        .count_tokens(AnswerLevel::Thorough, "eins zwei")
+        .await
+        .expect("count tokens through the stand-in");
+    assert!(
+        holds(&wired.ingest_pause).await,
+        "held while the model is loaded"
+    );
+    let pause = wired.ingest_pause.clone();
+    wired.shutdown().await;
+    until_free(&pause, Duration::from_secs(5)).await;
 }
