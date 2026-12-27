@@ -70,7 +70,8 @@ pub enum DocumentStatus {
 /// `Indexing`, then exactly one terminal state (`Indexed`, `Unchanged`, `Removed` or
 /// `Failed`). Stages may be skipped, terminal states end the file. A running stage may
 /// be reported several times in a row with a growing amount ([`StageProgress`], ADR
-/// 0328); its first report may come without one.
+/// 0328); its first report may come without one. A file that changed while it was read
+/// is read again: its stages then start once more from `Parsing`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -171,7 +172,9 @@ pub enum ProgressUnit {
 ///
 /// `done` is at most `total`; within one stage of one file `done` never decreases and
 /// `total` stays the same. Reports may be throttled, so the last one of a stage need
-/// not reach `total`.
+/// not reach `total`. One exception: a file that changed while it was read is read
+/// again, and its stages start anew, `Parsing` without an amount and then from the
+/// first page again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StageProgress {

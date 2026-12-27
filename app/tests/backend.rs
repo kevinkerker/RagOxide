@@ -869,7 +869,7 @@ fn offline_package_levels_names_the_levels_complete_in_the_folder() {
     std::fs::remove_dir_all(&package).unwrap();
 }
 
-/// O47 (ADR 0328): while a file is in progress, `ingest_progress` returns its last event
+/// O54 (ADR 0328): while a file is in progress, `ingest_progress` returns its last event
 /// (what a view that loads now needs, `list_documents` says only `queued`); a terminal
 /// state and the end of the run take it out.
 #[test]

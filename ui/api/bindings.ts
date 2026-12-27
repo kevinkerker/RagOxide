@@ -739,7 +739,8 @@ message: string, };
  * `Indexing`, then exactly one terminal state (`Indexed`, `Unchanged`, `Removed` or
  * `Failed`). Stages may be skipped, terminal states end the file. A running stage may
  * be reported several times in a row with a growing amount ([`StageProgress`], ADR
- * 0328); its first report may come without one.
+ * 0328); its first report may come without one. A file that changed while it was read
+ * is read again: its stages then start once more from `Parsing`.
  */
 export type FileStatus = { "type": "queued" } | { "type": "parsing", 
 /**
@@ -790,7 +791,9 @@ message: string, };
  *
  * `done` is at most `total`; within one stage of one file `done` never decreases and
  * `total` stays the same. Reports may be throttled, so the last one of a stage need
- * not reach `total`.
+ * not reach `total`. One exception: a file that changed while it was read is read
+ * again, and its stages start anew, `Parsing` without an amount and then from the
+ * first page again.
  */
 export type StageProgress = { 
 /**

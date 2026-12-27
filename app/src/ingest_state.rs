@@ -94,9 +94,14 @@ mod tests {
 
     use super::*;
 
+    /// An absolute path on every platform (`path_key` refuses relative ones).
+    fn file(name: &str) -> PathBuf {
+        std::env::temp_dir().join("Ablage").join(name)
+    }
+
     fn event(name: &str, status: FileStatus) -> IngestEvent {
         IngestEvent {
-            path: PathBuf::from(format!("/Ablage/{name}")),
+            path: file(name),
             status,
             completed: 0,
             total: 2,
@@ -155,7 +160,7 @@ mod tests {
     #[test]
     fn waiting_is_kept_over_later_stages_until_it_ends() {
         let tracker = IngestTracker::new();
-        let path = PathBuf::from("/Ablage/a.pdf");
+        let path = file("a.pdf");
         // Unknown file: nothing to report.
         assert!(
             tracker

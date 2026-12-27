@@ -1074,6 +1074,37 @@ test("L60 a file already in progress when the interface starts shows its stage, 
   await endPausedRun(mock);
 });
 
+test("L60 a file reading when the interface starts shows its page, without any event", async () => {
+  const mock = await fresh();
+  // The backend keeps a file reading; no event comes after the start.
+  spied(mock, {
+    get_ingest_progress: async () => [
+      {
+        op: null,
+        event: {
+          path: "C:\\Ablage\\pruefordnung.pdf",
+          status: { type: "parsing", progress: { done: 7, total: 10, unit: "pages" } },
+          completed: 0,
+          total: 1,
+          size_bytes: 4_800_000,
+        },
+        waiting: null,
+      },
+    ],
+  });
+  resetShell();
+  await startStatus();
+  await ready();
+  await openGroups();
+  await waitFor(() =>
+    expect(rowOf("pruefordnung.pdf").textContent).toContain("Liest Seite 7 von 10"),
+  );
+  expect(within(rowOf("pruefordnung.pdf")).getByRole("progressbar")).toBeTruthy();
+  // The status bar took the run from the list too; its end clears both.
+  mock.emit("ingest_finished", { op: null });
+  await waitFor(() => expect(screen.queryByText(/Liest Seite/)).toBeNull());
+});
+
 test("L61 a file that waits for „Gründlich“ shows as waiting with the reason, in the row and the line", async () => {
   const mock = await fresh({ scenarios: ["ingest-paused"] });
   await ready();

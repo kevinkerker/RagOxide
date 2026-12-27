@@ -788,7 +788,7 @@ async fn on_16_gb_the_wired_thorough_model_holds_the_pause_until_the_end() {
     until_free(&pause, Duration::from_secs(5)).await;
 }
 
-/// O48 (ADR 0328): on 16 GB a file that waits for a thorough answer is reported as
+/// O55 (ADR 0328): on 16 GB a file that waits for a thorough answer is reported as
 /// waiting, in `ingest_progress` and in what `get_ingest_progress` returns, and as going
 /// on once the answer ends.
 #[tokio::test(flavor = "multi_thread")]
@@ -848,7 +848,7 @@ async fn on_16_gb_a_waiting_file_is_reported_as_waiting() {
     wired.shutdown().await;
 }
 
-/// O48: the pausing parser forwards the progress of the parser it wraps and tells which
+/// O55: the pausing parser forwards the progress of the parser it wraps and tells which
 /// file waits.
 #[tokio::test]
 async fn the_pausing_parser_forwards_progress_and_tells_who_waits() {

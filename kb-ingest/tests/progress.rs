@@ -483,3 +483,55 @@ fn h58_embedding_reports_its_chunks() {
         Some(FileStatus::Indexed { chunks, .. }) if *chunks == total
     ));
 }
+
+/// Reports the pages 1 to 4 of 4 and, at its first call, changes the file while it reads
+/// it (F4).
+struct ChangingParser {
+    inner: PagesParser,
+    changed: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl Parser for ChangingParser {
+    async fn parse(&self, source: &SourceFile, cancel: CancellationToken) -> Result<Document> {
+        self.inner.parse(source, cancel).await
+    }
+
+    async fn parse_with_progress(
+        &self,
+        source: &SourceFile,
+        cancel: CancellationToken,
+        progress: StageProgressCallback,
+    ) -> Result<Document> {
+        if !self.changed.swap(true, Ordering::SeqCst) {
+            let mut content = std::fs::read(&source.path).unwrap();
+            content.extend_from_slice(b" more");
+            std::fs::write(&source.path, content).unwrap();
+        }
+        self.inner
+            .parse_with_progress(source, cancel, progress)
+            .await
+    }
+}
+
+/// H57, K74 (exception): a file that changed while it was read is read again, and its
+/// pages start again from `Parsing` without an amount and page 1.
+#[test]
+fn h57_a_file_read_again_counts_its_pages_from_the_start() {
+    let lib = Lib::build(
+        |p| {
+            p.parser = Arc::new(ChangingParser {
+                inner: PagesParser(MockParser::new()),
+                changed: std::sync::atomic::AtomicBool::new(false),
+            })
+        },
+        |i| i,
+    );
+    lib.file("W\\pruefordnung.pdf");
+    lib.set_watched(&["W"]);
+    let run = lib.sync();
+    let pdf = lib.p("W\\pruefordnung.pdf");
+    assert!(indexed(run.status(&pdf)), "{:?}", run.results);
+    let once = [None, Some((1, 4)), Some((2, 4)), Some((3, 4)), Some((4, 4))];
+    assert_eq!(amounts(&run, &pdf, "parsing"), [once, once].concat());
+}
