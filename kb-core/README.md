@@ -289,7 +289,7 @@ Für die übrigen Regeln sind die Gegenproben Stichproben, kein Beleg für jede 
   - `max_answer_tokens` 1024, `rewrite_history_tokens` 1000;
   - `rerank_candidates` 20 (ADR 0078: rund 0,22 s je Kandidat);
   - Zielwerte für Tor 3 auf dem Referenzgerät in der schnellen Stufe: Quellenliste nach höchstens 10 s (ADR 0078), erstes Wort nach höchstens 60 s bei acht Quellen (ADR 0083). Für Ausgewogen und Gründlich gibt es keinen Zielwert;
-  - `min_relevance` 0,1 je Reranker in `models.toml` (bei gte filtert 0,1 wenig, ADR 0197), `min_similarity` 0,3, Matryoshka 768. `min_similarity` 0,3 filtert mit EmbeddingGemma 2 nichts, alle Kosinuswerte im Test lagen über 0,6; Phase 2 bestimmt den Wert am Fragenkatalog.
+  - `min_relevance` in `models.toml` je Reranker: 0,002 für bge-reranker-v2-m3 (ADR 0332), 0,1 für gte (filtert dort wenig, ADR 0197), `min_similarity` 0,3, Matryoshka 768. `min_similarity` 0,3 filtert mit EmbeddingGemma 2 nichts, alle Kosinuswerte im Test lagen über 0,6; Phase 2 bestimmt den Wert am Fragenkatalog.
 
   Die Messung auf dem Referenzgerät legt sie fest.
 - **macOS:** Die Tests der Umfangsregeln (`tests/settings.rs`) laufen nur unter Windows; vor Phase 3 braucht es Gegenstücke mit macOS-Pfaden.

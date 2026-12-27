@@ -252,9 +252,10 @@ name = "bge-reranker-v2-m3 (ONNX, dynamic INT8, own export)"
 role = "reranker"
 tiers = ["supported"]
 preference = 1
-# PROVISIONAL threshold (ADR 0197): I44 and Phase 2 set it per model with the question
-# catalogue. A later value is a change to this file and needs the owner's approval.
-min_relevance = 0.1
+# Threshold set by the owner (ADR 0332): right points of short slides score 0.004 to 0.02,
+# unrelated questions below 0.0001. Phase 2 confirms it with the question catalogue
+# (ADR 0197). A later value is a change to this file and needs the owner's approval.
+min_relevance = 0.002
 license = "Apache-2.0"
 source = "https://huggingface.co/BAAI/bge-reranker-v2-m3"
 # Licence: Apache-2.0 per the model card of BAAI/bge-reranker-v2-m3 (no LICENSE file).
