@@ -8,16 +8,16 @@
 
 | Was | Wert |
 |---|---|
-| DMG | `<PFAD-DMG>`, gebaut aus `main` mit `app/bundle/build-macos.sh` (trägt der Projektleiter nach dem Bau ein) |
-| Commit von `main` | `<COMMIT>` (muss die Behebung von Befund B1 enthalten, Branch `mac-reload-speed`) |
-| SHA-256 des DMG | `<SHA256>` |
-| Offline-Paket | `<PFAD-OFFLINE-PAKET>`: Ordner mit den Modellen nach `models.toml` (`<id>/<datei>`), möglichst mit allen drei Stufen, sonst lädt Punkt 7 aus dem Netz (5,1 GB für „Ausgewogen“, 7,6 GB für „Gründlich“) |
-| Testordner | `<PFAD-TESTORDNER>`: vier Dateien aus `corpus/documents/`: `de-wikipedia-bundestagswahl-2025-rev-271660576.html`, `de-grundgesetz-bundestag-gesetze-77abca2.md`, `en-docling-powerpoint-sample.pptx`, `en-doclaynet-nyse-hni-2003-p48.pdf` |
-| Ordner für Bildschirmfotos | `<PFAD-FOTOS>` (Fotos mit ⇧⌘4 oder ⇧⌘5, Dateiname wie in den Punkten angegeben) |
+| DMG | `~/ragoxide-mess/checkliste/RagOxide_0.1.0_aarch64.dmg`, gebaut aus `main` mit `app/bundle/build-macos.sh` am 2026-12-27; Quarantäne-Kennzeichen vom Projektleiter nachgestellt (siehe „Vor dem Start“, Punkt 1) |
+| Commit von `main` | `d87ce6f` (enthält die Behebung von Befund B1, ADR 0324, und die Pause nach ADR 0326) |
+| SHA-256 des DMG | `ba44ab8be5b6c98904a556ee45eebbd94927ce4fd7fdfc02aa882c089dd421f8` |
+| Offline-Paket | `~/ragoxide-mess/checkliste/offline-paket`: Modelle nach `models.toml` (`<id>/<datei>`) mit Grundausstattung, Parser-Modellen und allen drei Stufen (16 GB, alle 20 Dateien gegen die SHA-256 aus `models.toml` geprüft) |
+| Testordner | `~/ragoxide-mess/checkliste/testordner`: vier Dateien aus `corpus/documents/`: `de-wikipedia-bundestagswahl-2025-rev-271660576.html`, `de-grundgesetz-bundestag-gesetze-77abca2.md`, `en-docling-powerpoint-sample.pptx`, `en-doclaynet-nyse-hni-2003-p48.pdf` |
+| Ordner für Bildschirmfotos | `~/ragoxide-mess/checkliste/fotos` (Fotos mit ⇧⌘4 oder ⇧⌘5, Dateiname wie in den Punkten angegeben) |
 
 Vor dem Start:
 
-1. **Quarantäne:** Gatekeeper greift nur bei einem DMG mit Quarantäne-Kennzeichen. `xattr -l <PFAD-DMG>` muss `com.apple.quarantine` zeigen. Ein lokal gebautes DMG hat keins. Dann lädt man es per Safari, oder der Projektleiter setzt es vor der Übergabe: `xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" <PFAD-DMG>`. O31-mac verlangt eigentlich den Download mit dem Browser aus dem CI-Artefakt. Bei nachgestelltem Kennzeichen vermerkt der Prüfer das.
+1. **Quarantäne:** Gatekeeper greift nur bei einem DMG mit Quarantäne-Kennzeichen. `xattr -l ~/ragoxide-mess/checkliste/RagOxide_0.1.0_aarch64.dmg` muss `com.apple.quarantine` zeigen. Ein lokal gebautes DMG hat keins. Dann lädt man es per Safari, oder der Projektleiter setzt es vor der Übergabe: `xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" ~/ragoxide-mess/checkliste/RagOxide_0.1.0_aarch64.dmg`. O31-mac verlangt eigentlich den Download mit dem Browser aus dem CI-Artefakt. Bei nachgestelltem Kennzeichen vermerkt der Prüfer das.
 2. **Keine andere RagOxide:** Keine andere Sitzung und kein Agent startet in dieser Zeit eine RagOxide (gleiche Kennung, gleicher Datenordner, F-O15). `pgrep -fl 'RagOxide.app/Contents|MacOS/ragoxide'` ist leer, unter `/Applications` liegt keine `RagOxide.app`.
 3. **Frischer Datenordner:** Vorhandene Daten beiseitelegen, damit die Einrichtung erscheint:
    ```zsh
@@ -28,7 +28,7 @@ Vor dem Start:
 
 **Dauer:** 20 bis 30 Minuten ohne Einlesen und Downloads. Dazu kommen das Einlesen des Testordners (einige Minuten) und die 6 Minuten Leerlauf in Punkt 11. Die Punkte 9 und 10 laufen während dieses Leerlaufs. Punkt 13 (echtes Abmelden) beendet alle Programme der Sitzung.
 
-**Befund B1:** Die Suche ist nach dem Entladen langsam (`docs/todo.md`). Die Behebung läuft gerade. Punkt 11 prüft genau das.
+**Befund B1:** Die Suche war im Hintergrund durch App Nap langsam; behoben mit ADR 0324 (gemessen: erste Suche nach dem Entladen 2,1 s, warm 1,5 s). Punkt 11 prüft das von Hand.
 
 **Rückmeldung:** In dieser Datei je Punkt das Feld „Ergebnis“ füllen (`OK` oder `Abweichung: …` mit Wortlaut, Messwert oder Dateiname des Fotos). Datei und Fotoordner an den Projektleiter geben, oder kurz im Chat melden: `Punkt <n>: OK` bzw. `Punkt <n>: Abweichung: …`. Der Prüfer übernimmt das als PASS/FAIL in den Bericht.
 
@@ -36,7 +36,7 @@ Vor dem Start:
 
 ## 1. DMG öffnen und App nach „Programme“ ziehen
 
-- **Tun:** `<PFAD-DMG>` im Finder doppelklicken. Den Inhalt ansehen, Foto `01-dmg-fenster`. `RagOxide` auf den Verweis `Applications` ziehen. Meldungen des Finders notieren.
+- **Tun:** `~/ragoxide-mess/checkliste/RagOxide_0.1.0_aarch64.dmg` im Finder doppelklicken. Den Inhalt ansehen, Foto `01-dmg-fenster`. `RagOxide` auf den Verweis `Applications` ziehen. Meldungen des Finders notieren.
 - **Erwartet:** Das Fenster zeigt `RagOxide.app`, den Verweis `Applications`, `LICENSE.md` und `THIRD-PARTY-NOTICES.txt`. Die App wird kopiert, ohne Admin-Kennwort und ohne Fehlermeldung.
 - **Kriterien:** O21-mac (Hineinziehen im Finder), O38-mac (DMG öffnen, Hineinziehen, Foto), F-O12-mac/O33-mac (Dateien im DMG, nur Sicht)
 - **Ergebnis:**
@@ -57,14 +57,14 @@ Vor dem Start:
 
 ## 4. Grundausstattung aus dem Offline-Paket
 
-- **Tun:** Die Einrichtung durchgehen. Der Rechner-Schritt zeigt die Stufe des Rechners. Im Schritt „Modelle“ auf „Offline-Paket wählen …“ klicken und im Ordnerdialog `<PFAD-OFFLINE-PAKET>` wählen. Foto `05-offline-paket` während der Kopie, Foto `06-nach-grundausstattung` am Ende.
+- **Tun:** Die Einrichtung durchgehen. Der Rechner-Schritt zeigt die Stufe des Rechners. Im Schritt „Modelle“ auf „Offline-Paket wählen …“ klicken und im Ordnerdialog `~/ragoxide-mess/checkliste/offline-paket` wählen. Foto `05-offline-paket` während der Kopie, Foto `06-nach-grundausstattung` am Ende.
 - **Erwartet:** Ein nativer Ordnerdialog von macOS öffnet sich. Die Kopie zeigt Fortschritt und endet ohne „Übernahme unterbrochen“. Die Grundausstattung (Stufe „Schnell“) steht als vorhanden da, bei vollem Paket auch „Ausgewogen“ und „Gründlich“. Die Einrichtung ist abgeschlossen, Fragen sind freigegeben.
 - **Kriterien:** O38-mac (ab „Grundausstattung übernehmen“, Offline-Paket über die Einrichtung, Grundausstattung vollständig)
 - **Ergebnis:**
 
 ## 5. Ordner hinzufügen und einlesen
 
-- **Tun:** „Bibliothek“ öffnen und einen Ordner hinzufügen: `<PFAD-TESTORDNER>` im Ordnerdialog wählen. Warten, bis die Statusleiste „Bibliothek aktuell · 4 Dokumente“ zeigt. Foto `07-bibliothek`. Ein Dokument in der Bibliothek öffnen und durch die Liste scrollen (Touchpad).
+- **Tun:** „Bibliothek“ öffnen und einen Ordner hinzufügen: `~/ragoxide-mess/checkliste/testordner` im Ordnerdialog wählen. Warten, bis die Statusleiste „Bibliothek aktuell · 4 Dokumente“ zeigt. Foto `07-bibliothek`. Ein Dokument in der Bibliothek öffnen und durch die Liste scrollen (Touchpad).
 - **Erwartet:** Ein nativer Ordnerdialog. Fortschritt „Liest ein: n von 4 Dateien“, danach 4 Dokumente ohne Fehler. Die Liste lässt sich bedienen, die Darstellung ist sauber (keine abgeschnittenen Texte, Scrollen ohne Springen).
 - **Kriterien:** L41-mac (Sichtung mit nativem Ordnerdialog), O38-mac (Bibliothek bedienbar, [Stufe 2] einlesen)
 - **Ergebnis:**
