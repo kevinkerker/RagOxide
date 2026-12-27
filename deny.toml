@@ -8,6 +8,9 @@
 
 [graph]
 all-features = true
+# Only the platforms RagOxide is built and shipped for. Crates that enter the tree
+# only on other platforms (e.g. zbus on Linux) are not checked (ADR 0330).
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"]
 
 [advisories]
 version = 2

@@ -168,4 +168,4 @@ Quellen sind `icons/source/icon.svg` und `icons/source/icon-small.svg` (vereinfa
 
 ## Offen
 
-Wartet auf das ADR zur macOS-Paketierung (Koordinator, 2026-12-22): Installer bzw. DMG, mitgelieferte Laufzeiten, Lage der Programme im Paket, Signatur, Release-Workflow, Lizenzhinweise, Smoke-Test. Zurückgestellt bis zur Phase Windows (ADR 0300): Job-Objekt der App (F-O10), MSI und Visual-C++-Laufzeit, feste WebView2-Laufzeit. Einzelheiten in `BERICHT.md`.
+DMG, mitgelieferte Laufzeiten, ad-hoc-Signatur, Release-Workflow, Lizenzhinweise und Smoke-Test für macOS gibt es (ADR 0302, Abschnitte oben). Der Release-Workflow ist noch nie gelaufen; ein CI-Artefakt des DMG gibt es deshalb nicht. Zurückgestellt bis zur Phase Windows (ADR 0300): Job-Objekt der App (F-O10), MSI und Visual-C++-Laufzeit, feste WebView2-Laufzeit. Einzelheiten in `BERICHT.md`.
