@@ -262,3 +262,65 @@ DMG ausgehängt (`hdiutil detach` des eigenen Einhängepunkts `/tmp/b18o/mnt`), 
 ### Aufgeräumt zweiter Durchgang
 
 DMG ausgehängt (`hdiutil detach` von `/tmp/b18o2/mnt`, „disk7 ejected“), `/Volumes/RagOxide 0.1.0` des Inhabers eingehängt gelassen. `/tmp/b18o2` gelöscht. Kein eigener Prozess von `ragoxide`, `ragoxide-mcp`, Worker, Wächter oder `llama-server` läuft. Testläufe schrieben nach `target/debug` des Haupt-Checkouts (ignoriert). Im Worktree ist nur dieser Bericht geändert.
+
+## Dritter Durchgang (2026-12-27)
+
+- Anlass: Entscheidung des Inhabers zu O03, ADR 0330 (auf `main` 81546b2): `cargo deny` prüft nur noch `x86_64-pc-windows-msvc` und `aarch64-apple-darwin`.
+- Gegenstand: Branch `deny-targets`, Commit cf493be (Eltern 81546b2, enthält `main` c686ded), Worktree `RagOxide-wt/deny`, dort direkt gelesen und geprüft, nicht in diesen Branch gemergt. Der Commit ändert `deny.toml` (drei Zeilen: Kommentar und `targets` unter `[graph]`), `docs/abnahme-app.md` (O03, F-O9-mac), `app/README.md` (Abschnitt „Offen“) und `app/BERICHT.md` (Kopfzeile der Dateiliste). `Cargo.lock`, Code und Bau sind unverändert, das DMG `bfb35f83…65f8` des zweiten Durchgangs bleibt der Gegenstand der übrigen Kriterien.
+- Vergleich „vorher“: dieser Worktree, `deny.toml` und `Cargo.lock` gleich `origin/main`. Keine RagOxide gestartet, kein DMG eingehängt.
+
+### Gesamturteil dritter Durchgang
+
+**PASS, sobald cf493be auf `main` ist.** O03 ist mit dem Stand von `deny-targets` PASS, die Beschränkung nimmt nichts Ausgeliefertes aus der Prüfung, die neuen Texte erledigen H2, H3 und H9. Damit bleibt kein FAIL. Auf `main` selbst ist O03 bis zum Merge weiter FAIL (Deny-Job rot in 52112962810 auf 3785dd2 und 52110561822 auf c686ded). Die MANUELL-Punkte bleiben an die Checkliste gebunden, O46-mac bleibt offen (Checkliste, Release-Workflow, NICHT TESTBAR für den Lauf des Release-Workflows wie im ersten Durchgang).
+
+| Bereich | Urteil |
+|---|---|
+| O03 | **PASS** mit cf493be (auf `main` bis zum Merge FAIL) |
+| Dateiliste (O23-mac) und übrige `-mac`-Kriterien | wie im zweiten Durchgang, durch cf493be nicht berührt |
+| H2, H3, H9 | erledigt mit cf493be |
+
+### 1. `cargo deny check` vorher und nachher (selbst ausgeführt)
+
+| Stand | Ergebnis |
+|---|---|
+| vorher (`origin/main`, dieser Worktree) | Exit 1: `error[vulnerability]` RUSTSEC-2026-0724 (`zbus` 5.19.0), `advisories FAILED, bans ok, licenses ok, sources ok` |
+| nachher (cf493be, Worktree `deny`) | Exit 0: `advisories ok, bans ok, licenses ok, sources ok`, nur die bekannten Warnungen zu doppelten Versionen (47 Crates) |
+
+Die Ausgaben des Entwicklers (`deny-before.txt`, `deny-after.txt` im Scratchpad) stimmen in den Ergebniszeilen damit überein. CI-Lauf 52112970564 auf `deny-targets` cf493be: alle vier Jobs grün, auch „fmt, clippy, test, deny“ und „macOS rust and ui“. `cargo-deny` 0.22.3.
+
+### 2. Nimmt die Beschränkung etwas Ausgeliefertes aus der Prüfung?
+
+**Nein.** Verfahren:
+
+- `cargo deny list -f json -l crate` vorher und nachher: 952 bzw. 765 Crates (nach Name und Version), nachher kommt keines dazu, 187 fallen weg (dazu die eigenen Crates, die nur wegen des Worktree-Pfads verschieden zählen).
+- Gegenprobe mit Cargo selbst: `cargo tree --workspace --all-features -e normal,build,dev --target x86_64-pc-windows-msvc --target aarch64-apple-darwin -i <crate>` für jedes Stichproben-Crate der weggefallenen (u. a. `zbus`, `kqueue`, `const-random`, `link-section`, `objc2-core-image`, `cesu8`, `thread_local`): jeweils „nothing to print“, Cargo nimmt sie für die beiden Ziele also gar nicht in den Bau.
+- Umgekehrt: Jedes Crate, das `cargo tree` für die beiden Ziele mit normalen und Build-Abhängigkeiten nennt, steht auch nachher in der Liste von `cargo deny`. `cargo deny` prüft dort sogar mehr (`winreg`, `vswhom`, `vswhom-sys`, `objc2-core-graphics` als Build-Abhängigkeiten des Windows-Wirts bzw. über Features).
+
+Die 187 weggefallenen Crates gehören nur zu anderen Plattformen oder zu Bauhilfen für diese: Linux (GTK, `webkit2gtk`, `soup3`, `zbus`, `dbus`, X11, Wayland, `inotify`, `io-uring`, `openssl-probe`, `webpki-root-certs`), Android (`jni`, `ndk`), iOS (`objc2-ui-kit` und Verwandte), WASM (`wasm-bindgen`, `js-sys`, `web-sys`, `wasi`), Redox, Haiku, Hermit, UEFI (`r-efi`), BSD (`kqueue`, unter macOS nur mit dem nicht gesetzten Feature `macos_kqueue` von `notify`), Windows auf i686, ARM oder GNU (`windows_*_gnu`, `windows_aarch64_*`, `windows-sys` 0.45 über `jni`), `loom` nur mit `--cfg loom`, und Proc-Macro-/Build-Hilfen nur dieser Zweige (`glib-macros`, `system-deps`, `toml` 0.8, `syn` 1). Grenzfall `windows-sys` 0.52.0: Es kam vorher über `ring` nur für Windows auf ARM in den Baum; für Windows x64 hängt es nur an `memory-stats`, einer Dev-Abhängigkeit von `kb-hub`, und Dev-Abhängigkeiten nennt `cargo deny list` schon vorher nicht (`rmcp`, `jsonschema`, `memory-stats`, `rcgen` fehlen vorher und nachher). Dev-Abhängigkeiten werden nicht ausgeliefert, die Änderung berührt das nicht.
+
+Die Workflows nennen keine eigenen Zieltripel: Die CI und `release-macos.yml` bauen nativ auf `windows-latest` (x64) und `macos-latest` (arm64), das DMG ist arm64 (zweiter Durchgang). Damit decken die beiden Einträge genau die ausgelieferten Plattformen. Kommt eine Plattform dazu, muss sie nach ADR 0330 in `targets` ergänzt werden.
+
+### 3. Neue Texte gegen die Hinweise
+
+| Hinweis | Urteil | Beleg |
+|---|---|---|
+| H2 (`app/README.md`, „Offen“) | erledigt | Neu: DMG, mitgelieferte Laufzeiten, ad-hoc-Signatur, Release-Workflow, Lizenzhinweise und Smoke-Test für macOS gibt es (ADR 0302); der Release-Workflow lief nie, deshalb kein CI-Artefakt des DMG; Windows-Teile zurückgestellt (ADR 0300). Das stimmt mit dem Stand überein (`gh run list --workflow release-macos.yml` leer im ersten Durchgang). |
+| H3 (F-O9-mac) | erledigt | Neu: „kommt in Tauri als `RunEvent::Exit` ohne vorheriges `RunEvent::ExitRequested` an, siehe `app/README.md`, „Beenden““. Der Abschnitt „Beenden (F-O9, F-O9-mac)“ (`app/README.md:108`) sagt in Z. 115 dasselbe; für das letzte Fenster bleibt `ExitRequested { code: None }`, dann `Exit` (Z. 114), was der neue Text nicht bestreitet, weil er nur die Aufforderung von macOS beschreibt. |
+| H9 (Kopfzeile der Dateiliste) | erledigt | `app/BERICHT.md:405` nennt jetzt „App-Icon nach ADR 0329“. Tabelle unverändert, O23-mac bleibt PASS. |
+| O03 (Wortlaut) | stimmig | „ohne Änderung an `deny.toml` außer der Liste `targets` unter `[graph]` nach ADR 0330“. Der Verweis `:25-41` trifft nach der Änderung genau die Liste `allow` (Z. 25 `allow = [` bis Z. 41 `]`). Der Diff von `deny.toml` enthält nur Kommentar und `targets`. |
+
+### 4. Gleiche Formulierung in anderen Abnahmen
+
+- **J03** in `docs/abnahme-kb-mcp.md:63` hat dieselbe Bedingung („Die Lizenzen stehen in `allow` von `deny.toml`, ohne dass `deny.toml` geändert wird“) und verweist auf `deny.toml:12-38`, das nach der Änderung nicht mehr auf `allow` zeigt (jetzt Z. 25-41). Mit cf493be ist J03 dem Wortlaut nach verletzt, solange J03 nicht wie O03 nachgezogen wird.
+- Dieselbe Formulierung („ohne dass `deny.toml` geändert wird“) steht außerdem in `docs/abnahme-kb-cli-eval.md:76`, `-kb-hub.md:62`, `-kb-index.md:46`, `-kb-ingest.md:74`, `-kb-llm.md:58`, `-kb-models.md:52`, `-kb-parse.md:53` und `-kb-rag.md:84`. In `docs/abnahme-ui-viewer.md:68, 246` heißt es „`deny.toml` bleibt unverändert“, dort aber begründet mit Daten statt Crates, also nicht betroffen.
+- Vorschlag: J03 und die genannten Kriterien mit demselben Zusatz wie O03 versehen, oder ADR 0330 als allgemeine Ausnahme für alle Abnahmen festhalten. Entscheidung beim Inhaber bzw. Projektmanager; kein Blocker für B18.
+
+### Hinweise dritter Durchgang
+
+- **H1** gilt weiter (Dateiliste je Bau).
+- **H8** gilt weiter: Auf `main` ist der Deny-Job bis zum Merge von cf493be rot, die macOS-Jobs waren zuletzt zweimal rot (siehe zweiter Durchgang). Vor dem Release-Tag braucht es einen grünen Lauf auf dem Release-Commit; 52112970564 auf cf493be ist ein solcher Lauf für den Stand von `deny-targets`.
+- **H10 (neu):** J03 und acht weitere Abnahmen mit „ohne dass `deny.toml` geändert wird“ (Abschnitt 4).
+
+### Aufgeräumt dritter Durchgang
+
+Nur gelesen und `cargo deny`/`cargo tree` ausgeführt, kein Bau, kein DMG, keine App. Zwischenergebnisse unter `/tmp/b18o3` gelöscht. Im Worktree `deny` nichts geändert. In diesem Worktree ist nur dieser Bericht geändert.
