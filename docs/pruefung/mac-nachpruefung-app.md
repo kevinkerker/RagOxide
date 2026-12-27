@@ -188,3 +188,77 @@ Weicht ein Punkt ab, wird das betreffende Kriterium FAIL mit dem Wortlaut der Ch
 ## Aufgeräumt
 
 DMG ausgehängt (`hdiutil detach` des eigenen Einhängepunkts `/tmp/b18o/mnt`), `/Volumes/RagOxide 0.1.0` des Inhabers nicht angefasst. Kein eigener Prozess läuft mehr (`pgrep` auf `ragoxide`, `ragoxide-mcp`, `kb-parse-worker`, `kb-llm-watchdog`, `llama-server` ohne eigene Treffer; am Ende lief nur `/Applications/RagOxide.app` des Inhabers für die Checkliste, die Cargo-Prozesse gehören dem Worktree `pause2`). `/tmp/b18o` gelöscht. Die Testläufe haben Artefakte nach `target/debug` des Haupt-Checkouts geschrieben (gleicher Commit, ignoriert). Im Worktree liegt nur dieser Bericht.
+
+## Zweiter Durchgang (2026-12-27)
+
+- Stand: Branch `mac-nachpruefung-app` mit `origin/main` c686ded zusammengeführt (fb98419). Seit dem ersten Durchgang auf `main`: ADR 0327 (Pause bis zum Entladen), ADR 0328 (Fortschritt beim Einlesen, kb-core Fassung 15, neuer Befehl `get_ingest_progress`), ADR 0329 (App-Icon), Dateiliste in `app/BERICHT.md` übernommen (c686ded). `Cargo.lock` und `deny.toml` unverändert.
+- Gegenstand: `target/macos-bundle/RagOxide_0.1.0_aarch64.dmg` im Haupt-Checkout, gebaut aus `main` acd44bf (Commit 13:43, Bau 13:44). SHA-256 `bfb35f839f826b186be1f24cbc07cfd25378658d809e17e2892a78b0c0dd65f8`, gleich `SHA256SUMS`, 115.617.197 Byte, `ULFO` (UDIF, LZFSE). Eingehängt mit `hdiutil attach -readonly -nobrowse` unter `/tmp/b18o2/mnt`, danach ausgehängt.
+- Umgebung wie im ersten Durchgang, `TMPDIR=/tmp/b18o2`, `CARGO_TARGET_DIR` = `target/` des Haupt-Checkouts. Keine RagOxide gestartet, nichts in `/Applications` oder im Datenordner angefasst, `/Volumes/RagOxide 0.1.0` des Inhabers nicht ausgehängt. Den Datenordner gibt es inzwischen (angelegt 09:36 durch die Checkliste des Inhabers, vor diesem Durchgang).
+
+### Gesamturteil zweiter Durchgang
+
+**O23-mac jetzt PASS. Alle `-mac`-Kriterien ohne Regression, Urteile wie im ersten Durchgang. Neu FAIL: O03 (`cargo deny check`, advisories), Ursache von außen (RUSTSEC-2026-0724 vom 2026-12-26 in `zbus` 5.19.0), nicht durch die Änderungen.** `zbus` hängt nur für Linux an `tauri-plugin-opener` und `tauri-plugin-single-instance` und ist nicht im DMG. Am Mac-Bundle ändert das nichts, aber das Kriterium verlangt `cargo deny check` grün, und der Job „fmt, clippy, test, deny“ der CI wird damit rot. Gesamturteil deshalb **FAIL, nur wegen O03**. Die MANUELL-Punkte bleiben an die Checkliste gebunden (Tabelle „Erst mit dem Ergebnis der Checkliste zu entscheiden“ oben unverändert).
+
+| Bereich | Urteil |
+|---|---|
+| Dateiliste (O23-mac) | **PASS** (vorher FAIL) |
+| Bundle, DMG, Signatur, Architektur, Abhängigkeiten (F-O7-mac, F-O11-mac, O21/22/25/29/30-mac) | PASS, keine Regression |
+| Lizenzen (F-O12-mac, O33-mac) | PASS, keine Regression |
+| Übrige `-mac`-Kriterien (Lebenszyklus, Messungen, Smoke-Test, Release-Workflow) | wie im ersten Durchgang |
+| O03 | **FAIL** (neu, von außen) |
+| Übrige plattformneutrale Kriterien | PASS |
+
+### Prüfbefehle zweiter Durchgang
+
+| Befehl | Ergebnis |
+|---|---|
+| `HOME=/tmp/b18o2/home RAGOXIDE_TEST_APP_BUNDLE=/tmp/b18o2/mnt/RagOxide.app RAGOXIDE_TEST_APP_FILES=<Haupt-Checkout>/target/macos-bundle/app-files.sha256 cargo test --locked -p ragoxide-app --test bundle` | 6 bestanden, 0 fehlgeschlagen, auch `the_file_list_in_the_report_names_every_program_and_matches_the_build` und `the_programs_of_a_built_app_run_from_the_bundle`. `/tmp/b18o2/home` blieb leer. |
+| `cargo test --locked -p ragoxide-app --no-fail-fast` mit Fake-Server und Worker | 80 bestanden, 0 fehlgeschlagen (lib 18, `ingest_pause` 23, sonst wie im ersten Durchgang) |
+| dasselbe mit `--features mock-backend` | 122 bestanden, 0 fehlgeschlagen (`backend` 26) |
+| `cargo fmt --all --check`; `cargo clippy --locked -p ragoxide-app --all-targets -- -D warnings`, auch mit `mock-backend`; `RUSTDOCFLAGS="-D warnings" cargo doc --locked -p ragoxide-app --no-deps` | je Exit 0 |
+| `cargo deny check` | **advisories FAILED**, bans ok, licenses ok, sources ok |
+| `gh run list --branch main` | 52101279196 (bf8c1fb, App-Icon) und 52089649754 (e619551) rot nur im Job „macOS rust and ui“: e2e WebKit `library.spec.ts:34` (Zeitüberschreitung `locator.click`) bzw. `kb-models/tests/reranker.rs:356` `the_cancel_check_between_runs_works_on_its_own`. Der Deny-Job war dort noch grün. 52110309235 (acd44bf) und 52110561822 (c686ded) liefen beim Abschluss noch. |
+
+### Eigene Proben am neuen DMG
+
+**Dateien der `.app` (O23-mac):** 10 Dateien, 307.881.374 Byte (`du -sk` 300.680 KiB). Eigene Liste aus dem DMG = `target/macos-bundle/app-files.sha256` = Tabelle in `app/BERICHT.md` (alle zehn Zeilen, Größe und SHA-256). Gegenüber dem DMG des ersten Durchgangs geändert: `CodeResources` (`702db430…`), `kb-parse-worker` (44.725.344 Byte, `9cb8b05f…`, kb-core Fassung 15), `ragoxide` (239.828.384 Byte, `e1f158eb…`), `icon.icns` (448.435 Byte, `ba895053…`). Unverändert: `Info.plist`, `kb-llm-watchdog`, `ragoxide-mcp`, `llama-server` (`37f89f9a…`), dessen `LICENSE`, Hinweisdatei (`6a2e5dd4…`). Kein `.dSYM`, kein Fake-Server, keine Modelle oder Testdaten.
+
+**Icon (Frage des Auftrags):** Die Änderung von 16.064 auf 448.435 Byte ist gewollt. Sie kommt aus ADR 0329 (App-Icon „Lupe aus blauem Glas über einem Blatt“, Inhaber 2026-12-27, Merge bf8c1fb, Prüfbericht `docs/pruefung/app-icon.md` PASS). `Contents/Resources/icon.icns` ist bytegleich mit `app/icons/icon.icns` im Repo (`cmp`). Inhalt nach `iconutil -c iconset`: 16@2x, 32@2x, 128, 128@2x, 256, 256@2x, 512, 512@2x, keine 1x-Einträge für 16 und 32 (wie ADR 0329 begründet). Bild 128 px angesehen: neue Zeichnung, nicht der graue Platzhalter. Die Größe kommt von den PNG-Einträgen bis 1024 px statt einer einfarbigen Fläche. Die Quellen sind eigene SVG-Zeichnungen ohne Schrift oder fremde Grafik, die Hinweisdatei braucht keinen Eintrag.
+
+**Signatur (O30-mac):** `codesign --verify --deep --strict --verbose=2` „valid on disk“, „satisfies its Designated Requirement“. `ragoxide`, Worker, Wächter, `ragoxide-mcp`: `Signature=adhoc`, `flags=0x10002(adhoc,runtime)`, `TeamIdentifier=not set`. `llama-server`: `0x20002(adhoc,linker-signed)`. `spctl -a -vv`: `rejected` (erwartet).
+
+**Architektur, Mindestversion, Abhängigkeiten (O21-mac, O25-mac):** `lipo -archs` `arm64` für alle fünf Programme, `minos 14.0` für alle fünf, kein `LC_RPATH`. `otool -L` nur `/System/Library/…` und `/usr/lib/…`, Anzahl wie vorher (`ragoxide` 19, Worker 7, `llama-server` 8, Wächter und `ragoxide-mcp` je 2).
+
+**Info.plist (O29-mac):** 0.1.0 / 0.1.0, `LSMinimumSystemVersion` 14.0, `dev.kerker.ragoxide`, `CFBundleIconFile` `icon.icns`. Bytegleich mit dem ersten Durchgang.
+
+**Kein Mock (O02):** Die vier Merkmalsätze aus den Mocks je 0 Treffer in `ragoxide` und `ragoxide-mcp`, `nm ragoxide | grep -ci docling` 0. `get_ingest_progress` steht in `ragoxide` (1 Treffer), der Bau enthält also ADR 0328.
+
+**Hinweisdatei und Lizenzen (F-O12-mac, O33-mac):** DMG-Datei, `Contents/Resources/` und Datei des Baus bytegleich (`6a2e5dd4…`, unverändert seit dem ersten Durchgang). `Cargo.lock` unverändert, also keine neuen Crates, der Abgleich des ersten Durchgangs gilt weiter. `LICENSE.md` im DMG gleich dem Repo.
+
+**Größe (O22-mac):** DMG 115.617.197 Byte (115,6 MB), unter 150 MB. Zuwachs gegenüber dem ersten Durchgang 397.383 Byte, davon 432.371 Byte Icon (unkomprimiert), `ragoxide` +67.584, Worker +16.688.
+
+**Schnittstelle:** 32 Befehle in `app/src/commands.rs` (Makro `commands!`), wie O54 und `app/README.md` angeben, `get_ingest_progress` in `ui/api/bindings.ts`, `bindings_are_up_to_date` grün. Die `-mac`-Kriterien nennen keine Befehlszahl.
+
+### Kriterien zweiter Durchgang
+
+| Kriterium | Urteil | Beleg |
+|---|---|---|
+| O23-mac | **PASS** | Siehe oben: Liste im BERICHT = Bau = DMG, Test mit `RAGOXIDE_TEST_APP_FILES` grün. Die Kopfzeile nennt `main` acd44bf, DMG `bfb35f83…65f8`, 115.617.197 Byte, passend zum DMG. |
+| F-O7-mac, F-O12-mac, O21-mac, O22-mac, O25-mac, O29-mac, O30-mac, O33-mac | PASS, keine Regression | Proben oben am neuen DMG wiederholt. |
+| F-O9/10/11/13-mac, F-O5/6-mac, O11/12/15/16/17/18/19/20/26/27/28/31/35/38/41/43/46/48/53-mac | wie im ersten Durchgang | Die Änderungen betreffen Einlesen, Pause und Icon. Lebenszyklus, Menü, Einzelinstanz, Workflow und README zu Paketierung sind unberührt (`git diff d9dc21d acd44bf -- app/` ohne `lib.rs` außer 4 Zeilen Verdrahtung, ohne `tauri.conf.json`, Skripte und Workflows). Tests dazu im eigenen Lauf grün. O20-mac: Größen des neuen Baus oben, Zeiten aus B17 an einem älteren Bau. O46-mac weiter offen (Checkliste, Release-Workflow), O23-mac ist als Teil davon erledigt. |
+| O03 | **FAIL** (neu, von außen) | Reproduktion: `cargo deny check advisories` → `error[vulnerability]` RUSTSEC-2026-0724 (`zbus` 5.19.0, `Cargo.lock:954`, Datum der Meldung 2026-12-26, behoben erst ab 6.9.0). `tauri-plugin-opener` 2.7.3 und `tauri-plugin-single-instance` 2.5.5 verlangen `zbus ^5.9`, ein Update geht also nicht. `cargo tree -e normal --target aarch64-apple-darwin -i zbus`: nichts, `zbus` kommt nur unter Linux in den Baum, RagOxide liefert für Linux nichts aus. `deny.toml` hat in `[graph]` keine `targets`, deshalb zählt Linux mit. Lösung verlangt eine Änderung an `deny.toml` (Ausnahme mit Begründung oder `targets` auf Windows und macOS), O03 sagt „ohne Änderung an `deny.toml`“ (dort für die Lizenzen). Entscheidung des Inhabers, am besten mit ADR. |
+| O02, O05, O36, O42, O45, O47, O51, O52, ADR 0324/0326 | PASS, keine Regression | Eigene Läufe oben; `grep '\bunsafe\b' app/src` leer, auch in `ingest_state.rs`. |
+| ADR 0327 | jetzt umgesetzt | Auf `main` seit 56e7d28 (Prüfung `ingest-pause-entladen.md` PASS), im DMG enthalten, `tests/ingest_pause.rs` 23 grün. H4 des ersten Durchgangs ist damit erledigt. |
+
+### Hinweise zweiter Durchgang
+
+- **H2 weiter offen:** `app/README.md` Abschnitt „Offen“ (jetzt Z. 169-171) sagt weiter „Wartet auf das ADR zur macOS-Paketierung …“.
+- **H3 weiter offen:** `docs/abnahme-app.md:53` (F-O9-mac) sagt weiter „kommt sie in Tauri als `RunEvent::ExitRequested` an“.
+- **H4 erledigt** (ADR 0327 im Bau).
+- **H8 aktualisiert:** Auf `main` ist seit dem ersten Durchgang kein Lauf vollständig grün: zwei rote macOS-Jobs (e2e WebKit `library.spec.ts:34` Zeitüberschreitung, `reranker.rs:356` Abbruchprüfung), zwei Läufe offen. Mit O03 wird zusätzlich der Deny-Job rot. Vor dem Release-Tag braucht es einen grünen Lauf auf dem Release-Commit.
+- **H9 (neu, `app/BERICHT.md` Z. 405):** Die Kopfzeile der Dateiliste nennt App Nap, ADR 0326/0327 und 0328, aber nicht ADR 0329, obwohl sich `icon.icns` deshalb geändert hat. Ohne Folge für O23-mac.
+- **H1 gilt weiter:** Mit jedem neuen Bau muss die Liste erneut übernommen werden. Das Release-DMG muss genau dieses sein (`bfb35f83…`) oder die Liste wird erneut nachgezogen.
+
+### Aufgeräumt zweiter Durchgang
+
+DMG ausgehängt (`hdiutil detach` von `/tmp/b18o2/mnt`, „disk7 ejected“), `/Volumes/RagOxide 0.1.0` des Inhabers eingehängt gelassen. `/tmp/b18o2` gelöscht. Kein eigener Prozess von `ragoxide`, `ragoxide-mcp`, Worker, Wächter oder `llama-server` läuft. Testläufe schrieben nach `target/debug` des Haupt-Checkouts (ignoriert). Im Worktree ist nur dieser Bericht geändert.
