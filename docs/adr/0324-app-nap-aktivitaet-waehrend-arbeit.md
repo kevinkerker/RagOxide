@@ -16,7 +16,7 @@ Befund B1 aus der B17-Messung (`docs/pruefung/messung-b17-m6.md`): Nach dem erst
 
 ## Entscheidung
 
-Option 2 (Vorschlag; umgesetzt, bis der Inhaber entscheidet).
+Option 2 (Inhaber, 2026-12-26).
 
 Abweichung im Mittel: Statt `beginActivityWithOptions:reason:` und `endActivity:` läuft ein eigener Thread in `performActivityWithOptions:reason:usingBlock:`, bis der Zähler auf 0 fällt. `endActivity:` ist in `objc2-foundation` als `unsafe` markiert, und `unsafe` ist im Workspace außer in `kb-mcp/src/pipe_security.rs` verboten (ADR 0207). Die Wirkung ist dieselbe: Die Aktivität beginnt mit der ersten Arbeit und endet kurz nach der letzten.
 

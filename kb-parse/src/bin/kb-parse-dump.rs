@@ -130,10 +130,14 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// Builds the model directory of the contract (`<dir>/<id>/<path>`) from a flat copy of
-/// the docling.rs release: one directory junction per parser entry, pointing at the copy.
+/// the docling.rs release: one link per parser entry, pointing at the copy (a directory
+/// junction under Windows, a symbolic link elsewhere, as the tests do).
 fn link_release(manifest: &ModelManifest, release: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
     let release = system_path(release)?;
+    #[cfg(not(windows))]
+    let release = std::path::absolute(release).map_err(|e| e.to_string())?;
     for role in [
         ModelRole::Layout,
         ModelRole::TableStructure,
@@ -147,6 +151,10 @@ fn link_release(manifest: &ModelManifest, release: &Path, dir: &Path) -> Result<
         if link.exists() {
             continue;
         }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(&release, &link)
+            .map_err(|e| format!("symlink {}: {e}", link.display()))?;
+        #[cfg(windows)]
         let status = std::process::Command::new("cmd")
             .arg("/C")
             .arg("mklink")
@@ -156,6 +164,7 @@ fn link_release(manifest: &ModelManifest, release: &Path, dir: &Path) -> Result<
             .stdout(std::process::Stdio::null())
             .status()
             .map_err(|e| e.to_string())?;
+        #[cfg(windows)]
         if !status.success() {
             return Err(format!("mklink /J {} failed", link.display()));
         }
@@ -163,6 +172,7 @@ fn link_release(manifest: &ModelManifest, release: &Path, dir: &Path) -> Result<
     Ok(())
 }
 
+#[cfg(windows)]
 /// `path` in the form `cmd` takes in any spelling: absolute, `\` as separator, no trailing
 /// separator. `cmd` reads an unquoted `/name` (a path without spaces is not quoted) as a
 /// switch.
@@ -178,14 +188,18 @@ fn system_path(path: &Path) -> Result<PathBuf, String> {
     }))
 }
 
-/// Removes the junctions (not their targets) and the folder.
+/// Removes the links (not their targets) and the folder.
 fn remove_links(dir: &Path) -> std::io::Result<()> {
     if !dir.exists() {
         return Ok(());
     }
     for entry in std::fs::read_dir(dir)? {
-        // A junction is removed like an empty directory; its target stays.
+        // A junction is removed like an empty directory, a symbolic link like a file; the
+        // target stays.
+        #[cfg(windows)]
         std::fs::remove_dir(entry?.path())?;
+        #[cfg(not(windows))]
+        std::fs::remove_file(entry?.path())?;
     }
     std::fs::remove_dir(dir)
 }

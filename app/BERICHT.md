@@ -10,7 +10,7 @@ Stufe: Zuerst Stufe 1 (Commit f1d0edd): Einlesen (H) war schon auf `main` und de
 
 ## Nacharbeit B1: App Nap und Speicher nach dem Entladen (2026-12-26)
 
-Branch `mac-reload-speed` auf `main` 1203b81. Auftrag: Befund B1 der B17-Messung (`docs/pruefung/messung-b17-m6.md`): nach dem ersten Entladen jede Suche rund zehnmal so langsam, Speicher nach dem Entladen höher als vor dem ersten Laden. ADR 0324 (vorgeschlagen).
+Branch `mac-reload-speed` auf `main` 1203b81. Auftrag: Befund B1 der B17-Messung (`docs/pruefung/messung-b17-m6.md`): nach dem ersten Entladen jede Suche rund zehnmal so langsam, Speicher nach dem Entladen höher als vor dem ersten Laden. ADR 0324 (angenommen 2026-12-26).
 
 ### Ursache
 
@@ -1282,3 +1282,11 @@ Vergleich mit `main` (Lauf 51026124473): 18:34 min Wandzeit (Check-Job 18:34, UI
 ## Teile für das Referenzgerät und Phase 2
 
 O08 (Zeit), O15 (zwei Prozesse), O16 bis O18 mit echten Prozessen, O19, O20, O48, O38, O39 und alle [Referenzgerät]-Teile der Abnahme; O09 mit eingelesenen Dokumenten, O12-Test, O39.
+
+## Messung B17 auf dem M6 (2026-12-26)
+
+Protokoll: `docs/pruefung/messung-b17-m6.md` (mit Nacharbeit nach dem Merge von `models-1` und MCP und Nacharbeit 2 nach dem Fix gegen App Nap; Suche und Frage über `ragoxide-mcp`, App mit eigenem `HOME`).
+- O19-mac, App + WebKit (`phys_footprint`): (a) 253 MB, (b) 274 MB, (c) 2.236 MB, (d) 2.269 MB (+ `llama-server` 308 MB), (e) 769 MB, (f) 874 MB. Leerlauf an (f) 374 MB über 500 MB, weil `ragoxide` nach dem Entladen rund 600 MB mehr behält als vor dem ersten Laden; hingenommen als Effekt des Allokators (ADR 0325).
+- O20-mac: Fenster warm im Median 242 ms (leer) bzw. 264 ms (1.019 Dokumente), bereit 395 bzw. 571 ms, Beenden 160 bzw. 132 ms; erster Start nach dem Bau 1.666 ms; erstes Laden der Hüllen 0,4 bis 0,7 s, erneutes Laden nach dem Entladen rund 0,65 s (Median, ohne Drosselung, Fenster im Hintergrund). Der frühere Wert 4,4 s stand unter der Drosselung durch App Nap und gilt nicht. Größen des Baus der Nacharbeit 2: `.app` 307,3 MB, `ragoxide` 239,7 MB, `ragoxide-mcp` 0,9 MB, `kb-parse-worker` 44,7 MB, `llama-server/` 20,2 MB, DMG 115,2 MB.
+- O48-mac: (1) nach dem Entladen 583 bis 838 MB statt 193 MB (ADR 0325); (2) Suche bis zur Quellenliste warm 1,47 s, erste nach dem Entladen 2,12 s (Median aus zehn), Anteil des Ladens 0,65 s, Fremdlast vor jeder Runde unter 4.
+- Befund B1 (langsame Suche nach dem Entladen) war App Nap, siehe Abschnitt „Nacharbeit B1“ oben (ADR 0324).

@@ -251,3 +251,7 @@ Produktbefund aus der Härtung der zeitabhängigen Tests (`matryoshka_cuts_and_n
 - **Grenze:** Die Sperre gilt nur für Sitzungen von kb-models. docling.rs erzeugt CPU-Sitzungen ohne Sperre, heute aber im Arbeitsprozess `kb-parse-worker` (ADR 0134), nicht im Prozess der App.
 - **Läufe (M6, Fremdlast anderer Agenten):** `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo doc --workspace --no-deps` mit `-D warnings` sauber; `cargo test --workspace --locked --no-fail-fast` (kurzes `TMPDIR`) 1071 bestanden, 0 fehlgeschlagen.
 - Der Vorschlag unter „macOS“, C20 als bekannten Ausreißer zu führen, ist damit erledigt.
+
+## Messung B17 auf dem M6 (2026-12-26)
+
+C28-mac gemessen, Protokoll: `docs/pruefung/messung-b17-m6.md`. Fremdlast 6 %, `embed_query` während `embed_documents` höchstens 128 ms (Grenze 0,5 s, ADR 0186), Test grün; `rerank` mit 20 Chunks allein 2,49 s, während `embed_documents` 3,04 s. C30 mit 8 und 4 Threads im Protokoll; `both` mit 8 Threads 1,90 GB nach dem Laden, Spitze 2,75 GB (`phys_footprint`).

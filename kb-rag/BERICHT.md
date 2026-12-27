@@ -5,7 +5,7 @@ Stand 2026-12-22. Gebaut auf dem Branch `paket-i-kb-rag` (Basis `main` bei `a615
 ## Stand
 
 - **Fertig:** Bibliothek, CI-Tests, Gegenproben, README, dieser Bericht, Teil mit echten Modellen geschrieben (kompiliert, meldet ohne Variablen „übersprungen“).
-- **Offen, nur mit echten Modellen auf dem Messgerät (MacBook Pro M6, ADR 0300; gesammelt in B17):** I22, der echte Teil von I39, I43 bis I45 und der Lauf von I48 mit den Variablen aus F-I12. Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
+- **Offen, nur mit echten Modellen auf dem Messgerät (MacBook Pro M6, ADR 0300; gesammelt in B17):** I22, der echte Teil von I39, I43 und der Lauf von I48 mit den Variablen aus F-I12 (I44 und I45 sind seit B17 gemessen, siehe Tabelle). Dazu kommen die Messwerte im README (Länge der Anweisung in Token, Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten).
 - **Offen, außerhalb des Baus:** die unabhängige Prüfung (ADR 0011).
 
 ## Nacharbeit Mac (B11, 2026-12-23)
@@ -134,13 +134,13 @@ Workspace-Prüfungen und CI: siehe „Prüfläufe“.
 | I41 | erfüllt | `errors::every_done_is_stored_as_one_turn` (alle vier Ankerarten, Folgefrage als Fall B, `ask_again` als Fall A, ohne Chat nichts), `no_sources_cancelled_and_failed_turns_are_stored_too`; `sources::a_fallback_turn_is_saved_as_complete`. |
 | I42 | erfüllt | `tests/mock_comparison.rs`, Abläufe 1 bis 9, jedes genannte Feld gleich. Abweichungen in nicht genannten Feldern im README. |
 | I43 | offen | Echte Modelle; `real_models::i43_…` geschrieben, nicht gelaufen. |
-| I44 | offen | Echte Modelle; Messprogramm `examples/measure.rs` geschrieben, nicht gelaufen; keine Werte im README. |
-| I45 | offen | Wie I44; der Vergleich mit 4,96 s (ADR 0183), 6,2 bis 6,8 s (`kb-models/BERICHT.md`) und `kb-llm/BERICHT.md` steht aus. |
+| I44 | gemessen (B17, M6, 2026-12-26) | `examples/measure.rs` auf dem M6 mit Metal, Protokoll `docs/pruefung/messung-b17-m6.md`: rel unter `Sources` mit 20 Kandidaten 86,5 % (bge) und 92,3 % (gte), ohne Reranker 71,2 %; Zitate auf einer rel-Passage 85,2 %, Antworten mit Zitat 90,4 %. Vorschläge `min_relevance` 0,00 (bge) und 0,40 (gte), `min_similarity` 0,65. |
+| I45 | gemessen (I45-mac, B17, M6, 2026-12-26) | Protokoll `docs/pruefung/messung-b17-m6.md`. Acht volle Quellen, Stufe Schnell, 8 Threads: bis `Sources` 3,18 s mit bge und 20 Kandidaten (Reranking 3,19 s), erstes `Delta` 3,72 s, `Done` 3,97 s; mit gte 1,46 / 2,00 / 2,28 s; 8 Zählaufrufe, zusammen 0,02 s. Vergleich: Reranking 36 % unter 4,96 s (ADR 0183) und deutlich unter 6,2 bis 6,8 s unter Last (`kb-models/BERICHT.md`), Ursache schnellerer Prozessor ohne Fremdlast. Zum Antwortmodell (`kb-llm/BERICHT.md`, F38 unter Windows mit CPU: erster Text bei 3.313 Token 7,98 s mit E2B): hier 0,54 s von `Sources` bis zum ersten `Delta`, passend zu F38-mac (0,44 s bei 3.313 Token mit Metal); Ursache Metal statt CPU (ADR 0301). Zielwerte auf dem M6 (10 s, 60 s) erfüllt. |
 | I46 | erfüllt | Ohne Variablen laufen alle Kriterien außer den echten Teilen; Prüfsummen gegen `models.toml` vor der Nutzung, sichtbares „übersprungen“ mit Namen der Variable. |
 | I47 | erfüllt | Gegenproben unten. |
 | I48 | erfüllt bis auf den Lauf mit Variablen | Alle Läufe aus „Prüfläufe“ sauber, CI auf `windows-latest` grün. Offen: `cargo test -p kb-rag` mit den Variablen aus F-I12 auf dem M6 (B17). |
 | I49 | erfüllt | `executor::the_citation_check_grows_linearly`, `odd_input_does_not_panic`, `nothing_is_left_after_many_answers` (200 vollständige und 200 abgebrochene Antworten). |
-| I50 | erfüllt bis auf Messwerte | `README.md`; Token der Anweisung und Messprotokoll fehlen (I22, I44, I45). |
+| I50 | erfüllt bis auf Messwerte | `README.md`; die Token der Anweisung fehlen noch (I22). Das Messprotokoll zu I44 und I45 steht seit B17 in `docs/pruefung/messung-b17-m6.md`, die Kurzfassung im README. |
 | I51 | erfüllt | Dieser Bericht. |
 | I52 | erfüllt | Bezeichner und Kommentare englisch, README und Bericht deutsch, Prompt englisch, jede öffentliche Einheit dokumentiert (`missing_docs`, `cargo doc` mit `-D warnings`). Keine Pfade von Benutzern, Werkzeugen oder Sitzungen. UTF-8 ohne BOM mit LF. Die Tests legen keine Ordner an. |
 | I53 | erfüllt | `sources::a_failing_reranker_falls_back_in_ask_only` (a bis c, Fall A und B, auch `no_sources`, `search` ergibt `Model`), `a_fallback_turn_is_saved_as_complete`, `a_cancel_while_the_reranker_hangs_is_no_fallback`. |
@@ -249,7 +249,7 @@ Nicht als eigene Mutation geprüft, weil der Aufbau sie ausschließt: Phasen des
 
 ## Was nicht geprüft werden konnte und warum
 
-- **Echte Modelle und echter Server** (I22, echter Teil von I39, I43 bis I45, der Lauf von I48 mit Variablen): Auf dem Mac fehlen der Modellordner und das `llama-server`-Archiv `b12359`; dieses ist ein Windows-Build. Die Tests und das Messprogramm sind geschrieben und kompilieren, ohne Variablen melden sie „übersprungen“. Die Länge der Anweisung in Token, die Kosten der Chat-Vorlage je Stufe, die Trefferquoten, die Vorschläge für `min_relevance` je Reranker und für `min_similarity` und die Zeiten fehlen deshalb. Messort nach ADR 0300: das MacBook Pro M6 mit 32 GB und Metal, mit den Ordnern aus F-I12-mac (B17).
+- **Echte Modelle und echter Server** (I22, echter Teil von I39, I43, der Lauf von I48 mit Variablen): Beim Bau fehlten auf dem Mac Modellordner und Server; die Tests und das Messprogramm sind geschrieben und kompilieren, ohne Variablen melden sie „übersprungen“. Offen sind deshalb die Länge der Anweisung in Token und die Kosten der Chat-Vorlage je Stufe. I44 und I45 (Trefferquoten, Vorschläge für `min_relevance` und `min_similarity`, Zeiten) sind seit B17 auf dem MacBook Pro M6 mit Metal gemessen (`docs/pruefung/messung-b17-m6.md`).
 - **Ob ein Zitat die Aussage belegt:** gehört in Phase 2 zu Paket N; eine Stichprobe ordnet nur der Inhaber an.
 - **Fragenkatalog `corpus/questions.toml`:** nach ADR 0202 bei Paket N.
 - **Referenzgerät:** für das Mac-Release das MacBook Pro M6 mit 32 GB (ADR 0300); gemessen wird dort in B17.

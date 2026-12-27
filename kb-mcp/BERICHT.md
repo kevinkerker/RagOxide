@@ -472,3 +472,7 @@ Nicht ausgeführt: die Tests unter Windows auf einem eigenen Rechner; dafür lä
 - **J45-mac:** README beschreibt Socket, Ort, Rechte, UID-Prüfung, Längengrenze und den Pfad im Bundle.
 - **J48-mac:** `rg -n "\bunsafe\b" kb-mcp -g "*.rs"` trifft nur `src/pipe_security.rs`, das unter macOS nicht übersetzt wird; `tests/source.rs` grün.
 - **J04-mac:** nicht Teil von B9 (B17).
+
+## Messung B17 auf dem M6 (2026-12-26)
+
+J04-mac gemessen, Protokoll: `docs/pruefung/messung-b17-m6.md`. Test-Profil, Fremdlast 19 %, längster Abstand der Ticks 19,0 ms (Grenze 50 ms), alle drei Antworten in 133,9 ms.

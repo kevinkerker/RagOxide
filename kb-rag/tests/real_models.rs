@@ -12,8 +12,10 @@
 //! time, and after each no `llama-server` of this run is left; another `llama-server`
 //! on the machine does not count (`tests/server_processes.rs`).
 //!
-//! The server is the program of the archive `models.toml` lists for this platform
-//! (`kb_llm::server_runtime_for_target`, ADR 0304); outside Windows it runs under the
+//! The server is the program of the runtime `models.toml` lists for this platform
+//! (`kb_llm::server_runtime_for_target`, ADR 0304): under macOS the own build in the out
+//! folder of `app/bundle/build-llama-server.sh` (ADR 0315), under Windows the program in
+//! the unpacked archive. Outside Windows it runs under the
 //! watchdog of `kb-llm` as in the app (ADR 0303), built first with
 //! `cargo build -p kb-llm --bin kb-llm-watchdog`.
 
