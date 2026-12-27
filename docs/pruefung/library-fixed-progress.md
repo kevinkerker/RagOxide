@@ -129,3 +129,58 @@ Gesamt: Lauf **failure**. F1 tritt in allen drei E2E-Umgebungen auf (Windows Chr
 ### Aufgeräumt
 
 Wegwerf-Worktree `RagOxide-wt/pruef-libfix-alt` entfernt (`git worktree prune`). Sonde und Konfiguration aus `ui/` des Branch-Worktrees entfernt, Kopie im Scratchpad. Keine Vite-Server mehr auf den Ports 5791 bis 5798.
+
+## Zweiter Durchgang (2026-12-27)
+
+- Bereich: nur die Nacharbeit `ccbe765` („Bibliothek: Test L65 robust (F1, F2), title der Gesamtzeile“). Geändert sind `ui/library/e2e/fixed-progress.spec.ts`, `Overall.svelte` (`<p title={text}>`) und `Library.test.ts` (prüft `title` = Text).
+- Umgebung wie im ersten Durchgang. Ports 5799 bis 5802. Wegwerf-Worktree `RagOxide-wt/pruef-libfix-alt2` auf `main`, danach entfernt. Keine App gestartet.
+- **Gesamtergebnis: PASS.** F1 und F2 sind behoben, die Gegenprobe bleibt rot, das `title` ist da, keine Regression, CI grün. Die Hinweise H1 bis H3 und H5 aus dem ersten Durchgang bleiben zur Kenntnis bestehen, H4 ist erledigt.
+
+| Nr. | Kriterium | Urteil |
+|---|---|---|
+| N1 | F1/F2 behoben: Wiederholungen stabil | PASS |
+| N2 | Gegenprobe mit dem Stand vor ADR 0331 weiter rot | PASS |
+| N3 | Gesamtzeile mit `title` (vollem Text) | PASS |
+| N4 | Keine Regression: `lint`, `check`, `test`, E2E der Bibliothek | PASS |
+| N5 | CI | PASS |
+
+### N1 Wiederholungen
+
+`playwright test --project=chromium --project=webkit library/e2e/fixed-progress.spec.ts --repeat-each=20`:
+
+| Durchlauf | Ergebnis |
+|---|---|
+| 6 Worker | 200 von 200 grün (35 s) |
+| 12 Worker | 200 von 200 grün (32 s) |
+| 12 Worker, dazu Volllast (12 × `yes` auf 12 Kernen) | 200 von 200 grün (46 s) |
+
+Im ersten Durchgang waren es 8 rote von 150. Ursache behoben: Die Uhr steht ab vor dem Laden (`install` mit fester Zeit, `pauseAt` eine Minute voraus statt `Date.now() + 10`). Jeder Zustand, auch das verzögerte Neuladen der Liste, wird über `runUntil` erreicht. Den Endzustand erkennt der Test an den Filterzahlen („In Arbeit 0“, „Fehler n“), die Texte prüft er erst danach. Die Aussage des Tests ist nicht schwächer geworden: Der Pause-Test misst jetzt zusätzlich den Ruhezustand vor dem Lauf.
+
+### N2 Gegenprobe
+
+Den neuen `fixed-progress.spec.ts` unverändert auf `main` (`56cd5fa`) kopiert, Chromium und WebKit: **10 von 10 rot.** 8 davon scheitern an der Lage: „moved by 42, 42 px“ (Beginn, 1280 und 700), „moved by 66, 42 px“ (Pause mit Ruhezustand), „moved by -110, -42 px“ (zwei Ordner, Ende). Die 2 Fälle „failed files and an empty library“ scheitern am fehlenden ruhigen Text („state not reached“), wie zu erwarten.
+
+### N3 `title`
+
+- Im Browser (400 px, en, Szenario `ingest-paused`, Chromium und WebKit): `title` = Text = „7 of 13 files · 0 % · waiting until “Thorough” is done“.
+- Unit-Test „L65 …“ prüft `title` = Text für alle ruhigen Texte.
+- Damit bleibt bei Kürzung der volle Text samt Wartegrund für Sehende erhalten (H4 erledigt).
+
+### N4 Regression
+
+- `pnpm lint`: sauber.
+- `pnpm check`: 536 Dateien, 0 Fehler, 0 Warnungen.
+- `pnpm test`: 27 Dateien, 487 Tests grün.
+- E2E `library/` in Chromium und WebKit: 62 von 62 grün, L64 (`progress.spec.ts`) eingeschlossen.
+
+### N5 CI
+
+Lauf 52134386302 auf `ccbe765`: alle vier Jobs **success** (ui Windows, Rust Windows, macOS rust and ui, llama-server macOS).
+
+### Hinweis
+
+`docs/todo.md` sagt weiter „Prüfung steht aus“. Das ist beim Merge nachzuziehen (jetzt PASS, L65 weiter Vorschlag bis zur Abnahme durch den Inhaber).
+
+### Nicht geprüft
+
+Wie im ersten Durchgang: echte App, Bildschirmleser, 360 px. Die Echtzeit-Sonde des ersten Durchgangs habe ich nicht wiederholt, weil sich am Produktcode nur das `title` geändert hat.
