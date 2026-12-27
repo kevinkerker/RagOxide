@@ -136,7 +136,15 @@
     "revealFailed": "Die Datei ließ sich nicht im Ordner zeigen.",
     "excludeFailed": "Das ließ sich nicht ausschließen.",
     "missing": "Das Dokument steht nicht mehr in der Bibliothek.",
-    "none": "Noch keine Dokumente. Sie erscheinen, sobald die angemeldeten Ordner eingelesen sind."
+    "none": "Noch keine Dokumente. Sie erscheinen, sobald die angemeldeten Ordner eingelesen sind.",
+    "waiting": {
+      "thorough": "Wartet, bis „Gründlich“ fertig ist"
+    },
+    "progress": {
+      "pages": "Liest Seite {done} von {total}",
+      "chunks": "Suchmodell rechnet: Abschnitt {done} von {total}"
+    },
+    "progressLabel": "Fortschritt von {name}"
   },
   "undo": {
     "file": "„{name}“ ausgeschlossen. Die Datei bleibt im Ordner.",
@@ -147,5 +155,23 @@
     "button": "Rückgängig",
     "failed": "Das ließ sich nicht rückgängig machen.",
     "label": "Ausschluss rückgängig machen"
+  },
+  "overall": {
+    "label": "Einlesen insgesamt",
+    "files": {
+      "one": "{completed} von {total} Datei",
+      "other": "{completed} von {total} Dateien"
+    },
+    "percent": "{percent} %",
+    "estimating": "Restzeit wird berechnet",
+    "remaining": {
+      "underMinute": "noch weniger als 1 min",
+      "minutes": "noch etwa {minutes} min",
+      "hoursMinutes": "noch etwa {hours} h {minutes} min",
+      "hours": "noch etwa {hours} h"
+    },
+    "waiting": {
+      "thorough": "wartet, bis „Gründlich“ fertig ist"
+    }
   }
 }

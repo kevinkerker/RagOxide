@@ -258,9 +258,27 @@ describe("library scope", () => {
     expect(events.settings.at(-1)?.watched_folders).toEqual([FIXTURE_FOLDER, PROJECT_FOLDER]);
     expect(events.progress.every((p) => p.op === null)).toBe(true);
     const handbook = `${PROJECT_FOLDER}\\Handbuch Kühlzelle.pdf`;
+    const ofHandbook = events.progress.filter((p) => p.event.path === handbook);
+    // A running stage may come again with a growing amount (ADR 0328).
     expect(
-      events.progress.filter((p) => p.event.path === handbook).map((p) => p.event.status.type),
+      ofHandbook
+        .map((p) => p.event.status.type)
+        .filter((type, i, all) => i === 0 || all[i - 1] !== type),
     ).toEqual(["queued", "parsing", "chunking", "embedding", "indexing", "indexed"]);
+    const amounts = (type: string) =>
+      ofHandbook
+        .filter((p) => p.event.status.type === type)
+        .map((p) => ("progress" in p.event.status ? p.event.status.progress : null));
+    // Pages after the stage without amount, up to the last; chunks from 0 to all.
+    const pages = amounts("parsing");
+    expect(pages[0]).toBeNull();
+    expect(pages.at(-1)).toEqual({ done: 120, total: 120, unit: "pages" });
+    const chunks = amounts("embedding");
+    expect(chunks[0]?.done).toBe(0);
+    expect(chunks.at(-1)?.done).toBe(chunks.at(-1)?.total);
+    expect(ofHandbook.every((p) => p.event.size_bytes === 4_800_000 && p.waiting === null)).toBe(
+      true,
+    );
     const documents = await backend.api.list_documents();
     // 7 fixtures + 5 supported files (Foto.bmp is skipped without an event).
     expect(documents).toHaveLength(12);
@@ -906,5 +924,30 @@ describe("control words for fixed answers (ADR 0148)", () => {
     const question = `  ${HITS_QUERY} mock:no-progress  `;
     await backend.api.ask({ op: "q", question, chat: "same", level: "fast" }, () => {});
     expect((await backend.api.get_chat({ id: "same" }))?.turns[0].question).toBe(question);
+  });
+});
+
+describe("progress of the files (ADR 0328)", () => {
+  test("get_ingest_progress keeps the last event of every file in progress until the run ends", async () => {
+    const backend = createMockBackend({ tickMs: 0, scenarios: ["ingest-paused"] });
+    const handbook = `${PROJECT_FOLDER}\\Handbuch Kühlzelle.pdf`;
+    await vi.waitFor(async () => {
+      const list = await backend.api.get_ingest_progress();
+      const entry = list.find((p) => p.event.path === handbook);
+      expect(entry?.waiting).toBe("thorough");
+      expect(entry?.event.status).toEqual({ type: "parsing", progress: null });
+      expect(entry?.event.size_bytes).toBe(4_800_000);
+    });
+    const list = await backend.api.get_ingest_progress();
+    // Ordered by path; the files behind it wait without a reason; none is done.
+    expect(list.map((p) => p.event.path)).toEqual([...list.map((p) => p.event.path)].sort());
+    expect(list.filter((p) => p.waiting !== null)).toHaveLength(1);
+    expect(
+      list.every((p) => !["indexed", "unchanged", "failed"].includes(p.event.status.type)),
+    ).toBe(true);
+    // Ending the run (the folder deregistered restarts the watcher) empties it.
+    await backend.api.remove_folder({ path: PROJECT_FOLDER });
+    await backend.whenIdle();
+    expect(await backend.api.get_ingest_progress()).toEqual([]);
   });
 });

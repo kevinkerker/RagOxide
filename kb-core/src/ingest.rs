@@ -68,7 +68,10 @@ pub enum DocumentStatus {
 ///
 /// Stages appear in this order: `Queued`, `Parsing`, `Chunking`, `Embedding`,
 /// `Indexing`, then exactly one terminal state (`Indexed`, `Unchanged`, `Removed` or
-/// `Failed`). Stages may be skipped, terminal states end the file.
+/// `Failed`). Stages may be skipped, terminal states end the file. A running stage may
+/// be reported several times in a row with a growing amount ([`StageProgress`], ADR
+/// 0328); its first report may come without one. A file that changed while it was read
+/// is read again: its stages then start once more from `Parsing`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -76,13 +79,31 @@ pub enum FileStatus {
     /// Accepted, waiting for a worker.
     Queued,
     /// The parser is running.
-    Parsing,
+    Parsing {
+        /// Pages converted so far ([`ProgressUnit::Pages`]), as the parser reports them;
+        /// `None` before its first report and for formats without pages (ADR 0328).
+        #[serde(default)]
+        progress: Option<StageProgress>,
+    },
     /// The chunker is running.
-    Chunking,
+    Chunking {
+        /// Amount done, where reported; `None` otherwise (ADR 0328).
+        #[serde(default)]
+        progress: Option<StageProgress>,
+    },
     /// Embeddings are being computed.
-    Embedding,
+    Embedding {
+        /// Chunks embedded so far ([`ProgressUnit::Chunks`]); `None` before the first
+        /// report (ADR 0328).
+        #[serde(default)]
+        progress: Option<StageProgress>,
+    },
     /// Chunks are being written to the index and the store.
-    Indexing,
+    Indexing {
+        /// Amount done, where reported; `None` otherwise (ADR 0328).
+        #[serde(default)]
+        progress: Option<StageProgress>,
+    },
     /// Terminal: the file is searchable.
     Indexed {
         /// Document the file belongs to.
@@ -112,6 +133,18 @@ pub enum FileStatus {
 }
 
 impl FileStatus {
+    /// The amount done of a running stage (`Parsing`, `Chunking`, `Embedding`,
+    /// `Indexing`), if reported.
+    pub fn progress(&self) -> Option<&StageProgress> {
+        match self {
+            Self::Parsing { progress }
+            | Self::Chunking { progress }
+            | Self::Embedding { progress }
+            | Self::Indexing { progress } => progress.as_ref(),
+            _ => None,
+        }
+    }
+
     /// Returns `true` for `Indexed`, `Unchanged`, `Removed` and `Failed`.
     pub fn is_terminal(&self) -> bool {
         matches!(
@@ -123,6 +156,52 @@ impl FileStatus {
         )
     }
 }
+
+/// Unit of the amounts in a [`StageProgress`] (ADR 0328).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ProgressUnit {
+    /// Pages of a PDF or frames of an image.
+    Pages,
+    /// Chunks of the document.
+    Chunks,
+}
+
+/// How far a running stage of one file is: `done` of `total` units (ADR 0328).
+///
+/// `done` is at most `total`; within one stage of one file `done` never decreases and
+/// `total` stays the same. Reports may be throttled, so the last one of a stage need
+/// not reach `total`. One exception: a file that changed while it was read is read
+/// again, and its stages start anew, `Parsing` without an amount and then from the
+/// first page again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct StageProgress {
+    /// Units done.
+    pub done: u32,
+    /// Units of the stage in all, at least 1.
+    pub total: u32,
+    /// What is counted.
+    pub unit: ProgressUnit,
+}
+
+impl StageProgress {
+    /// `done` of `total` in `unit`, with `done` capped at `total`. `None` if `total` is 0.
+    pub fn new(done: u32, total: u32, unit: ProgressUnit) -> Option<Self> {
+        (total > 0).then(|| Self {
+            done: done.min(total),
+            total,
+            unit,
+        })
+    }
+}
+
+/// Receives the progress of a parse ([`Parser::parse_with_progress`](crate::Parser)).
+///
+/// Called from any thread, possibly from a thread of the parser itself; must return
+/// quickly and must not block.
+pub type StageProgressCallback = Arc<dyn Fn(StageProgress) + Send + Sync>;
 
 /// Progress event of a synchronisation run, sent through a [`ProgressCallback`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -136,6 +215,11 @@ pub struct IngestEvent {
     pub completed: u32,
     /// Files in this run so far. Grows while a watched folder reports new files.
     pub total: u32,
+    /// Size of the file in bytes as listed for this run, `None` where not known (a
+    /// removed document). With the amounts of the stages it weighs the file in the
+    /// share of the run that is done (ADR 0328).
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
 }
 
 /// Which files a synchronisation run processes again (rules 4 and 5 at

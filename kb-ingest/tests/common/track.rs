@@ -142,10 +142,10 @@ impl Index for TrackIndex {
 fn rank(status: &FileStatus) -> u8 {
     match status {
         FileStatus::Queued => 0,
-        FileStatus::Parsing => 1,
-        FileStatus::Chunking => 2,
-        FileStatus::Embedding => 3,
-        FileStatus::Indexing => 4,
+        FileStatus::Parsing { .. } => 1,
+        FileStatus::Chunking { .. } => 2,
+        FileStatus::Embedding { .. } => 3,
+        FileStatus::Indexing { .. } => 4,
         _ => 5,
     }
 }
@@ -164,6 +164,8 @@ pub fn check_progress(
     let mut total = 0u32;
     // Per file: rank of the last stage and the terminal state, once there.
     let mut last: HashMap<String, (Option<u8>, Option<FileStatus>)> = HashMap::new();
+    // Per file: the amount of its running stage, once reported.
+    let mut progress: HashMap<String, Option<u32>> = HashMap::new();
     for e in events {
         if e.path.to_string_lossy().starts_with(r"\\?\")
             || canonical_path(&e.path).ok().as_ref() != Some(&e.path)
@@ -197,8 +199,21 @@ pub fn check_progress(
             *entry = (None, None);
         }
         let r = rank(&e.status);
-        if entry.0.is_some_and(|before| r <= before) {
+        // A running stage may repeat with a growing amount (ADR 0328, K74).
+        let done = e.status.progress().map(|p| p.done);
+        let grows = done.is_some()
+            && entry.0 == Some(r)
+            && progress
+                .get(&key(&e.path))
+                .is_none_or(|before| done > *before);
+        if entry.0.is_some_and(|before| r <= before) && !grows {
             return Err(format!("stage out of order or twice: {e:?}"));
+        }
+        if entry.0 != Some(r) {
+            progress.remove(&key(&e.path));
+        }
+        if done.is_some() {
+            progress.insert(key(&e.path), done);
         }
         entry.0 = Some(r);
         if e.status.is_terminal() {

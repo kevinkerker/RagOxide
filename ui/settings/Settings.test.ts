@@ -294,7 +294,14 @@ test("L03 subscriptions end with the component: settings and setup mounted and r
   });
   mock.emit("ingest_progress", {
     op: null,
-    event: { path: "C:\\Ablage\\a.md", status: { type: "queued" }, completed: 0, total: 1 },
+    event: {
+      path: "C:\\Ablage\\a.md",
+      status: { type: "queued" },
+      completed: 0,
+      total: 1,
+      size_bytes: null,
+    },
+    waiting: null,
   });
   mock.emit("ingest_finished", { op: null });
   expect(calls).toEqual([]);

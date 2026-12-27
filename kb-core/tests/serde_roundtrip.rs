@@ -172,10 +172,15 @@ fn ingest_types() {
     let id = DocumentId::new("doc-a");
     let statuses = vec![
         FileStatus::Queued,
-        FileStatus::Parsing,
-        FileStatus::Chunking,
-        FileStatus::Embedding,
-        FileStatus::Indexing,
+        FileStatus::Parsing { progress: None },
+        FileStatus::Parsing {
+            progress: StageProgress::new(3, 22_654, ProgressUnit::Pages),
+        },
+        FileStatus::Chunking { progress: None },
+        FileStatus::Embedding {
+            progress: StageProgress::new(12, 900, ProgressUnit::Chunks),
+        },
+        FileStatus::Indexing { progress: None },
         FileStatus::Indexed {
             document_id: id.clone(),
             chunks: 3,
@@ -197,6 +202,7 @@ fn ingest_types() {
             status: status.clone(),
             completed: 1,
             total: 2,
+            size_bytes: Some(219_000_000),
         });
         roundtrip(&FileResult {
             path: PathBuf::from(r"C:\Dokumente\Prüfplan.pdf"),

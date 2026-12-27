@@ -402,17 +402,17 @@ Erste Probe vor dem Merge (DMG aus 076eec6): Start aus dem DMG mit echtem `HOME`
 
 Neuer Bau und Probe (eigenes `HOME`/`TMPDIR` im Scratchpad, beendet nur die eigene PID): Bau grün; DMG 120.888.609 Byte, SHA-256 `f1de3802…2e31b9b8`; Hinweisdatei `9baffae7…5c1c81f9c`. Start aus dem gemounteten DMG `ready after 180 ms`, `shutdown done after 0 ms`, Code 0; `codesign --verify --deep --strict` gültig, `Signature=adhoc`, `spctl -a -vv` `rejected`; `tests/bundle.rs` gegen das DMG 4 grün; DMG ausgehängt, keine eigenen Prozesse.
 
-Dateien der `.app` (O23-mac, aktueller Bau: Stufe 2 MCP mit ADR 0322 vom 2026-12-26, DMG `5dc961d2…f1bb7`, 115.211.217 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
+Dateien der `.app` (O23-mac, aktueller Bau: `main` acd44bf vom 2026-12-27 mit App Nap, Pause nach ADR 0326/0327 und Fortschritt nach ADR 0328, DMG `bfb35f83…65f8`, 115.617.197 Byte; Größe in Byte; übernommen aus `target/macos-bundle/app-files.md`, `tests/bundle.rs` vergleicht mit `RAGOXIDE_TEST_APP_FILES`):
 
 | Datei | Größe | SHA-256 |
 |---|---|---|
-| `Contents/_CodeSignature/CodeResources` | 3866 | `21898f3afdd070d2547b711f53efdcd2792167516efe1b3d3aeed663dcd4c603` |
+| `Contents/_CodeSignature/CodeResources` | 3866 | `702db430f0adffc6f760ccea892c18b837580d5747e028bedd930db1666269d1` |
 | `Contents/Info.plist` | 964 | `70591b7ac10502ddf09af80a169b81b4beadb631ca35ae979997a471326df0d3` |
 | `Contents/MacOS/kb-llm-watchdog` | 601296 | `fb880e6096e09c16dfae7326128941e9f01f541d8ae6b78b0ff31d7250413eee` |
-| `Contents/MacOS/kb-parse-worker` | 44708656 | `78a4555e1b0f892b4e85993f9ddb105b974143d6e0d8b3a39855296e4540197f` |
-| `Contents/MacOS/ragoxide` | 239710048 | `321d550af511d4897e0f0e2be6f7b96b0d46de68a9835e5a39184669d22e08f6` |
+| `Contents/MacOS/kb-parse-worker` | 44725344 | `9cb8b05f3aee22509d64b854b4cc0beac018c44e5de14424ca0d71294f219004` |
+| `Contents/MacOS/ragoxide` | 239828384 | `e1f158ebb1909d26f51771dad35ffbda66c4223cce12da6c2c2f4c6ee7aff258` |
 | `Contents/MacOS/ragoxide-mcp` | 916992 | `bec7e3a8093d52157288a989f75c408163105b5e16a67efc96e2eb9b75f9d0f2` |
-| `Contents/Resources/icon.icns` | 16064 | `fb58a40c23ba3c8d263c38718c3f571f355eceb8aabe2fb2a4935307eaf450c5` |
+| `Contents/Resources/icon.icns` | 448435 | `ba8950530fdeb3733ddb888f7dc6783909f892dd83a0daab191a05ca7af9032b` |
 | `Contents/Resources/llama-server/LICENSE` | 1078 | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` |
 | `Contents/Resources/llama-server/llama-server` | 20236848 | `37f89f9a68ff52958be1b53d728672d7b7eb651f2009c64f3c2bd2cee2582dee` |
 | `Contents/Resources/THIRD-PARTY-NOTICES.txt` | 1118167 | `6a2e5dd4b9a92d52574dd3471dadd50a45c7aad26ff13ed9644e57efc7a45bf9` |

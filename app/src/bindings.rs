@@ -108,8 +108,8 @@ pub fn generate_bindings() -> String {
         Timestamp, ChatId, AnswerOutcome, AnswerPhase, PhaseProgress, ChatTurn, Chat,
         ChatSummary,
         // Library, synchronisation and errors (kb-core)
-        ErrorKind, DocumentRecord, DocumentStatus, FileStatus, IngestEvent, FileResult,
-        ScopeEvent, SyncMode,
+        ErrorKind, DocumentRecord, DocumentStatus, FileStatus, StageProgress, ProgressUnit,
+        IngestEvent, FileResult, ScopeEvent, SyncMode,
         // Settings and models (kb-core)
         AnswerLevel, HardwareTier, UiLanguage, ColorScheme, Settings, HardwareInfo, ModelRole, ModelEntry,
         ModelFile, FileSource, HuggingFaceSource, ReleaseSource, ModelFileStatus, ModelEvent,
@@ -120,7 +120,7 @@ pub fn generate_bindings() -> String {
         McpEnabledArgs, McpState,
         SettingsChange, DocumentDetails, DocumentFileInfo, DocumentFile, FolderStatus,
         WatchedFolder, LibraryScope, LevelState, SetupState,
-        ApiError, IngestProgress, IngestFinished, ScopeNotice, ModelProgress,
+        ApiError, IngestWait, IngestProgress, IngestFinished, ScopeNotice, ModelProgress,
     );
     for (user, dependency) in &declarations.dependencies {
         assert!(

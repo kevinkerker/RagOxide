@@ -22,9 +22,9 @@ use kb_core::{
 
 use crate::api::{
     AnswerLevelArgs, ApiError, AskAgainArgs, AskArgs, ChatArgs, DocumentArgs, DocumentDetails,
-    DocumentFile, FolderPurpose, LibraryScope, McpEnabledArgs, McpState, OperationArgs, PathArgs,
-    PathsArgs, PickFolderArgs, ProvideModelsArgs, RenameChatArgs, SettingsChange, SetupState,
-    Signature, SyncArgs,
+    DocumentFile, FolderPurpose, IngestProgress, LibraryScope, McpEnabledArgs, McpState,
+    OperationArgs, PathArgs, PathsArgs, PickFolderArgs, ProvideModelsArgs, RenameChatArgs,
+    SettingsChange, SetupState, Signature, SyncArgs,
 };
 use crate::backend::{ApiResult, Backend};
 use crate::mcp::{McpSlot, mcp_error_kind};
@@ -153,6 +153,12 @@ commands! {
     /// Lists the library sorted by path, including queued and failed entries (the
     /// error list). Packages L and M.
     list_documents() -> Vec<DocumentRecord>;
+    /// Returns the last `ingest_progress` of every file in progress, ordered by path: its
+    /// stage with the amount and whether it waits (ADR 0328). In `list_documents` such a
+    /// file is only `queued`; a view that loads during a synchronisation takes the stage
+    /// from here. A file leaves the list at its terminal state and when its run ends
+    /// (`ingest_finished`). Packages L and shell.
+    get_ingest_progress() -> Vec<IngestProgress>;
     /// Returns library entry and parsed content (pages, elements, anchors) of a document,
     /// `null` if it does not exist. Package M.
     get_document(args: DocumentArgs) -> Option<DocumentDetails>;
@@ -322,6 +328,13 @@ mod handlers {
         args: SearchRequest,
     ) -> ApiResult<Vec<SearchHit>> {
         backend.search(&args).await
+    }
+
+    pub async fn get_ingest_progress(
+        _: &AppHandle,
+        backend: &Backend,
+    ) -> ApiResult<Vec<IngestProgress>> {
+        Ok(backend.ingest_progress())
     }
 
     pub async fn list_documents(

@@ -51,7 +51,9 @@ impl RunCtx {
             });
     }
 
-    fn emit(&self, path: &Path, status: FileStatus) {
+    /// Sends the event about `path`; `size` is the size of the file as listed, `None`
+    /// for a removed document (ADR 0328).
+    fn emit(&self, path: &Path, status: FileStatus, size: Option<u64>) {
         let completed = if status.is_terminal() {
             self.completed
                 .fetch_add(1, Ordering::SeqCst)
@@ -64,6 +66,7 @@ impl RunCtx {
             status,
             completed,
             total: self.total.load(Ordering::SeqCst),
+            size_bytes: size,
         });
     }
 }
@@ -299,7 +302,7 @@ pub(crate) async fn pass(
             && shortcut(record, &found.meta, options.mode)
             && !inner.queue.busy(&found.key)
         {
-            shortcuts.push((found.path, record.id.clone()));
+            shortcuts.push((found.path, record.id.clone(), found.meta.size));
             continue;
         }
         let id = match record {
@@ -337,12 +340,12 @@ pub(crate) async fn pass(
                 Intent::Remove,
                 cancel,
                 move |token, _stages| process::remove(job_inner, record, token).boxed(),
-                |stage| ctx.emit(&path, stage),
+                |stage| ctx.emit(&path, stage, None),
             )
             .await;
         match outcome {
             JobOutcome::Done(status) => {
-                ctx.emit(&path, status.clone());
+                ctx.emit(&path, status.clone(), None);
                 results.push(FileResult { path, status });
             }
             JobOutcome::Cancelled => return Err(Error::Cancelled),
@@ -350,16 +353,16 @@ pub(crate) async fn pass(
         }
     }
     if options.report_shortcut {
-        for (path, document_id) in shortcuts {
+        for (path, document_id, size) in shortcuts {
             let status = FileStatus::Unchanged { document_id };
-            ctx.emit(&path, status.clone());
+            ctx.emit(&path, status.clone(), Some(size));
             results.push(FileResult { path, status });
         }
     }
 
     // Steps 4 and 5.
     for job in &jobs {
-        ctx.emit(&job.path, FileStatus::Queued);
+        ctx.emit(&job.path, FileStatus::Queued, Some(job.listed.size));
     }
     let stop = cancel.child_token();
     let halt = Halt::new(stop.clone());
@@ -375,6 +378,7 @@ pub(crate) async fn pass(
                 };
                 let job_inner = Arc::clone(inner);
                 let stage_path = path.clone();
+                let size = Some(job.listed.size);
                 let outcome = inner
                     .queue
                     .run(
@@ -384,11 +388,11 @@ pub(crate) async fn pass(
                         move |token, stages| {
                             process::process(job_inner, job, token, stages, job_halt).boxed()
                         },
-                        |stage| ctx.emit(&stage_path, stage),
+                        |stage| ctx.emit(&stage_path, stage, size),
                     )
                     .await;
                 match &outcome {
-                    JobOutcome::Done(status) => ctx.emit(&path, status.clone()),
+                    JobOutcome::Done(status) => ctx.emit(&path, status.clone(), size),
                     // Stop the other files of the run (state after a cancel), but let
                     // every started one reach that state before returning. A job made
                     // by this run has already stopped them through `halt` at its error.
