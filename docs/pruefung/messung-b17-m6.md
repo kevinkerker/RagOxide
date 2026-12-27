@@ -1,6 +1,6 @@
 # Messprotokoll B17 auf dem Referenzgerät (MacBook Pro M6)
 
-- **Datum:** 2026-12-26, erster Durchgang 11:11 bis 12:06, Nacharbeit (zweiter Durchgang) 14:35 bis 16:55
+- **Datum:** 2026-12-26, erster Durchgang 11:11 bis 12:06, Nacharbeit 1 14:35 bis 16:55; Nacharbeit 2 (O48 (2) nach dem Fix gegen App Nap) 2026-12-26 23:59 bis 2026-12-27 01:00
 - **Auftrag:** Schritt B17 aus `docs/mac-release-plan.md`, Abschnitt „Messungen auf dem Referenzgerät“, nach ADR 0320. Kriterien: F38-mac, I45-mac, C28-mac (mit C30), F-A3-mac, J04-mac, O19-mac, O20-mac, O48-mac. Messanleitung: `analyse/messanleitung-b17-m6.md` (Projekt-Memory).
 - **Stand:** Branch `mac-messung-b17`, Basis `main` bei `1293101`, dazu Commit `c912ac5` (nur Meldungstexte). Release-Bau der Messprogramme mit `--locked`, App-Bundle mit `app/bundle/build-macos.sh` (DMG 114.662.620 Byte).
 - **Gerät:** MacBook Pro M6 (`Mac18,1`, 12 Kerne: 2 Super, 4 Performance, 6 Efficiency), 32 GB, macOS 27.2.1. Netzteil an, `caffeinate -i` je Programm. `iogpu.wired_limit_mb` = 0 (Standard des Systems).
@@ -30,6 +30,7 @@ Die Werte stammen von `uptime` und `memory_pressure` direkt vor der Reihe. `pgre
 | Nacharbeit: O19 (b) bis (f) | 15:34 | 3,34 5,43 6,87 | 79 % | 13 min | 1,27 1,89 3,89 |
 | Nacharbeit: O48 | 15:47 | 1,27 1,89 3,89 | 77 % | 60 min | – |
 | Nacharbeit: O20 mit 1.000 Dokumenten | 16:47 | 1,19 1,49 1,66 | 78 % | 7 min | – |
+| Nacharbeit 2: O48 (2) ohne Drosselung | 23:59 | 1,36 2,65 3,49 | 77 % | 61 min | 3,42 2,55 2,05 (vor Runde 11) |
 
 Die Programme messen die CPU-Fremdlast jeweils selbst: F38 vor den Stufen 8 bis 13 %, C30 5 bis 13 %, C28 6 %, J04 19 %. Die 15-Minuten-Last vor F38 (10,8) stammt noch vom Spiel. Die Kurzzeitlast lag unter 4, die Stichproben während der Anfragen bei 8 bis 13 %. Auffällig hohe Werte gab es im ersten Durchgang keine. In der Nacharbeit wartete das Skript ab rund 12:30 bis 14:35, bis die 1-Minuten-Last unter 4 lag (D51- und B14-Prüfungen liefen). Vor O19 (b) bis (f) lag die 15-Minuten-Last noch bei 6,9 (Nachwirkung von Einlesen und anderen Läufen), die 1-Minuten-Last bei 3,3. Die Load nach I45 und F-A3 (5,5 bzw. 6,8) kommt von den eigenen Läufen (8 Threads).
 
@@ -43,13 +44,13 @@ Die Programme messen die CPU-Fremdlast jeweils selbst: F38 vor den Stufen 8 bis 
 | F-A3-mac | 0,18 bis 0,70 s je Seite bei PDFs mit Text, 2,6 s je Bildseite, Spitze des Workers bis 3,9 GB RSS, Abbruch 0,03 bis 0,04 s | keine Zielwerte | erfüllt (gemessen); Hinweis M2 |
 | J04-mac | längster Abstand der Ticks 19,0 ms, Fremdlast 19 %, Test-Profil | 50 ms bis 50 % Last (ADR 0293) | erfüllt |
 | O19-mac | App + WebKit: (a) 253 MB, (b) 274 MB, (c) 2.236 MB, (d) 2.269 MB (+ `llama-server` 308 MB), (e) 769 MB, (f) 874 MB | 500 MB an Punkt (f) | gemessen; **Leerlauf 874 MB, 374 MB über 500 MB** |
-| O20-mac | Fenster warm im Median 242 ms (leer) bzw. 264 ms (1.019 Dokumente), bereit 395 ms bzw. 571 ms, Beenden 160 ms bzw. 132 ms; erstes Laden der Hüllen rund 0,7 s, erneutes Laden rund 4,3 s; Größen gemessen | Messkriterium (O08: 2 s) | gemessen |
-| O48-mac | Speicher nach dem Entladen 583 bis 838 MB statt 193 MB vor dem ersten Laden; Suche warm 1,47 s, erste nach dem Entladen 20,5 s (Median), **danach bleibt auch die warme Suche bei 16,2 s** | Messkriterium | gemessen; **Befund B1** |
+| O20-mac | Fenster warm im Median 242 ms (leer) bzw. 264 ms (1.019 Dokumente), bereit 395 ms bzw. 571 ms, Beenden 160 ms bzw. 132 ms; erstes Laden der Hüllen rund 0,4 bis 0,7 s, erneutes Laden nach dem Entladen 0,65 s (Median, ohne Drosselung); Größen gemessen | Messkriterium (O08: 2 s) | gemessen |
+| O48-mac | (1) Speicher nach dem Entladen 583 bis 838 MB statt 193 MB vor dem ersten Laden (ADR 0325); (2) ohne Drosselung: Suche warm 1,47 s, erste nach dem Entladen 2,12 s (Median aus zehn), Anteil des Ladens 0,65 s | Messkriterium | gemessen |
 | Summe und 16 GB (M8, ADR 0309) | Schnell 6,6 GB, Ausgewogen 8,6 GB, Gründlich 12,7 GB (Rechnung unten); mit dem Parser-Worker beim Einlesen bis 3,9 GB mehr | Stufen, 16 GB | gerechnet; Gründlich auf 16 GB knapp |
 
 **Erster Durchgang:** O19 (b) bis (f), Teile von O20 und O48 waren NICHT MESSBAR (schnelle Stufe erst nach `models-1`, MCP erst nach `paket-o-mcp`). Seit dem Merge von `main` (Release `models-1`, MCP in der App) sind sie in der Nacharbeit gemessen, Abschnitt „Nacharbeit: O19-mac, O20-mac, O48-mac mit Modellen“.
 
-**Befund B1 (app, F-O19/F-O3), aus O48-mac:** Nach dem ersten Entladen von Embedder und Reranker dauert jede Suche über die App rund zehnmal so lang wie vorher, auch die warme zweite Suche (1,47 s vor dem Entladen, danach 12 bis 16 s warm und 20 bis 21 s kalt, in neun Runden gleich). Der Speicher geht nach dem Entladen nicht auf den Wert vor dem ersten Laden zurück (583 bis 838 MB statt 193 MB). Die Ursache ist nicht untersucht. Kandidaten: das Fallenlassen gibt ONNX Runtime nicht ganz frei (F-O16 (3)), oder eine neu gebaute Sitzung läuft anders als die erste. Reproduktion: Abschnitt O48 unten, Skript und Rohdaten unter `~/ragoxide-mess/b17-roh-2/`. Bis zur Klärung verfehlt die App nach jedem Entladen den Zielwert von 10 s bis zur Quellenliste (ADR 0078) deutlich.
+**Befund B1 (app), aus O48-mac, Ursache und Fix:** In der Nacharbeit 1 dauerte nach dem ersten Entladen jede Suche über die App rund zehnmal so lang (warm 12 bis 16 s, erste nach dem Entladen 20,5 s). Die Ursache war nicht das Entladen, sondern **App Nap**: macOS drosselte die untätige App im Hintergrund, weil sie keine Aktivität von `NSProcessInfo` hielt, und MCP-Anfragen heben App Nap nicht auf (Gegenproben im zweiten Prüfdurchgang, `docs/pruefung/messung-b17-m6-pruefung-2.md`, Abschnitt 5). **Fix** auf `main` (`3350ad7`, ADR 0324, Prüfung `docs/pruefung/app-nap-b1.md` PASS): Die App hält während Suche, Antwort, Abgleich und Einlesen eine Aktivität. Nach dem Fix ist die erste Suche nach dem Entladen 2,12 s (Median), warm 1,47 s (Nacharbeit 2, unten). **Speicher nach dem Entladen:** `ragoxide` behält rund 400 bis 650 MB mehr als vor dem ersten Laden. Der Inhaber hat das als Effekt des Allokators hingenommen (ADR 0325). Daher liegt der Leerlauf an O19 (f) bei 874 MB, über 500 MB.
 
 ## F38-mac: Antwortmodell mit Metal
 
@@ -255,13 +256,22 @@ Der Wert an Punkt (a) ist nicht der Leerlaufwert nach O19 (Punkt (f), nach Laden
 
 Das Fenster erscheint in allen Läufen unter 2 s (O08).
 
-**Größen (O20-mac):**
+**Größen (O20-mac), erster Bau (ohne MCP):**
 - `.app`: 305.833.151 Byte (298.680 KiB auf der Platte)
 - `Contents/MacOS/ragoxide`: 239.146.448 Byte
 - `Contents/MacOS/kb-parse-worker`: 44.708.656 Byte
 - `Contents/MacOS/kb-llm-watchdog`: 601.296 Byte
 - `Contents/Resources/llama-server/`: 20.237.926 Byte
 - DMG: 114.662.620 Byte
+
+**Größen des Baus der Nacharbeit 2** (nach dem Merge von `main`, mit `ragoxide-mcp` und dem Fix gegen App Nap):
+- `.app`: 307.314.619 Byte (300.128 KiB auf der Platte)
+- `Contents/MacOS/ragoxide`: 239.710.688 Byte
+- `Contents/MacOS/ragoxide-mcp`: 916.992 Byte
+- `Contents/MacOS/kb-parse-worker`: 44.708.656 Byte
+- `Contents/MacOS/kb-llm-watchdog`: 601.296 Byte
+- `Contents/Resources/llama-server/`: 20.237.926 Byte
+- DMG: 115.207.408 Byte
 
 **Erster Durchgang:** O19 (b) bis (f), O20 „bereit mit 1.000 Dokumenten“, das Laden der Hüllen und O48-mac waren hier NICHT MESSBAR; gemessen in der Nacharbeit (nächster Abschnitt).
 
@@ -294,15 +304,16 @@ Neuer Datenordner, ohne Modelle, 14:36: Fenster nach 1.666 ms, bereit nach 1.742
 | (c) nach einer Suche (2,24 s) | 2.160,3 MB | 75,7 MB | – | – | 2.235,9 MB | 2.235,9 MB |
 | (d) nach einer Frage in Schnell (8,86 s, 2 Zitate) | 2.198,9 MB | 69,9 MB | – | 307,7 MB (+1,3 MB) | 2.268,8 MB | 2.577,7 MB |
 | (e) nach einer Frage in Ausgewogen (7,12 s, 3 Zitate) und 6 min Leerlauf | 698,8 MB | 69,9 MB | – | – | 768,7 MB | 768,7 MB |
-| (f) nach einer Suche (20,6 s) und 6 min Leerlauf | 804,2 MB | 69,9 MB | – | – | 874,1 MB | 874,1 MB |
+| (f) nach einer Suche (20,6 s, gedrosselt durch App Nap, Befund B1) und 6 min Leerlauf | 804,2 MB | 69,9 MB | – | – | 874,1 MB | 874,1 MB |
 
 - **Arbeitsspeicher im Leerlauf ohne geladenes Antwortmodell (ADR 0007), Punkt (f):** 874 MB, also 374 MB über 500 MB.
   - Ursache: `ragoxide` behält nach dem Entladen von Embedder und Reranker rund 600 MB mehr als vor dem ersten Laden (804 statt 190 MB).
   - Dazu der Tokenizer des Chunkers (rund 32 MB laut F-O3) und der Index.
-  - Siehe Befund B1 und O48.
+  - Hingenommen nach ADR 0325 (Allokator), siehe Befund B1 und O48.
 - **Belegung mit geladenen Modellen, Punkt (c):** 2,24 GB.
 - `llama-server` hat ein `phys_footprint` von 308 MB, weil die Modelldatei gemappt ist (siehe F38-mac: resident 3,6 GB mit E2B). Nach 6 min Leerlauf war er beendet (ADR 0170).
 - Der Parser-Worker lief an keinem Messpunkt, er arbeitet nur beim Einlesen.
+- **Metal bei `llama-server` (Punkt (d)):** Das Log des Servers in der App ist nicht ausgewertet. Für die Belegung durch Metal gilt F38-mac (gleiches Modell, gleiche Argumente aus `kb-llm`): E2B mit Drafter 1.486 MiB Modellpuffer `MTL0_Mapped` plus 42 MiB KV und 202 MiB Rechenpuffer, Zuwachs laut `ioreg` +1,77 GB.
 
 ### O48-mac: Entladen
 
@@ -314,9 +325,35 @@ Neuer Datenordner, ohne Modelle, 14:36: Fenster nach 1.666 ms, bereit nach 1.742
 | 2 | 717,1 MB | 1.418,1 MB | 837,5 MB |
 | 3 | 837,5 MB | 1.108,6 MB | 583,4 MB |
 
-Das Fallenlassen gibt den Speicher nicht ganz frei: Nach dem Entladen bleiben 390 bis 645 MB mehr als vor dem ersten Laden. Über drei Runden wächst er nicht stetig (717, 838, 583 MB). Auffällig: Nach dem erneuten Laden liegt der Bedarf bei 1,1 bis 1,4 GB statt 2,2 GB beim ersten Laden. Kandidat nach F-O16 (3): Entladen und erneutes Laden als Teil der Verträge von Embedder und Reranker; zuerst aber Befund B1 klären.
+Das Fallenlassen gibt den Speicher nicht ganz frei: Nach dem Entladen bleiben 390 bis 645 MB mehr als vor dem ersten Laden. Über drei Runden wächst er nicht stetig (717, 838, 583 MB). Auffällig: Nach dem erneuten Laden liegt der Bedarf bei 1,1 bis 1,4 GB statt 2,2 GB beim ersten Laden. Der Inhaber hat den Speicher nach dem Entladen als Effekt des Allokators hingenommen (ADR 0325); F-O16 (3) bleibt Kandidat für später. Die geringeren 1,1 bis 1,4 GB nach dem erneuten Laden in den Runden 2 und 3 fielen in die Zeit der Drosselung durch App Nap (Befund B1).
 
-(2) Wartezeit bis zur Quellenliste: Dauer des Werkzeugs `search` (Embedding, hybride Suche, Reranking von 20 Kandidaten, 8 Treffer), dieselbe Suche in zehn Runden.
+(2) Wartezeit bis zur Quellenliste: Dauer des Werkzeugs `search` (Embedding, hybride Suche, Reranking von 20 Kandidaten, 8 Treffer), immer dieselbe Suche.
+
+**Ohne Drosselung (Nacharbeit 2, gültige Messung).**
+- Bau aus dem Branch nach dem Merge von `main` mit dem Fix gegen App Nap (`35e0beb`, ADR 0324), ohne Startargument wie `-NSAppSleepDisabled`.
+- Datenordner als APFS-Klon von `o2` (`~/ragoxide-mess/o3`), Bibliothek zurück auf die 19 Korpusdateien wie in Nacharbeit 1.
+- App mit eigenem `HOME`, gestartet mit `open -g`, also im Hintergrund. Vorn war eine andere App, so wie Nutzer die App über MCP verwenden. Gesteuert nur über die eigene PID.
+- Elf Runden zu je einer ersten und einer warmen Suche, dazwischen 330 s Leerlauf. Vor jeder Runde wartete das Skript, bis die 1-Minuten-Last unter 4 lag (vor Runde 2 waren das 270 s, der Leerlauf war entsprechend länger).
+- Kein Tart-VM lief (`tart list`). Ein erster Versuch um 23:50 lief bei einer Last von 5,5 (paralleler Testlauf eines anderen Agenten). Ich habe ihn nach zwei Runden verworfen (Rohdaten `o3-run-abgebrochen.txt`: 3,99 / 2,58 s und 3,41 / 2,82 s).
+
+| Runde | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| erste Suche (Runde 1: erstes Laden, sonst nach dem Entladen), ms | 2.402 | 1.875 | 2.111 | 2.157 | 2.120 | 2.128 | 2.121 | 2.104 | 2.104 | 2.308 | 2.182 |
+| warme Suche direkt danach, ms | 2.039 | 1.476 | 1.469 | 1.468 | 1.469 | 1.481 | 1.473 | 1.469 | 1.472 | 1.560 | 1.468 |
+| Differenz (Anteil des Ladens), ms | 363 | 399 | 643 | 689 | 651 | 647 | 648 | 635 | 632 | 748 | 714 |
+| 1-Minuten-Last vor der Runde | 1,49 | 3,09 | 1,04 | 1,04 | 1,36 | 1,48 | 1,26 | 1,13 | 1,35 | 3,79 | 3,42 |
+
+| | Median | min | max |
+|---|---|---|---|
+| warm vor dem Entladen (Runden 1 bis 10) | 1.473 ms | 1.468 ms | 2.039 ms |
+| erste Suche nach dem Entladen (Runden 2 bis 11) | 2.121 ms | 1.875 ms | 2.308 ms |
+| Anteil des Ladens von Embedder und Reranker (Runden 2 bis 11) | 648 ms | 399 ms | 748 ms |
+
+- **Abstand zu 10 s (ADR 0078):** Auch die erste Suche nach dem Entladen bleibt mit 2,1 s weit unter 10 s. Das Neuladen kostet rund 0,65 s, das ist die nach ADR 0245 bewusst angenommene Folge.
+- Die Fremdlast stand vor jeder Runde unter 4, meist zwischen 1,0 und 1,5. Runde 1 ist warm langsamer (2,04 s), wohl die ersten Läufe der Sitzungen nach dem Start.
+- Rohdaten: `~/ragoxide-mess/b17-roh-2/o3-run.txt`.
+
+**Mit Drosselung durch App Nap (Nacharbeit 1, alter Bau vor ADR 0324, getrennt berichtet, nicht gültig für O48).** Rohdaten `o2-run.txt`, dieselbe Suche, zehn Runden, nur je eine warme Suche.
 
 | | Runde 1 (erstes Laden) | Runden 2 bis 10 (nach dem Entladen), Median | min | max |
 |---|---|---|---|---|
@@ -326,15 +363,14 @@ Das Fallenlassen gibt den Speicher nicht ganz frei: Nach dem Entladen bleiben 39
 
 Einzelwerte: erste Suche 20.446, 20.703, 20.530, 20.550, 20.034, 20.449, 20.557, 20.513, 20.685 ms; warm 16.256, 16.188, 16.120, 16.235, 16.206, 16.173, 16.141, 16.070, 12.113 ms.
 
-- **Abstand zu 10 s (ADR 0078):** Das erste Laden kostet 0,7 s, die Suche bleibt bei 2,2 s, weit unter 10 s. Nach jedem Entladen dauert die erste Suche 20,5 s, doppelt so lang wie erlaubt.
-- Davon entfallen nur rund 4,4 s auf das Laden. Der Rest ist Befund B1: Auch die warme Suche bleibt bei 12 bis 16 s, statt wie vor dem Entladen bei 1,5 s.
-- Das ist mehr als die nach ADR 0245 bewusst angenommene Ladezeit.
+- Diese Werte messen die Drosselung der untätigen App durch App Nap, nicht das Entladen (Befund B1). Gegenprobe des Prüfers: Auch mit noch geladenen Modellen war die Suche nach 150 s Leerlauf langsam. Die Differenz „erste − warme“ (4,4 s) ist deshalb kein Anteil des Ladens.
+- Abweichung vom Kriterium: nur neun erste Suchen nach dem Entladen und nur eine warme Suche vor dem Entladen (1,47 s). Beides ist in der Nacharbeit 2 behoben.
 - Fremdlast: 1-Minuten-Last vor der Reihe 1,3.
 
 ### O20-mac: Zeiten mit Modellen und 1.000 Dokumenten
 
 - Erstes Laden der Hüllen (Embedder und Reranker) bei der ersten Suche nach dem Start: rund 0,72 s Anteil, erste Suche 2,19 s.
-- Erneutes Laden nach dem Entladen: rund 4,4 s Anteil (Median der Runden 2 bis 10), siehe Befund B1.
+- Erneutes Laden nach dem Entladen: rund 0,65 s Anteil (Median der Runden 2 bis 11 der Nacharbeit 2, ohne Drosselung, Fenster im Hintergrund). Erstes Laden in derselben Reihe 0,36 s. Der frühere Wert 4,4 s stand unter der Drosselung durch App Nap und ist ungültig.
 - Mit 19 Dokumenten (O19, O48): „ready after“ 373 bis 388 ms, bereit 584 bis 610 ms und Fenster 227 bis 319 ms ab `open`.
 - Zehn warme Starts mit 1.019 Dokumenten (16:48):
 
@@ -370,7 +406,7 @@ Gerechnet wird mit dem residenten Speicher des Servers am Ende von F38-mac, das 
 ## Nicht gemessen und warum
 
 - O19-mac (b) bis (f), O20-mac und O48-mac sind in der Nacharbeit gemessen. Suche und Frage liefen über MCP, nicht über die Oberfläche; Werte für eine Suche über die Oberfläche (WebKit mit Ergebnissen) sind MANUELL und gehören auf die Checkliste des Inhabers (ADR 0323), falls der Prüfer sie verlangt.
-- Die Ursache von Befund B1 ist nicht untersucht (kein Teil von B17).
+- Befund B1: Die Ursache ist App Nap, behoben auf `main` (ADR 0324). Der Speicher nach dem Entladen ist hingenommen (ADR 0325).
 - Probe mit abgesenkter GPU-Grenze (ADR 0309): Administratorrechte, Inhaber.
 - E50 und D45 (nebenbei laut Anleitung, nicht B17): nicht gelaufen.
 - Kaltstart des Antwortmodells (Dateicache kalt): nicht gemessen. Die Ladezeiten gelten für warmen Cache, wie F38 es verlangt.
