@@ -154,6 +154,30 @@ Zusatzauftrag nach der Entscheidung des Inhabers; `origin/main` (1293101) gemerg
 - **Schnittstelle:** 31 Befehle, 7 Ereignisse; `ui/api/bindings.ts` neu erzeugt, `ui/README.md` (Befehls- und Ereignistabelle), Mock der Oberfläche hält den Schalter und sendet `mcp_state_changed` (Test). Keine Einstellungsseite (Phase 2).
 - **Tests:** `the_state_follows_every_change_and_is_announced` (aus, an, aus, belegt mit `resource_busy` und Grund, wieder an löscht den Fehler; die angekündigten Zustände in genau dieser Folge), `a_failure_at_the_start_is_readable_and_announced` (Schalter an, Endpunkt belegt → `{ enabled: true, open: false, error: resource_busy }`, einmal angekündigt). Gegenproben: ohne Meldung beim Start → rot; Fehler bei Erfolg nicht gelöscht → rot.
 
+## Einlesen pausiert bei „Gründlich“ auf 16 GB (ADR 0326, 2026-12-26)
+
+Branch `mac-pause-ingest` auf `main` 411cdbc. Auftrag: ADR 0326 umsetzen. Gebaut und geprüft auf dem MacBook Pro M6 (32 GB; 16 GB nur über einen Hub-Double).
+
+### Was gebaut wurde
+
+- **Wo Parser-Arbeit startet:** `kb-ingest` ruft je Datei `Parser::parse` (höchstens `MAX_PARALLEL_FILES` = 2 Dateien gleichzeitig), `kb-parse` startet je Aufruf einen eigenen `kb-parse-worker` (ADR 0011). Eine Pause oder Drossel gab es nicht (`pause_reports` in `kb-ingest` ist nur ein Test-Haken der Ordnerüberwachung). Der kleinste Eingriff liegt deshalb in der App vor `parse`: kein Eingriff in `kb-ingest`, `kb-parse` oder `kb-core`.
+- **`app/src/ingest_pause.rs`:** `IngestPause` (Zähler laufender Antworten in „Gründlich“ über `tokio::sync::watch`), aktiv bei `total_ram_bytes <= PAUSE_INGEST_MAX_RAM_BYTES` (16 GiB); `IngestPause::new(total, max)` nimmt die Grenze als Parameter für Tests, `for_machine` die Konstante. `PausingParser` wartet vor jeder Datei asynchron (`wait_for` gegen das Abbruch-Token, kein blockierender Aufruf), bis keine solche Antwort läuft. `PausingAnswerer` hält die Pause bei `AnswerLevel::Thorough` vom Aufruf von `ask` an bis zum Ende oder Fallenlassen des Stroms; scheitert der Aufruf oder wird sein Future fallen gelassen, endet sie mit ihm. `search` und die anderen Stufen gehen unverändert durch.
+- **Verdrahtung (`wiring.rs`):** Speichergröße aus `ModelHub::hardware()` (dieselbe Messung wie die Hardware-Stufe; `sysinfo`, unter macOS `hw.memsize`, unter Windows `GlobalMemoryStatusEx`; kein neuer Code je Plattform, keine neue Abhängigkeit). `PausingParser` liegt außen um `IngestionParser` (so hält eine wartende Datei den Embedder nicht), `PausingAnswerer` um den Answerer direkt vor `KnowledgeBase::new`, damit Oberfläche und MCP dieselbe Pause nutzen. `Wired::ingest_pause` für Tests.
+- **Merge mit `mac-reload-speed`:** Die Hüllen dort (`AwakeAnswerer`, `AwakeIngestor`) ändern die Zeilen von Ingestor und Answerer; dieser Branch ändert die Parser-Zeilen und fügt eine eigene Zeile vor `KnowledgeBase::new` ein, getrennt durch Leerzeile und Kommentar. Die Reihenfolge der Hüllen ist egal.
+
+### Tests
+
+`app/tests/ingest_pause.rs` (13): Grenze 16 GiB einschließlich (15,5 GiB aktiv, 16 GiB + 1 Byte und 18 GiB nicht); bei 16 GB startet während einer Antwort in „Gründlich“ kein Parse und nach dem Ende des Stroms (Strom noch gehalten) läuft er normal; fallen gelassener Strom (Abbruch), gescheiterter Aufruf und abgebrochenes Future des Aufrufs lassen das Einlesen weiterlaufen; zwei Antworten: Warten bis zur letzten; ein laufender Parse endet normal, die nächste Datei wartet; Abbruch beendet das Warten mit `Cancelled`; über 16 GB und in „Schnell“ und „Ausgewogen“ wartet nichts; auf einer Laufzeit mit einem Thread laufen Timer und Antwort weiter, während ein Parse wartet (kein blockierter Executor-Thread). Über die echte Verdrahtung mit einem Hub, der 16 bzw. 32 GiB meldet, und fehlendem Worker: bei 16 GiB wartet die Datei, solange eine Antwort gehalten wird, und scheitert erst danach mit `parse`; bei 32 GiB scheitert sie sofort.
+
+Gegenproben (jeweils rot): `PausingParser` ohne Warten → 8 rot; `PausingAnswerer` ohne Halten → 7 rot; Verdrahtung ohne `PausingParser` → der Verdrahtungstest bei 16 GiB rot; Halten nur beim Fallenlassen statt beim Ende des Stroms → 2 rot.
+
+### Nicht geprüft und offen
+
+- Die Hülle des Answerers in der Verdrahtung ist nur durch Lesen belegt: Eine Antwort in „Gründlich“ über die echte Verdrahtung bräuchte das 12B oder einen Ersatzserver mit einer Stufe „Gründlich“ im Testmanifest.
+- Kein Lauf auf einem echten 16-GB-Gerät; Speicherdruck und Auslagern sind nicht gemessen.
+- Nach der Antwort bleibt das Antwortmodell bis zum Entladen geladen (ADR 0170, 5 Minuten); nach ADR 0326 geht das Einlesen schon mit dem Ende der Antwort weiter, also neben dem geladenen 12B. Ob die Pause bis zum Entladen dauern soll, entscheidet der Inhaber.
+- Die Oberfläche zeigt die wartende Datei als „wird gelesen“ ohne Hinweis auf die Pause.
+
 ## Nacharbeit 1 (Prüfung erster Durchgang FAIL, `docs/pruefung/app.md`)
 
 `origin/main` mit ADR 0312 (8f9a4aa) gemergt. Je Punkt:

@@ -9,6 +9,7 @@
 //! - `commands`: the command list and the Tauri glue,
 //! - `backend`: the command logic, testable without a window,
 //! - `wiring`, `lazy`: the real backend and its lazy models,
+//! - `ingest_pause`: no parsing during an answer in „Gründlich“ on 16 GB (ADR 0326),
 //! - `slot`, `start_error`, `paths`, `log`: start, end, files and log of the app,
 //! - `mcp`: the MCP channel and its switch (F-O22),
 //! - `menu`: the menu on macOS,
@@ -19,6 +20,7 @@ pub mod api;
 pub mod backend;
 mod bindings;
 mod commands;
+pub mod ingest_pause;
 pub mod lazy;
 pub mod log;
 pub mod mcp;
