@@ -9,8 +9,8 @@
 | Was | Wert |
 |---|---|
 | DMG | `~/ragoxide-mess/checkliste/RagOxide_0.1.0_aarch64.dmg`, gebaut aus `main` mit `app/bundle/build-macos.sh` am 2026-12-27; Quarantäne-Kennzeichen vom Projektleiter nachgestellt (siehe „Vor dem Start“, Punkt 1) |
-| Commit von `main` | `d87ce6f` (enthält die Behebung von Befund B1, ADR 0324, und die Pause nach ADR 0326) |
-| SHA-256 des DMG | `ba44ab8be5b6c98904a556ee45eebbd94927ce4fd7fdfc02aa882c089dd421f8` |
+| Commit von `main` | `acd44bf` (enthält B1/App Nap, ADR 0324, die Pause nach ADR 0326/0327 und den Fortschritt nach ADR 0328); bis Punkt 5 lief der erste Durchgang mit `d87ce6f` |
+| SHA-256 des DMG | `bfb35f839f826b186be1f24cbc07cfd25378658d809e17e2892a78b0c0dd65f8` |
 | Offline-Paket | `~/ragoxide-mess/checkliste/offline-paket`: Modelle nach `models.toml` (`<id>/<datei>`) mit Grundausstattung, Parser-Modellen und allen drei Stufen (16 GB, alle 20 Dateien gegen die SHA-256 aus `models.toml` geprüft) |
 | Testordner | `~/ragoxide-mess/checkliste/testordner`: vier Dateien aus `corpus/documents/`: `de-wikipedia-bundestagswahl-2025-rev-271660576.html`, `de-grundgesetz-bundestag-gesetze-77abca2.md`, `en-docling-powerpoint-sample.pptx`, `en-doclaynet-nyse-hni-2003-p48.pdf` |
 | Ordner für Bildschirmfotos | `~/ragoxide-mess/checkliste/fotos` (Fotos mit ⇧⌘4 oder ⇧⌘5, Dateiname wie in den Punkten angegeben) |
