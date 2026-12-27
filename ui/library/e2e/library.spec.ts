@@ -61,6 +61,11 @@ test("L04 L05 L07 L09 L14 register, exclude a file and a subfolder with undo, in
   await undo.click();
   await expect(page.locator("main").getByRole("group", { name: de.undo.label })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Messwerte.xlsx", exact: true })).toBeVisible();
+  // The file is read again. When that begins and ends, everything below the folders moves,
+  // and a click on a heading at that moment misses it.
+  await idle(page);
+  await expect(projects).toContainText("5 Dokumente");
+  await expect(projects).toContainText(de.folders.available);
   // Exclude the subfolder: the number of documents in the line.
   await page.getByRole("button", { name: "Aktionen für Protokoll April.docx" }).click();
   await page
@@ -72,7 +77,9 @@ test("L04 L05 L07 L09 L14 register, exclude a file and a subfolder with undo, in
   await expect(page.getByText("Protokoll April.docx")).toHaveCount(0);
   // Include it again from "Ausgeschlossen".
   const excluded = page.getByRole("region", { name: "Ausgeschlossen (1)" });
-  await excluded.getByRole("button", { name: "Ausgeschlossen (1)" }).click();
+  const heading = excluded.getByRole("button", { name: "Ausgeschlossen (1)" });
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-expanded", "true");
   await expect(excluded).toContainText(`${PROJECTS}\\Protokolle`);
   await shot(page, "excluded");
   await excluded.getByRole("button", { name: de.excluded.include }).click();

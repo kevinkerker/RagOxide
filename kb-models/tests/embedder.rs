@@ -212,30 +212,43 @@ async fn c16_cancel_before_and_during_embed_documents() {
     assert!(matches!(result, Err(Error::Cancelled)));
     assert_eq!(embedder.runs_started(), before, "nothing computed");
 
-    let cancel = CancellationToken::new();
-    let task = {
-        let embedder = embedder.clone();
-        let cancel = cancel.clone();
-        tokio::spawn(async move { embedder.embed_documents(&sample_chunks(50), cancel).await })
+    // A round whose call ended before the cancel is run again (see C26 in `reranker.rs`).
+    let mut round = 0;
+    let (result, at_cancel) = loop {
+        round += 1;
+        assert!(round <= 20, "the call always ended before the cancel");
+        let base = embedder.runs_started();
+        let cancel = CancellationToken::new();
+        let task = {
+            let embedder = embedder.clone();
+            let cancel = cancel.clone();
+            tokio::spawn(async move { embedder.embed_documents(&sample_chunks(50), cancel).await })
+        };
+        while embedder.runs_started() < base + 3 {
+            tokio::task::yield_now().await;
+        }
+        let hold = embedder.hold_runs();
+        let at_cancel = embedder.runs_started();
+        if at_cancel >= base + 50 {
+            drop(hold);
+            assert!(task.await.unwrap().is_ok());
+            eprintln!("C16: round {round} ended before the cancel");
+            continue;
+        }
+        cancel.cancel();
+        let result = tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .unwrap()
+            .unwrap();
+        drop(hold);
+        break (result, at_cancel);
     };
-    while embedder.runs_started() < before + 3 {
-        tokio::task::yield_now().await;
-    }
-    let hold = embedder.hold_runs();
-    let at_cancel = embedder.runs_started();
-    cancel.cancel();
-    let result = tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
-    drop(hold);
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     assert_eq!(
         embedder.runs_started(),
         at_cancel,
         "no run after the cancel"
     );
-    assert!(at_cancel < before + 50);
     let vectors = embedder
         .embed_documents(&sample_chunks(3), CancellationToken::new())
         .await
@@ -465,27 +478,40 @@ async fn c35_error_messages_contain_no_input_text() {
 async fn the_cancel_check_between_runs_works_on_its_own() {
     let embedder = tiny_embedder(1);
     embedder.set_stop_running_runs(false);
-    let cancel = CancellationToken::new();
-    let task = {
-        let embedder = embedder.clone();
-        let cancel = cancel.clone();
-        tokio::spawn(async move { embedder.embed_documents(&sample_chunks(50), cancel).await })
+    // A round whose call ended before the cancel is run again (see C26 in `reranker.rs`).
+    let mut round = 0;
+    let (result, at_cancel) = loop {
+        round += 1;
+        assert!(round <= 20, "the call always ended before the cancel");
+        let base = embedder.runs_started();
+        let cancel = CancellationToken::new();
+        let task = {
+            let embedder = embedder.clone();
+            let cancel = cancel.clone();
+            tokio::spawn(async move { embedder.embed_documents(&sample_chunks(50), cancel).await })
+        };
+        while embedder.runs_started() < base + 3 {
+            tokio::task::yield_now().await;
+        }
+        let hold = embedder.hold_runs();
+        let at_cancel = embedder.runs_started();
+        if at_cancel >= base + 50 {
+            drop(hold);
+            assert!(task.await.unwrap().is_ok());
+            eprintln!("cancel between runs: round {round} ended before the cancel");
+            continue;
+        }
+        cancel.cancel();
+        drop(hold);
+        let result = tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .unwrap()
+            .unwrap();
+        break (result, at_cancel);
     };
-    while embedder.runs_started() < 3 {
-        tokio::task::yield_now().await;
-    }
-    let hold = embedder.hold_runs();
-    let at_cancel = embedder.runs_started();
-    cancel.cancel();
-    drop(hold);
-    let result = tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     assert!(
         embedder.runs_started() <= at_cancel + 1,
         "at most one run after the cancel"
     );
-    assert!(embedder.runs_started() < 50);
 }
