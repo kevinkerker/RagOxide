@@ -136,6 +136,10 @@ Prüfskript für die gebaute App (macOS): `scripts/check-lifecycle-macos.sh <Rag
 
 `ui/vite.config.ts` setzt `__RAGOXIDE_MOCK_BACKEND__`: Im Bundle, das die Tauri-CLI für die App baut (`TAURI_ENV_PLATFORM` gesetzt), fehlt das Mock-Backend; Entwicklungsserver, Tests und die Bundle-Tests im Browser behalten es (`RAGOXIDE_MOCK_BACKEND=0` lässt es überall weg). Die Mock-Module gelten beim Bauen als frei von Nebenwirkungen und fallen so heraus.
 
+## App-Icon (ADR 0329)
+
+Quellen sind `icons/source/icon.svg` und `icons/source/icon-small.svg` (vereinfacht, bis 32 px). Nach einer Änderung erzeugt `node app/icons/source/render.mjs` alle Dateien in `icons/` neu (macOS mit `iconutil`, Pakete von `ui/` und Chromium von Playwright installiert); `tauri icon` nicht verwenden, es kennt nur ein Bild.
+
 ## Tests
 
 - `cargo test -p ragoxide-app`: echte Verdrahtung (`tests/wiring.rs`, `tests/lazy.rs`, `tests/ingestion.rs`), Aktivität gegen App Nap (`tests/app_nap.rs`, nur macOS), Menü (`tests/menu.rs`), Anbieter für rustls, Version, Bindings, Fähigkeiten.
