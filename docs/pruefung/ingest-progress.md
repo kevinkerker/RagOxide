@@ -102,3 +102,47 @@ Ursache: Die Tests nehmen Pfade wie `/Ablage/a.pdf`. Unter Windows ist das kein 
 - Windows lokal. Dort zählt nur die CI, und die ist rot (F1).
 - Der CI-Job „macOS rust and ui“ des Laufs 52097708763 lief bei Abschluss noch. Die Jobs „ui lint, typecheck, test, build, e2e“ und „llama-server for macOS“ sind grün.
 - Die Genauigkeit der Restzeit mit echten Dateien (N5) und Englisch im Browser.
+
+## Zweiter Durchgang
+
+- **Datum:** 2026-12-27
+- **Gegenstand:** Branch `ingest-progress` bei `7269813` („Nacharbeit Fortschritt beim Einlesen (Prüfung F1, N1 bis N5)“), Diff `14a699f..7269813` vollständig gelesen (11 Dateien, +115/−15).
+- **Prüfer:** unabhängig nach ADR 0011, wie im ersten Durchgang. Gegenproben liefen im Wegwerf-Worktree `RagOxide-wt/pr2-l60`, den ich danach entfernt habe. Die App habe ich nicht gestartet. `/Applications` und den Datenordner der App habe ich nicht angefasst.
+
+### Gesamturteil
+
+**PASS.** F1 ist behoben, die CI ist auf allen vier Jobs grün, Windows eingeschlossen. N1 bis N3 sind erledigt, N4 und N5 als Entscheidung des Inhabers vermerkt. Im Diff finde ich keine Regression. Offen bleibt nur, was schon im ersten Durchgang nicht prüfbar war (siehe unten). Die Freigabe erteilt der Inhaber.
+
+### Befunde und Hinweise aus dem ersten Durchgang
+
+| Punkt | Urteil | Begründung |
+|---|---|---|
+| F1 Windows-Pfade in `app/src/ingest_state.rs` | **behoben** | Die Tests bauen ihre Pfade jetzt über `file(name)` = `std::env::temp_dir().join("Ablage").join(name)`. Das ist auf jeder Plattform absolut, `path_key` lehnt sie nicht mehr ab. Alle drei Stellen sind umgestellt (`event`, `waiting_is_kept_…`). Es gibt keine weiteren `PathBuf::from("/…")` in dieser Datei. Lokal sind die drei Tests grün. Unter Windows: Im CI-Lauf 52104222117 sind alle drei Tests grün (`ingest_state::tests::the_last_stage_stays_until_the_file_ends`, `a_run_that_ends_takes_only_its_own_files`, `waiting_is_kept_over_later_stages_until_it_ends`). |
+| N1 Testkommentare und L60 | **erledigt** | `app/tests/backend.rs` nennt O54, `app/tests/ingest_pause.rs` an beiden Stellen O55. Neuer Test `Library.test.ts` „L60 a file reading when the interface starts shows its page, without any event“: Eine lesende Datei (`parsing` 7 von 10 Seiten, `waiting: null`) zeigt nach dem Start „Liest Seite 7 von 10“ und einen Balken, und das Ende des Laufs räumt die Anzeige ab. **Gegenproben:** (a) Ohne `loadIngestProgress` in `startStatus` sind beide L60-Tests **rot**. (b) Übernimmt `loadIngestProgress` nur wartende Dateien (`progress.waiting !== null`), bleibt der alte L60-Test grün, der neue wird **rot**. Der neue Test schließt also genau die benannte Lücke. Mit dem unveränderten Code sind beide grün. |
+| N2 `kb-cli` | **erledigt** | `kb-cli/README.md`: Die Tabellenzeile `ingest` nennt `progress`, `size_bytes`, wiederholte `parsing`/`embedding` und den Neubeginn nach einer Änderung. Das JSON-Beispiel hat `size_bytes` und zwei `parsing`-Zeilen (ohne und mit Menge). Die Form stimmt mit der Serde-Ausgabe überein (`progress` immer vorhanden, `unit` in `snake_case`). Die Folgen-Tabelle der Fassung 15 hat eine eigene Zeile „N, `kb-cli`“ (nur Text, N13 bleibt erfüllt). K78 nennt `kb-cli/README.md` als zusätzliche reine Textänderung. Der Satz steht etwas ungeschickt mitten in der Aufzählung („geändert sind nur (außerhalb …) `src/ingest.rs` …“), ist aber eindeutig. |
+| N3 Wiederholung nach F4 | **erledigt** (Ausnahme dokumentiert) | Entschieden wurde die erste der beiden vorgeschlagenen Lösungen: Die Ausnahme ist dokumentiert. Sie steht im Rustdoc von `FileStatus` und `StageProgress` (`kb-core/src/ingest.rs`), in `bindings.ts` (neu erzeugt, `bindings_are_up_to_date` grün), in `kb-core/README.md` und `ui/library/README.md` sowie im Wortlaut von K74. Neuer Test `kb-ingest/tests/progress.rs::h57_a_file_read_again_counts_its_pages_from_the_start`: Der Parser ändert die Datei beim ersten Lesen, die Datei wird indexiert, und `parsing` kommt genau zweimal als Folge `None, 1/4 … 4/4`. Der Test ist grün. Er sichert das Verhalten, das K74 jetzt beschreibt. `cargo doc -p kb-core` mit `-D warnings` ist sauber. |
+| N4 Dateizahl gegen Prozent | **vermerkt** | `ui/library/README.md`: „vom Inhaber so belassen“, mit Beispiel. |
+| N5 Restzeit nach Bytes | **vermerkt** | `ui/library/README.md`: „vom Inhaber so belassen“, mit dem Verlauf im Mock (15 → 30 min in 150 s). |
+
+### Urteil je betroffenem Kriterium
+
+| Kriterium | Erster Durchgang | Zweiter Durchgang | Begründung |
+|---|---|---|---|
+| K74 | PASS | **PASS** | Die Ausnahme ist im Wortlaut, im Rustdoc und durch einen Test belegt (N3). Der Widerspruch zwischen Wortlaut und Verhalten ist aufgelöst. |
+| K77 | PASS | **PASS** | `bindings.ts` ist neu erzeugt (nur Doc-Kommentare), `bindings_are_up_to_date` ist grün. |
+| K78 | FAIL (F1) | **PASS** | Der Umfang ist eingehalten: In `kb-core` geändert sind nur `src/ingest.rs` (Rustdoc) und `README.md`, dazu das Abnahmedokument. `Cargo.lock` ist unverändert. Lokal ist alles grün: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --all-features -- -D warnings` ohne Warnung; `cargo doc -p kb-core --no-deps --all-features` mit `-D warnings`; in `ui/` `pnpm lint`, `pnpm check` (0 Fehler, 0 Warnungen) und `pnpm test` (27 Dateien, 485 grün, vorher 484). `cargo test --workspace --no-fail-fast` mit `TMPDIR=/tmp/prpg2`: 1.169 bestanden, 1 fehlgeschlagen, 4 ignoriert. Der rote Test ist ein bekannter Wackelkandidat und kein Befund, siehe unten. CI: Lauf 52104222117 auf `7269813` ist **grün**, alle vier Jobs sind erfolgreich: „fmt, clippy, test, deny“ (Windows, Image `windows-2025-vs2026`), „ui lint, typecheck, test, build, e2e“, „macOS rust and ui“ (einschließlich e2e in Chromium und WebKit) und „llama-server for macOS (own build)“. Im Windows-Job liefen alle Testprogramme, auch `app/tests/backend.rs` und `ingest_pause.rs`: 1.229 bestanden, 0 fehlgeschlagen, 4 ignoriert. Damit ist auch N8 erledigt. Wackelkandidaten traten in der CI nicht auf. |
+| K79 | PASS | **PASS** | Der Absatz „Fortschritt je Datei“ in `kb-core/README.md` nennt jetzt auch die Ausnahme. |
+| H57 | PASS | **PASS** | Zusätzlich gibt es den Test für das erneute Lesen nach F4 (siehe N3). |
+| O54 | FAIL (F1) | **PASS** | Das Verhalten ist unverändert richtig, die Einheitentests sind jetzt plattformneutral (F1). Kommentar O54 in `tests/backend.rs`. |
+| O55, O56 | PASS | **PASS** | Nur die Kommentare sind korrigiert (N1). |
+| L60 | PASS mit Hinweis | **PASS** | Der zweite Test deckt die lesende Datei ab. Die Gegenproben (a) und (b) sind rot (N1). |
+
+Die übrigen Kriterien sind vom Diff nicht berührt. Ihre Urteile aus dem ersten Durchgang gelten weiter.
+
+**Wackelkandidat im lokalen Lauf:** `kb-mcp/tests/stdio.rs::j25_example_ends_with_code_0_when_the_client_closes_both` (`stdio.rs:163`, Runde 0: stderr leer statt „the client closed the connection before all answers were written“). `kb-mcp` ist im Branch nicht berührt (`git diff 14a699f..HEAD -- kb-mcp` ist leer, seit `main` ebenso). Einzeln lief der Test 5 von 5 Mal grün. Es ist ein zeitabhängiger Test derselben Art wie die in `docs/todo.md` gesammelten (dort steht bisher nur der verwandte `j25_end_of_stdin_while_a_question_runs`). Ich empfehle, ihn dort nachzutragen.
+
+### Nicht geprüft (zweiter Durchgang)
+
+- Windows lokal. Maßgeblich ist der CI-Lauf 52104222117, und der ist grün.
+- Die installierte App und echtes WKWebView/Tauri. Das ist unverändert gegenüber dem ersten Durchgang.
+- Eine Gegenprobe zu H57 (erneutes Lesen) habe ich nicht gemacht. Der Test sichert ein Verhalten, das es vor dem Branch schon gab. Er erwartet genau zwei Folgen `parsing` und kann daher nicht ohne die Wiederholung grün sein.
