@@ -66,7 +66,7 @@
 </script>
 
 <div class="overall" data-waiting={(files && overall.waiting) || undefined}>
-  <p>{text}</p>
+  <p title={text}>{text}</p>
   {#if files}
     <div
       class="bar"
@@ -98,7 +98,7 @@
   }
 
   /* One line: a wrap would change the height (ADR 0331); the whole text stays in the
-     value of the bar in a run; the texts without a run are short. */
+     title and, in a run, in the value of the bar. */
   p {
     margin: 0;
     overflow: hidden;

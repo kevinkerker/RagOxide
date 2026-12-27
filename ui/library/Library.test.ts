@@ -1174,6 +1174,8 @@ test("L65 without a run the line keeps its place with a calm text and no progres
   const line = (props: Record<string, unknown>) => {
     const view = render(Overall, { files: null, overall: rest, ...props });
     const text = view.container.querySelector("p")!.textContent;
+    // Cut with „…“ when too long, the whole text stays in the title.
+    expect(view.container.querySelector("p")!.title).toBe(text);
     const bars = view.container.querySelectorAll(".bar");
     expect(bars).toHaveLength(1);
     expect(bars[0].getAttribute("role")).toBeNull();
